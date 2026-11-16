@@ -12,7 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import {
-  CHAT_BG,
+  CHAT_PANEL,
   CHAT_ONLINE,
   CHAT_BORDER,
   TEXT_PRIMARY,
@@ -213,14 +213,14 @@ export default function ChatScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: CHAT_BG },
+  container: { flex: 1, paddingHorizontal: 36, backgroundColor: CHAT_PANEL },
 
   shell: {
     flex: 1,
     flexDirection: 'row',
-    backgroundColor: CHAT_BG,
+    backgroundColor: CHAT_PANEL,
   },
-  center: { flex: 1, minWidth: 0, backgroundColor: CHAT_BG },
+  center: { flex: 1, minWidth: 0, backgroundColor: CHAT_PANEL },
   
   splitPane: {
     flex: 1,
@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
   chatPane: {
     flex: 1,
     minWidth: 0,
-    backgroundColor: CHAT_BG,
+    backgroundColor: CHAT_PANEL,
   },
 
   // ── Empty State Styles ──
@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 40,
-    backgroundColor: CHAT_BG,
+    backgroundColor: CHAT_PANEL,
   },
   emptyIconWrap: {
     width: 80,
