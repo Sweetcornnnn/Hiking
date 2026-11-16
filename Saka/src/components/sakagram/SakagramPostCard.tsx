@@ -83,7 +83,7 @@ export default function SakagramPostCard({
     [post.images],
   );
   const isMulti = images.length > 1;
-  const photoMaxHeight = windowHeight * 0.72;
+  const photoMaxHeight = windowHeight * 0.49;
   const hasLongCaption = (post.content?.length ?? 0) > LONG_CAPTION_CHARS;
   const maxViewerWidth = Math.max(1, Math.min(windowWidth - insets.left - insets.right - 32, 720));
   const maxViewerHeight = Math.max(
@@ -177,7 +177,7 @@ export default function SakagramPostCard({
         {onRemove && (
           <Pressable
             onPress={() => onRemove(post.id)}
-            style={s.likeButton}
+            style={[s.likeButton, s.deleteButton]}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Remove inappropriate Sakagram post"
@@ -386,8 +386,8 @@ function SingleImage({
 
   const effectiveWidth = containerWidth > 0 ? containerWidth : fallbackWidth;
   const ratioSafe = ratio ?? 1;
-  const width = Math.min(effectiveWidth * ITEM_WIDTH_RATIO, maxHeight * ratioSafe);
-  const height = width / ratioSafe;
+  const width = effectiveWidth * ITEM_WIDTH_RATIO;
+  const height = Math.min(width / ratioSafe, maxHeight);
 
   return (
     <View
@@ -625,6 +625,7 @@ function makeStyles(focused: boolean) {
     heartBurst: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
     postDetails: { flexDirection: 'row', alignItems: 'center', gap: f(7), marginTop: f(7) },
     likeButton: { minWidth: 36, minHeight: 34, alignItems: 'flex-end', justifyContent: 'center' },
+    deleteButton: { marginRight: f(14) },
     likes: { color: TEXT_PRIMARY, fontSize: f(10), fontWeight: '800' },
     pendingSync: { color: ACCENT_GOLD, fontSize: f(9), marginTop: 3 },
     caption: { color: TEXT_SECONDARY, fontSize: f(10), lineHeight: f(15), marginTop: f(4) },
