@@ -4,7 +4,6 @@ import {
   View,
   Text,
   FlatList,
-  ActivityIndicator,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
@@ -17,6 +16,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../store/authStore';
 import { managerService } from '../../services/managerService';
 import { MessageBubble } from '../../components/chat/MessageBubble';
+import ChatLoadingSkeleton from '../../components/chat/ChatLoadingSkeleton';
 import MessageInput from '../../components/chat/MessageInput';
 import ProfileCard from '../../components/chat/ProfileCard';
 import OnlineUsersList from '../../components/chat/OnlineUsersList';
@@ -25,6 +25,7 @@ import {
   TEXT_PRIMARY,
   TEXT_MUTED,
   CHAT_BG,
+  CHAT_PANEL,
   CHAT_SUBTLE,
   CHAT_BORDER,
   CHAT_ONLINE,
@@ -364,12 +365,7 @@ export default function WorldChatScreen({
   );
 
   if (loading && messages.length === 0) {
-    return (
-      <View style={[styles.container, styles.center]}>
-        <ActivityIndicator size="small" color={ACCENT_GOLD} />
-        <Text style={styles.loadingText}>Loading messages…</Text>
-      </View>
-    );
+    return <ChatLoadingSkeleton variant="messages" />;
   }
 
   if (!loading && messages.length === 0 && !error) {
@@ -520,7 +516,7 @@ export default function WorldChatScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: CHAT_BG },
+  container: { flex: 1, backgroundColor: CHAT_PANEL },
 
   embeddedHeader: {
     paddingHorizontal: 16,
