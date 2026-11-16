@@ -26,6 +26,7 @@ import {
   CHAT_RADIUS_MODAL,
 } from '../../theme/designTokens';
 import UserSearch from '../../components/chat/UserSearch';
+import ChatLoadingSkeleton from '../../components/chat/ChatLoadingSkeleton';
 import CreateGroupModal from '../../components/chat/CreateGroupModal';
 import { supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../store/authStore';
@@ -512,12 +513,7 @@ export default function PrivateChatScreen({
   };
 
   if (loading && conversations.length === 0) {
-    return (
-      <View style={[styles.container, styles.center]}>
-        <ActivityIndicator size="small" color={ACCENT_GOLD} />
-        <Text style={styles.loadingText}>Loading conversations…</Text>
-      </View>
-    );
+    return <ChatLoadingSkeleton variant="conversations" />;
   }
 
   const isSelectedGroup = selectedConversation?.type === 'group';
@@ -682,7 +678,7 @@ export default function PrivateChatScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: CHAT_BG },
+  container: { flex: 1, backgroundColor: CHAT_PANEL },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   loadingText: { marginTop: 6, fontSize: 11, color: TEXT_MUTED },
 

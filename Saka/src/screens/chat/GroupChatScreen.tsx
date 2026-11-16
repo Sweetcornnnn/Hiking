@@ -25,6 +25,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../store/authStore';
 import { MessageBubble } from '../../components/chat/MessageBubble';
+import ChatLoadingSkeleton from '../../components/chat/ChatLoadingSkeleton';
 import type { ReactionType } from '../../utils/reactionTypes';
 import MessageActionSheet from '../../components/chat/MessageActionSheet';
 import ReactionsList from '../../components/chat/ReactionsList';
@@ -1342,12 +1343,7 @@ export default function GroupChatScreen({
   };
 
   if (loading && messages.length === 0) {
-    return (
-      <View style={[styles.container, styles.center]}>
-        <ActivityIndicator size="small" color={ACCENT_GOLD} />
-        <Text style={styles.loadingText}>Loading group chat...</Text>
-      </View>
-    );
+    return <ChatLoadingSkeleton variant="messages" />;
   }
 
   const canSave = inputText.trim().length > 0 && !sending;
@@ -1802,7 +1798,7 @@ export default function GroupChatScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: CHAT_BG },
+  container: { flex: 1, backgroundColor: CHAT_PANEL },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   loadingText: { fontSize: 11, color: TEXT_MUTED, marginTop: 6 },
 
