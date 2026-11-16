@@ -237,9 +237,6 @@ export default function SakagramSection({
               <Ionicons name="camera" size={focused ? 15 : 12} color={ACCENT_GOLD} />
             </View>
             <Text style={s.title}>Sakagram</Text>
-            {(posts.length > 0 || (!isLoading && !loadError)) && (
-              <Text style={s.count}>{posts.length}</Text>
-            )}
           </View>
           <Text style={s.subtitle} numberOfLines={1}>
             {mountainId ? `Photos from ${mountainName || 'this mountain'}` : viewpointName ? `Photos from ${viewpointName}` : 'Photos shared from this stop'}
@@ -330,7 +327,6 @@ function makeStyles(focused: boolean) {
     titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     logoMark: { width: f(24), height: f(24), alignItems: 'center', justifyContent: 'center', borderRadius: f(8), borderWidth: 1.5, borderColor: ACCENT_GOLD },
     title: { color: TEXT_PRIMARY, fontSize: f(15), fontWeight: '800', fontStyle: 'italic', letterSpacing: 0.3 },
-    count: { color: TEXT_MUTED, fontSize: f(10), fontWeight: '700' },
     subtitle: { color: TEXT_FAINT, fontSize: f(9), marginTop: 3 },
     addButton: { minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: f(11), borderRadius: 999, backgroundColor: ACCENT_GOLD },
     addButtonText: { color: '#0E1520', fontSize: f(10), fontWeight: '800' },
