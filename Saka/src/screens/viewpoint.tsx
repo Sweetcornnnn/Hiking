@@ -670,13 +670,13 @@ export default function ViewpointScreen() {
                 <TouchableOpacity
                   style={[
                     styles.imageModalClose,
-                    { top: insets.top + 12, right: insets.right + 12 },
+                    { top: insets.top + 22, left: insets.left + 0 },
                   ]}
                   onPress={() => setImageModalVisible(false)}
                   accessibilityLabel="Close media viewer"
                   accessibilityRole="button"
                 >
-                  <Ionicons name="close" size={18} color={PC.textPrimary} />
+                  <Ionicons name="close" size={18} color={PC.bgCard} />
                 </TouchableOpacity>
               </View>
             </TouchableWithoutFeedback>
@@ -929,9 +929,9 @@ function StatChip({ icon, label, value }: StatChipProps) {
   );
 }
 
-// ── Styles (unchanged) ────────────────────────────────────────────────────
+// ── Styles ────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: PC.bgCard },
+  container: { flex: 1, paddingHorizontal: 26, backgroundColor: PC.bgCard },
 
   errorContainer: {
     flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12,
@@ -1084,7 +1084,7 @@ const styles = StyleSheet.create({
   imageModalPlaceholderText: { color: PC.textSecondary, fontSize: 12, fontWeight: '600' },
   imageModalClose: {
     position: 'absolute', width: 34, height: 34, borderRadius: 17, zIndex: 2, elevation: 3,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: PC.gold,
     alignItems: 'center', justifyContent: 'center',
   },
 });
