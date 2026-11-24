@@ -43,7 +43,7 @@ interface AuthState {
 
   // Actions
   signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  signUp: (email: string, password: string, fullName: string, contactNumber?: string) => Promise<{ success: boolean; error?: string }>;
+  signUp: (email: string, password: string, fullName: string, contactNumber?: string) => Promise<{ success: boolean; error?: string; emailVerificationRequired?: boolean }>;
   signOut: () => Promise<void>;
   loadSession: () => Promise<void>;
   loadProfile: () => Promise<void>;
@@ -125,6 +125,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         email,
         password,
         options: {
+          emailRedirectTo: 'saka://auth/callback?flow=signup',
           data: {
             full_name: fullName,
             contact_number: contactNumber || null,
@@ -154,7 +155,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isLoading: false,
       });
 
-      return { success: true };
+      return { success: true, emailVerificationRequired: !data.session };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Account creation failed unexpectedly.';
       console.error('[Auth] Signup failed:', message);
