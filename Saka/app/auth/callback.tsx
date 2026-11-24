@@ -3,11 +3,13 @@ import { ActivityIndicator, View, Text, ScrollView, Pressable } from 'react-nati
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { supabase } from '../../src/lib/supabase';
+import { useAuthStore } from '../../src/store/authStore';
 
 export default function AuthCallback() {
   const linkingUrl = Linking.useLinkingURL();
   const [status, setStatus] = useState<string>('Waiting for callback...');
   const [canRecover, setCanRecover] = useState(false);
+  const [canReturnToLogin, setCanReturnToLogin] = useState(false);
   const lastProcessedUrl = useRef<string | null>(null);
 
   useEffect(() => {
@@ -46,7 +48,19 @@ export default function AuthCallback() {
       return candidates;
     };
 
+    const finishCallback = async (isRecovery: boolean) => {
+      if (!isRecovery) {
+        setStatus('Email verified. Preparing your account...');
+        await useAuthStore.getState().loadSession();
+        router.replace('/Loading');
+        return;
+      }
+      setStatus('Recovery session verified. Opening password update...');
+      router.replace('/Forgot?reset=1');
+    };
+
     const processUrl = async (rawUrl: string | null) => {
+      let callbackType: string | null = null;
       try {
         if (!rawUrl) {
           setStatus('No password-reset callback URL received. Open the latest reset email link again.');
@@ -68,16 +82,29 @@ export default function AuthCallback() {
         const code = getParam('code');
         const tokenHash = getParam('token_hash') || getParam('token');
         const otpType = getParam('type');
+        const callbackFlow = getParam('flow');
+        const isSignup = callbackFlow === 'signup' || otpType === 'signup' || otpType === 'email';
+        const isRecovery = callbackFlow === 'recovery' || (!isSignup && otpType === 'recovery');
+        const otpVerificationType =
+          callbackFlow === 'signup'
+            ? otpType === 'email' ? 'email' : 'signup'
+            : callbackFlow === 'recovery'
+              ? 'recovery'
+              : otpType;
+        callbackType = isRecovery ? 'recovery' : isSignup ? 'signup' : otpType;
         const authError = getParam('error_description') || getParam('error');
 
         if (authError) {
-          setCanRecover(true);
-          setStatus(`The reset link could not be verified: ${authError.replace(/\+/g, ' ')}`);
+          setCanRecover(isRecovery);
+          setCanReturnToLogin(!isRecovery);
+          setStatus(
+            `${isRecovery ? 'The reset link' : 'The verification link'} could not be verified: ${authError.replace(/\+/g, ' ')}`
+          );
           return;
         }
 
         if (accessToken && refreshToken) {
-          setStatus('Setting recovery session...');
+          setStatus(isRecovery ? 'Setting recovery session...' : 'Verifying your email...');
           const { error } = await supabase.auth.setSession({
             access_token: accessToken,
             refresh_token: refreshToken,
@@ -85,11 +112,11 @@ export default function AuthCallback() {
           if (!mounted) return;
           if (error) {
             console.warn('[Auth] Callback session setup failed:', error.message);
-            setCanRecover(true);
-            setStatus(`Could not verify the reset link: ${error.message}`);
+            setCanRecover(isRecovery);
+            setCanReturnToLogin(!isRecovery);
+            setStatus(`Could not verify the link: ${error.message}`);
           } else {
-            setStatus('Recovery session verified. Opening password update...');
-            router.replace('/Forgot?reset=1');
+            await finishCallback(isRecovery);
           }
         } else if (code) {
           setStatus('Exchanging code for session...');
@@ -97,36 +124,52 @@ export default function AuthCallback() {
           if (!mounted) return;
           if (error) {
             console.warn('[Auth] Callback code exchange failed:', error.message);
-            setCanRecover(true);
-            setStatus(`Could not verify the reset link: ${error.message}`);
+            setCanRecover(isRecovery);
+            setCanReturnToLogin(!isRecovery);
+            setStatus(`Could not verify the link: ${error.message}`);
           } else {
-            setStatus('Recovery session verified. Opening password update...');
-            router.replace('/Forgot?reset=1');
+            await finishCallback(isRecovery);
           }
-        } else if (tokenHash && otpType === 'recovery') {
-          setStatus('Verifying recovery link...');
+        } else if (
+          tokenHash &&
+          (otpVerificationType === 'recovery' ||
+            otpVerificationType === 'signup' ||
+            otpVerificationType === 'email')
+        ) {
+          setStatus(isRecovery ? 'Verifying recovery link...' : 'Verifying your email...');
           const { error } = await supabase.auth.verifyOtp({
             token_hash: tokenHash,
-            type: otpType,
+            type: otpVerificationType,
           });
           if (!mounted) return;
           if (error) {
             console.warn('[Auth] Email token verification failed:', error.message);
-            setCanRecover(true);
-            setStatus(`Could not verify the reset link: ${error.message}`);
+            setCanRecover(isRecovery);
+            setCanReturnToLogin(!isRecovery);
+            setStatus(`Could not verify the link: ${error.message}`);
           } else {
-            setStatus('Recovery session verified. Opening password update...');
-            router.replace('/Forgot?reset=1');
+            await finishCallback(isRecovery);
           }
         } else {
-          setCanRecover(true);
-          setStatus('This callback did not contain a valid reset token. Request a new reset link and open the newest email.');
+          setCanRecover(isRecovery);
+          setCanReturnToLogin(!isRecovery);
+          setStatus(
+            isRecovery
+              ? 'This callback did not contain a valid reset token. Request a new reset link and open the newest email.'
+              : 'This callback did not contain a valid verification token. Request a new verification email and open the newest link.'
+          );
         }
       } catch (error) {
         if (!mounted) return;
         console.warn('[Auth] Recovery callback processing failed:', error);
-        setStatus('Could not read the reset link. Request a new link and try opening it again.');
-        setCanRecover(true);
+        const isRecovery = callbackType === 'recovery' || callbackType === null;
+        setStatus(
+          isRecovery
+            ? 'Could not read the reset link. Request a new link and try opening it again.'
+            : 'Could not read the verification link. Request a new verification email and try again.'
+        );
+        setCanRecover(isRecovery);
+        setCanReturnToLogin(!isRecovery);
       }
     };
 
@@ -135,7 +178,7 @@ export default function AuthCallback() {
       void processUrl(linkingUrl).catch((error: unknown) => {
         if (!mounted) return;
         console.error('[Auth] Recovery callback failed unexpectedly:', error);
-        setStatus('Could not process the reset link. Request a new link and try again.');
+        setStatus('Could not process the link. Request a new one and try again.');
         setCanRecover(true);
       });
     }
@@ -152,19 +195,23 @@ export default function AuthCallback() {
         <Text style={{ color: '#FFFFFF', fontSize: 13, marginBottom: 6 }}>{status}</Text>
         <Text style={{ color: 'rgba(255,255,255,0.36)', fontSize: 12 }}>If this stays blank, open the email link in your device browser rather than inside an email or social app.</Text>
       </ScrollView>
-      {canRecover ? (
+      {canRecover || canReturnToLogin ? (
         <View style={{ width: '100%', maxWidth: 360, marginTop: 18, gap: 10 }}>
-          <Pressable
-            onPress={() => router.replace('/Forgot')}
-            style={{ minHeight: 48, borderRadius: 12, backgroundColor: '#C9A96E', alignItems: 'center', justifyContent: 'center' }}
-          >
-            <Text style={{ color: '#0E1520', fontSize: 15, fontWeight: '700' }}>Request a new reset link</Text>
-          </Pressable>
+          {canRecover ? (
+            <Pressable
+              onPress={() => router.replace('/Forgot')}
+              style={{ minHeight: 48, borderRadius: 12, backgroundColor: '#C9A96E', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Text style={{ color: '#0E1520', fontSize: 15, fontWeight: '700' }}>Request a new reset link</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={() => router.replace('/Login')}
             style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
           >
-            <Text style={{ color: '#FFFFFF', fontSize: 14 }}>Back to login</Text>
+            <Text style={{ color: '#FFFFFF', fontSize: 14 }}>
+              {canReturnToLogin ? 'Back to sign in' : 'Back to login'}
+            </Text>
           </Pressable>
         </View>
       ) : null}
