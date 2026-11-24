@@ -4,12 +4,16 @@ import {
   Animated,
   Easing,
   Image,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import {
   ACCENT_GOLD,
@@ -23,9 +27,9 @@ import {
   TEXT_PRIMARY,
 } from '../../theme/designTokens';
 import { supabase } from '../../lib/supabase';
+import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../ModalScrim';
 import type { Mountain } from '../../services/mountainService';
 import type { JournalEntry } from '../../types/journal';
-import { PhotoViewerModal } from './MyJournalFeed';
 
 interface JournalShowcaseProps {
   entries: JournalEntry[];
@@ -159,9 +163,6 @@ export default function JournalShowcase({ entries, mountains, isLoading = false 
   const viewerImages = selectedEntry
     ? selectedEntry.images.filter(Boolean).map(getImageUrl).filter(Boolean)
     : [];
-  const selectedMountainName = selectedEntry?.mountain_id
-    ? mountains.find((mountain) => mountain.id === selectedEntry.mountain_id)?.name
-    : undefined;
 
   return <>
     <ScrollView style={styles.scroll} contentContainerStyle={styles.groups} showsVerticalScrollIndicator={false}>
@@ -175,16 +176,130 @@ export default function JournalShowcase({ entries, mountains, isLoading = false 
         />
       ))}
     </ScrollView>
-    <PhotoViewerModal
+    <SakagramStylePhotoViewer
       visible={selectedPhoto !== null && viewerImages.length > 0}
       images={viewerImages}
-      entry={selectedEntry}
-      locationLabel={selectedMountainName}
+      title={selectedEntry?.title || 'Photo'}
       startIndex={selectedPhoto?.imageIndex ?? 0}
-      dateOnlyHeader
       onClose={closePhoto}
     />
   </>;
+}
+
+const VIEWER_HEADER_HEIGHT = 46;
+const VIEWER_ASPECT_RATIO = 16 / 9;
+const VIEWER_RADIUS = 12;
+
+function SakagramStylePhotoViewer({
+  visible,
+  images,
+  title,
+  startIndex,
+  onClose,
+}: {
+  visible: boolean;
+  images: string[];
+  title: string;
+  startIndex: number;
+  onClose: () => void;
+}) {
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [viewerIndex, setViewerIndex] = React.useState(startIndex);
+  const [viewerSize, setViewerSize] = React.useState({ width: 0, height: 0 });
+  const pagerRef = React.useRef<ScrollView | null>(null);
+
+  const maxViewerWidth = Math.max(1, Math.min(windowWidth - insets.left - insets.right - 32, 720));
+  const maxViewerHeight = Math.max(
+    1,
+    Math.min(windowHeight - insets.top - insets.bottom - 48 - VIEWER_HEADER_HEIGHT, 760),
+  );
+  const viewerWidth = Math.min(maxViewerWidth, maxViewerHeight * VIEWER_ASPECT_RATIO);
+  const viewerHeight = viewerWidth / VIEWER_ASPECT_RATIO;
+
+  React.useEffect(() => {
+    if (visible) setViewerIndex(startIndex);
+  }, [visible, startIndex]);
+
+  React.useEffect(() => {
+    if (!visible || viewerSize.width <= 0) return;
+    const frame = requestAnimationFrame(() => {
+      pagerRef.current?.scrollTo({ x: viewerIndex * viewerSize.width, animated: false });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [visible, viewerIndex, viewerSize.width]);
+
+  return (
+    <Modal
+      {...FULLSCREEN_MODAL_PROPS}
+      visible={visible}
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View style={viewerStyles.root}>
+        <ModalScrim color="rgba(4,8,13,0.82)" />
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessible={false}
+          activeOpacity={1}
+        />
+        <View style={[viewerStyles.card, { width: viewerWidth, height: viewerHeight + VIEWER_HEADER_HEIGHT }]}>
+          <View style={viewerStyles.header}>
+            <View style={viewerStyles.headerInfo}>
+              <Text style={viewerStyles.title} numberOfLines={1}>{title}</Text>
+            </View>
+            <View
+              style={viewerStyles.counter}
+              accessibilityLabel={`Image ${viewerIndex + 1} of ${images.length}`}
+            >
+              <Text style={viewerStyles.counterText}>
+                {viewerIndex + 1} of {images.length}
+              </Text>
+            </View>
+          </View>
+          <View
+            style={viewerStyles.imageArea}
+            onLayout={(event) => {
+              setViewerSize({
+                width: event.nativeEvent.layout.width,
+                height: event.nativeEvent.layout.height,
+              });
+            }}
+          >
+            <ScrollView
+              ref={pagerRef}
+              style={viewerStyles.pager}
+              horizontal
+              pagingEnabled
+              decelerationRate="fast"
+              scrollEnabled={images.length > 1}
+              bounces={false}
+              showsHorizontalScrollIndicator={false}
+              onMomentumScrollEnd={(event) => {
+                if (viewerSize.width > 0) {
+                  setViewerIndex(Math.round(event.nativeEvent.contentOffset.x / viewerSize.width));
+                }
+              }}
+            >
+              {images.map((uri, index) => (
+                <View
+                  key={`${uri}-${index}`}
+                  style={[viewerStyles.imagePage, { width: viewerSize.width, height: viewerSize.height }]}
+                >
+                  <ExpoImage
+                    source={{ uri }}
+                    contentFit="cover"
+                    style={viewerStyles.image}
+                  />
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
 }
 
 const CAROUSEL_IMAGE_WIDTH = 200;
@@ -353,6 +468,72 @@ function MountainPhotoCarousel({
     </View>
   );
 }
+
+const viewerStyles = StyleSheet.create({
+  root: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  card: {
+    overflow: 'hidden',
+    borderRadius: VIEWER_RADIUS,
+    borderWidth: 1,
+    borderColor: BORDER_SUBTLE,
+    backgroundColor: '#05080D',
+  },
+  header: {
+    height: VIEWER_HEADER_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    backgroundColor: BG_AVATAR,
+    borderBottomWidth: 1,
+    borderBottomColor: BORDER_SUBTLE,
+  },
+  headerInfo: { flex: 1, minWidth: 0 },
+  title: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '800' },
+  counter: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: BG_GOLD_TINT,
+    borderWidth: 1,
+    borderColor: BORDER_GOLD_SOFT,
+  },
+  counterText: { color: ACCENT_GOLD, fontSize: 10, fontWeight: '700' },
+  imageArea: {
+    flex: 1,
+    width: '100%',
+    overflow: 'hidden',
+    borderBottomLeftRadius: VIEWER_RADIUS,
+    borderBottomRightRadius: VIEWER_RADIUS,
+    backgroundColor: '#000000',
+  },
+  pager: {
+    flex: 1,
+    overflow: 'hidden',
+    borderBottomLeftRadius: VIEWER_RADIUS,
+    borderBottomRightRadius: VIEWER_RADIUS,
+  },
+  imagePage: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    borderBottomLeftRadius: VIEWER_RADIUS,
+    borderBottomRightRadius: VIEWER_RADIUS,
+  },
+  image: {
+    width: '100%',
+    height: '100%',
+    borderBottomLeftRadius: VIEWER_RADIUS,
+    borderBottomRightRadius: VIEWER_RADIUS,
+  },
+});
 
 const styles = StyleSheet.create({
   scroll: { width: '100%' },
