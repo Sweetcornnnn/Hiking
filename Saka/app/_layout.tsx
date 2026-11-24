@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
   SafeAreaProvider,
@@ -15,6 +15,10 @@ import { flushSakagramLikeQueue } from '../src/services/sakagramService';
 import { flushTextMessageQueue } from '../src/services/offlineMessageQueue';
 import { flushProfileUpdateQueue } from '../src/services/offlineProfileService';
 import { useAuthStore } from '../src/store/authStore';
+import {
+  attachEventRsvpNotificationResponseListener,
+  getLastEventRsvpNotification,
+} from '../src/services/eventRsvpNotifications';
 
 function syncQueuedProfiles(): void {
   void flushProfileUpdateQueue()
@@ -40,8 +44,27 @@ const screenOptionsNoHeader: LandscapeStackOptions = {
 };
 
 export default function RootLayout() {
+  const router = useRouter();
   const bootstrap = useHikeSafetyStore((s) => s.bootstrap);
   useEffect(() => { bootstrap(); }, [bootstrap]);
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = attachEventRsvpNotificationResponseListener(() => {
+      router.replace('/Home');
+    });
+    void getLastEventRsvpNotification()
+      .then((notification) => {
+        if (active && notification) router.replace('/Home');
+      })
+      .catch((error) => {
+        console.warn('[EventRSVPNotifications] Could not inspect the last notification:', error);
+      });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [router]);
   useEffect(() => {
     void locationService.initializeTrackingState();
     void locationService.retryQueuedUploads();
@@ -125,7 +148,6 @@ export default function RootLayout() {
         <Stack.Screen name="organizations/BecomeOrganizer" options={screenOptionsNoHeader} />
         <Stack.Screen name="organizations/Events" options={screenOptionsNoHeader} />
         <Stack.Screen name="organizations/EventDetail" options={screenOptionsNoHeader} />
-        <Stack.Screen name="organizations/Attendees" options={screenOptionsNoHeader} />
         <Stack.Screen name="organizations/CreateEvent" options={screenOptionsNoHeader} />
         <Stack.Screen name="organizations/Profile" options={screenOptionsNoHeader} />
         <Stack.Screen name="events/Events" options={screenOptionsNoHeader} />
