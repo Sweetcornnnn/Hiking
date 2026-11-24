@@ -65,12 +65,17 @@ export function installNotificationHandler() {
   if (!notifications) return;
 
   notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
+    handleNotification: async (notification) => {
+      const isEventRsvpUpdate =
+        notification.request.content.data?.type === 'event_rsvp_update';
+
+      return {
+        shouldShowBanner: !isEventRsvpUpdate,
+        shouldShowList: !isEventRsvpUpdate,
+        shouldPlaySound: !isEventRsvpUpdate,
+        shouldSetBadge: false,
+      };
+    },
   });
 }
 

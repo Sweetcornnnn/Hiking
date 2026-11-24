@@ -11,6 +11,7 @@ import {
   retryProfileUpdateQueue,
 } from '../services/offlineProfileService';
 import { uploadProfileAvatar } from '../services/profileAvatarService';
+import { unregisterEventRsvpPushToken } from '../services/eventRsvpNotifications';
 
 interface Profile {
   id: string;
@@ -166,6 +167,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signOut: async () => {
     try {
       set({ isLoading: true });
+      const currentUserId = get().user?.id;
+      if (currentUserId) {
+        try {
+          await unregisterEventRsvpPushToken(currentUserId);
+        } catch (error) {
+          console.warn('[Auth] Could not unregister event RSVP notifications:', error);
+        }
+      }
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
       await SecureStore.deleteItemAsync('authToken');
@@ -203,13 +212,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           isLoading: false,
         });
 
-        const { data: profile, error } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', session.user.id)
-          .single();
-        if (error) throw error;
-        if (profile) {
+        void (async () => {
+          const { data: profile, error } = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', session.user.id)
+            .single();
+          if (error) throw error;
+          if (!profile) return;
+
           const currentQueuedUpdate = await getProfileUpdateStatus(session.user.id);
           const currentCachedProfile = await getCachedProfile<Profile>(session.user.id);
           const profileWithSyncStatus = {
@@ -222,7 +233,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             user: normalizeUser(session.user, profileWithSyncStatus),
             profile: profileWithSyncStatus,
           });
-        }
+        })().catch((error) => {
+          console.warn('[Auth] Profile refresh failed; retaining device copy:', error);
+        });
       } else {
         await SecureStore.deleteItemAsync('authToken');
         set({
