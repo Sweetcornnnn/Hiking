@@ -22,6 +22,7 @@ import { ProgressCard } from '../../components/wildtrack/ProgressCard';
 import { mountainService, Mountain } from '../../services/mountainService';
 import { getSpeciesByMountain } from '../../data/curatedSpecies';
 import Toast, { ToastHandle } from '../../components/Toast';
+import { TutorialHelpButton, useTutorial } from '../../components/TutorialModal';
 
 const C = {
   bg: '#09111F',
@@ -86,6 +87,7 @@ export default function WildTrackScreen() {
   const [mountains, setMountains] = useState<Mountain[]>(() =>
     mountainService.getCachedMountains()
   );
+  const tutorial = useTutorial('wildtrack', { ready: mountains.length > 0 });
 
   const currentMountain =
     mountains.find((m) => m.id === selectedMountainId) || mountains[0];
@@ -305,13 +307,16 @@ export default function WildTrackScreen() {
             <Text style={styles.navTitle}>Biodiversity Tracker</Text>
           </View>
 
-          <TouchableOpacity
-            onPress={() => router.push('/wildtrack/SpeciesSearch')}
-            style={styles.navIconBtnFancy}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="search" size={17} color="#FFF" />
-          </TouchableOpacity>
+          <View style={styles.navActions}>
+            <TutorialHelpButton onPress={tutorial.open} />
+            <TouchableOpacity
+              onPress={() => router.push('/wildtrack/SpeciesSearch')}
+              style={styles.navIconBtnFancy}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="search" size={17} color="#FFF" />
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* HERO: mountain tabs + info (left) + discoveries (right) */}
@@ -532,6 +537,7 @@ export default function WildTrackScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+      {tutorial.element}
       <Toast ref={toastRef} position="top" topOffset={insets.top + 10} />
     </SafeAreaView>
   );
@@ -566,6 +572,11 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 8,
     elevation: 4,
+  },
+  navActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   navTitleBlock: { flex: 1, alignItems: 'center', gap: 3 },
   navBrandRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
