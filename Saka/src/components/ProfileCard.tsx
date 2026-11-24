@@ -179,7 +179,19 @@ export default function ProfileCard({
     router.push('/Settings');
   };
 
+  const openLocationScreen = () => {
+    setView('location');
+    useProfileCardStore.getState().requestReopen();
+    closeCard();
+    router.push({ pathname: '/Location', params: { fromProfile: '1' } });
+  };
+
   const openScreen = (screen: 'calendar' | 'wildtrack' | 'journal' | 'weather' | 'location') => {
+    if (screen === 'location') {
+      openLocationScreen();
+      return;
+    }
+
     closeCard();
     if (screen === 'calendar') {
       router.push({
@@ -192,8 +204,6 @@ export default function ProfileCard({
       router.push({ pathname: '/journal', params: { fromProfile: '1' } });
     } else if (screen === 'weather') {
       router.push('/weather');
-    } else {
-      router.push('/Location');
     }
   };
 
@@ -649,7 +659,7 @@ export default function ProfileCard({
                 )}
                 <TouchableOpacity
                   style={styles.tabPaneBtn}
-                  onPress={() => { closeCard(); router.push('/Location'); }}
+                  onPress={openLocationScreen}
                 >
                   <Text style={styles.tabPaneBtnText} maxFontSizeMultiplier={TIGHT_FONT_CAP}>Open Location</Text>
                   <Ionicons name="arrow-forward" size={11} color="#C9A96E" />

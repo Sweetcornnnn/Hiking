@@ -6,7 +6,7 @@ import { useRequireOrganization } from '../../hooks/useRoleGuard';
 import { organizationService, type Organization } from '../../services/organizationService';
 import {
   OrgLandscapeShell,
-  RailButton,
+  HeaderButton,
   CenteredState,
   Field,
   FormInput,
@@ -108,7 +108,7 @@ export default function OrgProfile() {
   if (loading) {
     return (
       <>
-        <ProfileSkeleton onBack={() => router.back()} />
+        <ProfileSkeleton />
         <Toast ref={toastRef} />
       </>
     );
@@ -137,12 +137,9 @@ export default function OrgProfile() {
   return (
     <>
       <OrgLandscapeShell
-      onBack={() => router.back()}
-      backLabel="Dashboard"
-      icon="business-outline"
-      eyebrow="Organization"
-      title={org.name}
-      titleLines={2}
+      active="profile"
+      title="Profile"
+      subtitle={org.name}
       badge={
         org.is_verified ? (
           <Pill
@@ -162,16 +159,10 @@ export default function OrgProfile() {
           />
         )
       }
-      rail={
-        <Text style={styles.footnote}>
-          Changes to your display name appear everywhere your events are shown. Contact an
-          admin if your verification status is wrong.
-        </Text>
-      }
-      railFooter={
-        <RailButton
-          icon="save-outline"
-          label={dirty ? 'Save changes' : 'No changes'}
+      headerRight={
+        <HeaderButton
+          icon="checkmark"
+          label={saving ? 'Saving…' : dirty ? 'Save changes' : 'No changes'}
           variant="primary"
           loading={saving}
           disabled={!dirty || saving}
@@ -247,6 +238,11 @@ export default function OrgProfile() {
           />
         </Field>
       </FormRow>
+
+      <Text style={styles.footnote}>
+        Changes to your display name appear everywhere your events are shown. Contact an
+        admin if your verification status is wrong.
+      </Text>
       </OrgLandscapeShell>
       <Toast ref={toastRef} />
     </>

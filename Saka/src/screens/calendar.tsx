@@ -19,6 +19,7 @@ import HikeFormModal from '../components/HikeFormModal';
 import { useHikePermit, buildPermitDetails } from '../components/HikePermitModal';
 import { inclusiveDates } from '../utils/dateRange';
 import { useTutorial } from '../components/TutorialModal';
+import { eventService, type PublicEvent } from '../services/eventService';
 
 const SAKA_LOGO = require('../../assets/images/SakaLogo.png');
 
@@ -41,6 +42,8 @@ export default function CalendarScreen() {
 
   const activeMountainId = mountainId ?? selectedMountainId ?? null;
 
+  const [eventHikes, setEventHikes] = useState<PublicEvent[]>([]);
+  const [eventHikesError, setEventHikesError] = useState<string | null>(null);
 
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [calendarDate, setCalendarDate] = useState<string>(new Date().toISOString().split('T')[0]);
@@ -59,6 +62,28 @@ export default function CalendarScreen() {
 
     fetchMountainHikes(activeMountainId);
   }, [activeMountainId, fetchMountainHikes]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setEventHikes([]);
+    setEventHikesError(null);
+
+    eventService.getPublicEvents({ mountainId: activeMountainId ?? undefined })
+      .then((events) => {
+        if (!cancelled) setEventHikes(events);
+      })
+      .catch((error) => {
+        console.warn('[Calendar] Failed to load event hikes', error);
+        if (!cancelled) {
+          setEventHikes([]);
+          setEventHikesError('Event hikes could not be loaded.');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeMountainId]);
 
   // Resolve the active mountain by its Supabase UUID — cache first (same
   // cache MountainTop reads from), then a network fetch as a fallback.
@@ -219,6 +244,10 @@ export default function CalendarScreen() {
   for (const hike of mountainHikes) {
     for (const date of inclusiveDates(hike.date, hike.end_date)) hikeDates.add(date);
   }
+  const eventHikeDates = new Set<string>();
+  for (const event of eventHikes) {
+    for (const date of inclusiveDates(event.event_date, event.end_date)) eventHikeDates.add(date);
+  }
   const todayDateString = new Date().toISOString().split('T')[0];
 
   const renderDayComponent = ({
@@ -238,6 +267,7 @@ export default function CalendarScreen() {
 
     const weather = forecastByDate[date.dateString];
     const hasHike = hikeDates.has(date.dateString);
+    const hasEventHike = eventHikeDates.has(date.dateString);
     const isSelected = date.dateString === selectedDate;
     const isToday = date.dateString === todayDateString;
     const isDisabled = state === 'disabled';
@@ -274,6 +304,11 @@ export default function CalendarScreen() {
           {hasHike ? (
             <View style={styles.hikeMarker}>
               <Ionicons name="people-outline" size={7} color="#C9A96E" />
+            </View>
+          ) : null}
+          {hasEventHike ? (
+            <View style={styles.eventHikeMarker}>
+              <Ionicons name="calendar-outline" size={7} color="#83B9E6" />
             </View>
           ) : null}
         </View>
@@ -398,8 +433,12 @@ export default function CalendarScreen() {
             <Text style={styles.legendText}>Weather</Text>
             <Text style={styles.legendDot}>·</Text>
             <Ionicons name="people-outline" size={10} color="rgba(201,169,110,0.7)" />
-            <Text style={styles.legendText}>Hike scheduled</Text>
+            <Text style={styles.legendText}>My hike</Text>
+            <Text style={styles.legendDot}>·</Text>
+            <Ionicons name="calendar-outline" size={10} color="#83B9E6" />
+            <Text style={styles.legendText}>Event hike</Text>
           </View>
+          {eventHikesError ? <Text style={styles.eventHikesError}>{eventHikesError}</Text> : null}
         </View>
       </View>
 
@@ -498,6 +537,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  eventHikeMarker: {
+    backgroundColor: 'rgba(131,185,230,0.14)',
+    padding: 1,
+    borderRadius: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   legendRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -518,6 +564,12 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.35)',
     fontSize: 9,
     marginBottom: 4,
+  },
+  eventHikesError: {
+    color: 'rgba(255,255,255,0.45)',
+    fontSize: 9,
+    textAlign: 'center',
+    marginTop: 4,
   },
   arrowWrapper: {
     backgroundColor: 'rgba(255,255,255,0.05)',

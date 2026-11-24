@@ -312,14 +312,14 @@ export const hikeSafetyService = {
       return { error: 'Duration must be a positive number.' };
     }
 
-    const { data: event, error: eventError } = await supabase
-      .from('hiking_events')
-      .select('id, event_date, start_time')
-      .eq('id', args.eventId)
-      .maybeSingle();
+    const { data: event, error: eventError } = await supabase.rpc(
+      'get_event_private_details',
+      { p_event_id: args.eventId }
+    );
     if (eventError || !event) return { error: eventError?.message ?? 'Event not found.' };
 
-    const start = new Date(`${event.event_date}T${event.start_time}`);
+    const eventDetails = event as { event_date: string; start_time: string };
+    const start = new Date(`${eventDetails.event_date}T${eventDetails.start_time}`);
     if (Number.isNaN(start.getTime())) return { error: 'Invalid event start time.' };
     const finish = new Date(start.getTime() + args.durationHours * 3_600_000);
 

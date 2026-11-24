@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, RefreshControl, TouchableOpacity } from 'react-native';
+import { Text, View, StyleSheet, RefreshControl, TouchableOpacity } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -11,9 +11,7 @@ import { mountainService } from '../../services/mountainService';
 import { useRequireOrganization } from '../../hooks/useRoleGuard';
 import {
   OrgLandscapeShell,
-  RailButton,
   CenteredState,
-  OptionRow,
   EmptyState,
   Card,
   Pill,
@@ -41,7 +39,7 @@ export default function OrgEventsList() {
 
   const [org, setOrg] = useState<Organization | null>(null);
   const [events, setEvents] = useState<HikingEvent[]>([]);
-  const [counts, setCounts] = useState<Record<string, { confirmed: number; waitlist: number; total: number }>>({});
+  const [counts, setCounts] = useState<Record<string, { confirmed: number; pending: number; waitlist: number; total: number }>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -118,7 +116,7 @@ export default function OrgEventsList() {
   if (loading) {
     return (
       <>
-        <EventsListSkeleton onBack={() => router.back()} />
+        <EventsListSkeleton />
         <Toast ref={toastRef} />
       </>
     );
@@ -136,31 +134,12 @@ export default function OrgEventsList() {
   return (
     <>
       <OrgLandscapeShell
-      onBack={() => router.back()}
-      backLabel="Dashboard"
-      eyebrow="Your events"
-      title={`${events.length} event${events.length === 1 ? '' : 's'}`}
-      rail={
-        <View style={styles.filterList}>
-          {TABS.map((t) => (
-            <OptionRow
-              key={t.id}
-              label={t.label}
-              count={tabCount(t.id)}
-              active={tab === t.id}
-              onPress={() => setTab(t.id)}
-            />
-          ))}
-        </View>
-      }
-      railFooter={
-        <RailButton
-          icon="add-circle-outline"
-          label="Create new event"
-          variant="primary"
-          onPress={() => router.push('/organizations/CreateEvent')}
-        />
-      }
+      active="events"
+      title="Events"
+      subtitle={`${events.length} event${events.length === 1 ? '' : 's'}`}
+      tabs={TABS.map((t) => ({ id: t.id, label: t.label, count: tabCount(t.id) }))}
+      activeTab={tab}
+      onTabChange={(id) => setTab(id as FilterTab)}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={PC.gold} />
       }
@@ -185,7 +164,7 @@ export default function OrgEventsList() {
           </View>
 
           {filtered.map((event, i) => {
-            const c = counts[event.id] ?? { confirmed: 0, waitlist: 0, total: 0 };
+            const c = counts[event.id] ?? { confirmed: 0, pending: 0, waitlist: 0, total: 0 };
             const capacityLabel = event.capacity ? `${c.confirmed} / ${event.capacity}` : `${c.confirmed}`;
             const dates =
               event.end_date && event.end_date !== event.event_date
@@ -213,6 +192,14 @@ export default function OrgEventsList() {
                   <Text style={styles.eventMeta} numberOfLines={1}>
                     {mountainName(event.mountain_id)}  ·  {dates}  ·  {event.start_time}
                   </Text>
+                  {c.pending > 0 ? (
+                    <View style={styles.pendingNotice}>
+                      <Ionicons name="time-outline" size={10} color={PC.gold} />
+                      <Text style={styles.pendingNoticeText} numberOfLines={1}>
+                        {c.pending} awaiting confirmation
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
 
                 <View style={[styles.cCount, styles.countCell]}>
@@ -246,8 +233,6 @@ export default function OrgEventsList() {
 }
 
 const styles = StyleSheet.create({
-  filterList: { gap: 4 },
-
   table: { overflow: 'hidden' },
   thead: {
     flexDirection: 'row',
@@ -277,5 +262,7 @@ const styles = StyleSheet.create({
 
   eventTitle: { color: PC.textPrimary, fontSize: FS.base, fontWeight: '700' },
   eventMeta: { color: PC.textMuted, fontSize: FS.small, marginTop: 2 },
+  pendingNotice: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 },
+  pendingNoticeText: { color: PC.gold, fontSize: FS.small, fontWeight: '700' },
   countText: { color: PC.textBody, fontSize: FS.body, fontWeight: '600' },
 });

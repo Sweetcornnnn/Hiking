@@ -19,7 +19,7 @@ import {
 } from '../../components/PickerModals';
 import {
   OrgLandscapeShell,
-  RailButton,
+  HeaderButton,
   CenteredState,
   Banner,
   Field,
@@ -66,7 +66,6 @@ export default function OrgCreateEvent() {
   const [activePicker, setActivePicker] = useState<'date' | 'endDate' | 'start' | 'end' | null>(null);
   const [difficulty, setDifficulty] = useState<(typeof DIFFICULTIES)[number]>('Moderate');
   const [capacity, setCapacity] = useState('');
-  const [isPublic, setIsPublic] = useState(true);
   const [allowWalkins, setAllowWalkins] = useState(false);
   const [safetyNotes, setSafetyNotes] = useState('');
   const [requiredGear, setRequiredGear] = useState('');
@@ -172,6 +171,22 @@ export default function OrgCreateEvent() {
       return;
     }
 
+    if (
+      status === 'published' &&
+      (org.probation_events_remaining ?? 0) > 0 &&
+      (!capacity ||
+        !Number.isInteger(Number(capacity)) ||
+        Number(capacity) < 1 ||
+        Number(capacity) > 10)
+    ) {
+      toastRef.current?.show({
+        type: 'warning',
+        title: 'Probation capacity limit',
+        message: 'Your first three approved events require admin review and are limited to 10 attendees. Set a capacity between 1 and 10.',
+      });
+      return;
+    }
+
     const v = validation();
     if (v) {
       toastRef.current?.show({ type: 'warning', title: 'Check event details', message: v });
@@ -180,7 +195,12 @@ export default function OrgCreateEvent() {
 
     setSubmitting(true);
     try {
-      const { eventId, error: createErr } = await organizationService.createEvent({
+      const {
+        eventId,
+        status: savedStatus,
+        reviewStatus,
+        error: createErr,
+      } = await organizationService.createEvent({
         organization_id: org.id,
         mountain_id: mountainId!,
         title: title.trim(),
@@ -193,7 +213,6 @@ export default function OrgCreateEvent() {
         difficulty,
         duration_hours: durationFromRange(date, time, endDate || date, endTime),
         capacity: capacity ? Number(capacity) : null,
-        is_public: isPublic,
         allow_walkins: allowWalkins,
         status,
         safety_notes: safetyNotes.trim() || undefined,
@@ -211,7 +230,11 @@ export default function OrgCreateEvent() {
 
       router.replace({
         pathname: '/organizations/EventDetail',
-        params: { eventId, createdStatus: status },
+        params: {
+          eventId,
+          createdStatus: savedStatus ?? status,
+          createdReviewStatus: reviewStatus ?? '',
+        },
       } as any);
     } catch (error) {
       toastRef.current?.show({
@@ -244,34 +267,22 @@ export default function OrgCreateEvent() {
   return (
     <>
       <OrgLandscapeShell
+        active="events"
         onBack={() => router.back()}
         backLabel="Back"
-        eyebrow="New event"
-        title="Create a hiking event"
-        titleLines={2}
-        rail={
+        title="New event"
+        subtitle="Create a hiking event"
+        headerRight={
           <>
-            {!isVerified && (
-              <Banner>
-                Not verified yet — you can save drafts, but publishing is locked until an admin
-                approves you.
-              </Banner>
-            )}
-            {loadError && <Banner tone="error">{loadError}</Banner>}
-          </>
-        }
-        railFooter={
-          <>
-            <RailButton
+            <HeaderButton
               icon="save-outline"
               label="Save draft"
-              variant="secondary"
               disabled={submitting}
               onPress={() => handleSave('draft')}
             />
-            <RailButton
+            <HeaderButton
               icon={isVerified ? 'rocket-outline' : 'lock-closed-outline'}
-              label={isVerified ? 'Publish event' : 'Publish locked'}
+              label={isVerified ? 'Publish' : 'Publish locked'}
               variant="primary"
               loading={submitting}
               disabled={submitting || !isVerified}
@@ -280,6 +291,14 @@ export default function OrgCreateEvent() {
           </>
         }
       >
+        {!isVerified && (
+          <Banner>
+            Not verified yet — you can save drafts, but publishing is locked until an admin
+            approves you.
+          </Banner>
+        )}
+        {loadError && <Banner tone="error">{loadError}</Banner>}
+
         {/* Title + mountain */}
         <FormRow>
           <Field label="EVENT TITLE">
@@ -382,7 +401,7 @@ export default function OrgCreateEvent() {
               />
             )}
           </Field>
-          <Field label="CAPACITY">
+          <Field label={(org?.probation_events_remaining ?? 0) > 0 ? 'CAPACITY (MAX 10 DURING PROBATION)' : 'CAPACITY'}>
             <FormInput
               value={capacity}
               onChangeText={setCapacity}
@@ -408,15 +427,8 @@ export default function OrgCreateEvent() {
           </View>
         </Field>
 
-        {/* Toggles, side by side */}
+        {/* Walk-in option */}
         <FormRow>
-          <ToggleRow
-            label="Public event"
-            hint="Visible to all hikers once published"
-            value={isPublic}
-            onChange={setIsPublic}
-            disabled={submitting}
-          />
           <ToggleRow
             label="Allow walk-ins"
             hint="Hikers can join without pre-RSVP"

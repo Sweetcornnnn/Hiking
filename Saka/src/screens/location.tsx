@@ -9,12 +9,14 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useLocationTracking, LocationData } from '../hooks/useLocationTracking';
 import locationService from '../services/locationService';
+import { useProfileCardStore } from '../store/profileCardStore';
 
 export default function LocationScreen() {
   const router = useRouter();
+  const { fromProfile } = useLocalSearchParams<{ fromProfile?: string }>();
   const {
     lastLocation,
     trackingStatus,
@@ -105,6 +107,13 @@ export default function LocationScreen() {
 
   const trackingColor = trackingStatus.isForegroundActive ? '#6FAF8A' : '#C9A96E';
 
+  const handleBack = () => {
+    if (fromProfile === '1') {
+      useProfileCardStore.getState().requestReopen();
+    }
+    router.back();
+  };
+
   return (
     <View style={styles.page}>
       <View style={styles.card}>
@@ -189,8 +198,13 @@ export default function LocationScreen() {
         <View style={styles.rightPanel}>
           <View style={styles.listHeader}>
             <Text style={styles.listTitle}>Tracking Controls</Text>
-            <TouchableOpacity onPress={() => router.back()} style={styles.closeBtn}>
-              <Ionicons name="close" size={14} color="rgba(255,255,255,0.4)" />
+            <TouchableOpacity
+              onPress={handleBack}
+              style={styles.closeBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+            >
+              <Ionicons name="arrow-back" size={14} color="rgba(255,255,255,0.4)" />
             </TouchableOpacity>
           </View>
 

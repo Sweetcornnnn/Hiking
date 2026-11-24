@@ -140,7 +140,7 @@ export default function GlobalChatNotifier({
           }
         )
         .subscribe((status, error) => {
-          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          if (status === 'CHANNEL_ERROR') {
             console.error(
               '[chat-notifier] Realtime subscription failed:',
               error || status

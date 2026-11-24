@@ -93,6 +93,14 @@ export type Functions = {
     Args: { p_check_id: string; p_status: SafetyResponseStatus };
     Returns: HikeSafetyCheckRow;
   };
+  request_event_rsvp: {
+    Args: { p_event_id: string; p_guest_count?: number };
+    Returns: { status: string };
+  };
+  update_event_rsvp_status: {
+    Args: { p_rsvp_id: string; p_status: string };
+    Returns: string;
+  };
   respond_to_event_check: {
     Args: { p_check_id: string; p_status: SafetyResponseStatus };
     Returns: EventSafetyCheckRow;
@@ -245,6 +253,8 @@ export type Tables = {
     guest_count?: number | null;
     checked_in?: boolean | null;
     created_at: string;
+    confirmed_by?: string | null;
+    confirmed_at?: string | null;
   };
   emergency_contact_lists: {
     user_id: string;

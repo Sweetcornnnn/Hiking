@@ -1,18 +1,13 @@
 /**
  * Shared landscape layout + small UI kit for the organizer screens.
- * Desktop-app styling to match ChatScreen / Calendar:
- *
- *   - SIDEBAR (~24% width, clamped 188-232): back pill, identity (eyebrow / title /
- *     badge) and summary/filter content in a scroll area, with the screen's main
- *     actions in a footer FIXED to the bottom.
- *   - MAIN PANEL (the rest): its own scroll view holding the screen's content.
- *
- * Type scale (FS): 9 labels / 10 captions / 11 body / 12 controls / 14 titles.
- * Same exports and props as before, so existing screens keep working unchanged.
+ * Same shell as Manager / Admin:
+ *   - SIDEBAR (196px): identity, "New event", Overview / Events / Profile, Browse app + Logout.
+ *   - HEADER BAR (52px): back chevron, title + subtitle, badge, action pills (<HeaderButton />).
+ *   - Optional underline tabs, then the scrolling main panel.
  * Put this file at src/components/organizations/OrgLandscapeShell.tsx.
  */
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -31,21 +26,33 @@ import {
   TouchableOpacity,
   View,
   ViewStyle,
-  useWindowDimensions,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../ModalScrim';
-import { CHAT_BG, CHAT_BORDER, TEXT_PRIMARY } from '../../theme/designTokens';
+import AdminModal from '../../admin/AdminModal';
+import Toast, { type ToastHandle } from '../Toast';
+import { useAuthStore } from '../../store/authStore';
+import {
+  CHAT_BG,
+  CHAT_BORDER,
+  CHAT_BORDER_STRONG,
+  CHAT_ONLINE,
+  CHAT_PANEL,
+  TEXT_MUTED,
+  TEXT_PRIMARY,
+  ACCENT_GOLD,
+} from '../../theme/designTokens';
 
 // ── Design tokens ───────────────────────────────────────────────────────────
 export const PC = {
   bgScreen:      CHAT_BG,
   bgRail:        CHAT_BG,
-  bgPanel:       '#0E1520',
+  bgPanel:       'rgba(255,255,255,0.025)',
   bgSubtle:      'rgba(255,255,255,0.05)',
   border:        CHAT_BORDER,
-  borderSoft:    'rgba(255,255,255,0.07)',
+  borderSoft:    'rgba(255,255,255,0.06)',
   borderCtrl:    'rgba(255,255,255,0.08)',
   borderGold:    'rgba(201,169,110,0.3)',
   gold:          '#C9A96E',
@@ -68,8 +75,6 @@ export const SP = { xs: 4, sm: 6, md: 10, lg: 14, xl: 20 } as const;
 export const FS = { micro: 9, small: 10, body: 11, base: 12, title: 14 } as const;
 export const HIT = { top: 6, bottom: 6, left: 6, right: 6 };
 
-export const RAIL_WIDTH_RATIO = 0.28;
-
 /** Status colors shared by event + RSVP pills. */
 export const STATUS_META: Record<string, { bg: string; text: string; label: string }> = {
   draft:     { bg: 'rgba(201,169,110,0.18)', text: '#C9A96E', label: 'Draft' },
@@ -85,166 +90,357 @@ export const getStatusMeta = (status: string) =>
   STATUS_META[status] ?? { bg: 'rgba(255,255,255,0.08)', text: 'rgba(255,255,255,0.6)', label: status };
 
 // ── Shell ───────────────────────────────────────────────────────────────────
+export type OrgNavKey = 'overview' | 'events' | 'profile';
+
+const SIDEBAR_W = 196;
+
+const NAV: { key: OrgNavKey; label: string; icon: keyof typeof Ionicons.glyphMap; route: string }[] = [
+  { key: 'overview', label: 'Overview', icon: 'grid-outline', route: '/organizations/Dashboard' },
+  { key: 'events', label: 'Events', icon: 'calendar-outline', route: '/organizations/Events' },
+  { key: 'profile', label: 'Profile', icon: 'business-outline', route: '/organizations/Profile' },
+];
+
+export interface ShellTab {
+  id: string;
+  label: string;
+  /** Small count shown next to the label. */
+  count?: number;
+}
+
 interface ShellProps {
+  /** Which sidebar item is highlighted. Event screens use 'events'. */
+  active?: OrgNavKey | null;
+  /** Hide the sidebar (onboarding, before an organization exists). */
+  bare?: boolean;
   onBack?: () => void;
   backLabel?: string;
-  icon?: keyof typeof Ionicons.glyphMap;
-  titleIconInline?: boolean;
-  eyebrow?: string;
   title: string;
-  titleSize?: number;
-  titleLines?: number;
   subtitle?: string;
+  /** Pill shown next to the title (status, verified…). */
   badge?: React.ReactNode;
-  badgeCentered?: boolean;
-  titleActions?: React.ReactNode;
-  /** Small icon buttons shown at the top-right of the rail. */
-  headerActions?: React.ReactNode;
-  /** Rail content under the identity block (stats, filters, banners…). */
-  rail?: React.ReactNode;
-  /** Rail content fixed to the bottom (primary actions). Never scrolls away. */
-  railFooter?: React.ReactNode;
+  /** Actions on the right of the header bar. Use <HeaderButton />. */
+  headerRight?: React.ReactNode;
+  /** Underline tabs under the header bar. */
+  tabs?: ShellTab[];
+  activeTab?: string;
+  onTabChange?: (id: string) => void;
   refreshControl?: React.ReactElement<RefreshControlProps>;
   children: React.ReactNode;
 }
 
 export function OrgLandscapeShell({
+  active = null,
+  bare = false,
   onBack,
   backLabel = 'Back',
-  icon,
-  titleIconInline = false,
-  eyebrow,
   title,
-  titleSize,
-  titleLines = 3,
   subtitle,
   badge,
-  badgeCentered = false,
-  titleActions,
-  headerActions,
-  rail,
-  railFooter,
+  headerRight,
+  tabs,
+  activeTab,
+  onTabChange,
   refreshControl,
   children,
 }: ShellProps) {
-  const { width } = useWindowDimensions();
-  const railWidth = Math.min(Math.max(Math.round(width * RAIL_WIDTH_RATIO), 188), 256);
-  const titleSizeStyle = titleSize
-    ? { fontSize: titleSize, lineHeight: titleSize + 4 }
-    : null;
+  const router = useRouter();
+  const { signOut, clearError } = useAuthStore();
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const toastRef = useRef<ToastHandle>(null);
+
+  const goTo = (item: (typeof NAV)[number]) => {
+    if (item.key === active) return;
+    router.replace(item.route as any);
+  };
+
+  const confirmLogout = async () => {
+    setLogoutOpen(false);
+    try {
+      clearError();
+      await signOut();
+      const logoutError = useAuthStore.getState().error;
+      if (logoutError) {
+        toastRef.current?.show({ type: 'error', title: 'Sign out failed', message: logoutError });
+        return;
+      }
+      router.replace('/Login');
+    } catch (e: unknown) {
+      toastRef.current?.show({
+        type: 'error',
+        title: 'Sign out failed',
+        message: e instanceof Error ? e.message : 'Unable to sign out. Please try again.',
+      });
+    }
+  };
 
   return (
     <SafeAreaView style={s.screen} edges={['top', 'bottom']}>
       <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
 
       <View style={s.shell}>
-        {/* ── SIDEBAR ─────────────────────────────────────────────────────── */}
-        <View style={[s.rail, { width: railWidth }]}>
-        <ScrollView
-          style={s.railScroll}
-          contentContainerStyle={[
-            s.railContent,
-            {
-              paddingLeft: SP.md,
-              paddingTop: SP.md,
-              paddingBottom: SP.md,
-            },
-          ]}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          bounces={false}
-        >
-          {onBack || headerActions ? (
-            <View style={s.railTopRow}>
-              {onBack ? (
-                <TouchableOpacity
-                  onPress={onBack}
-                  style={s.backBtn}
-                  activeOpacity={0.8}
-                  hitSlop={HIT}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Back to ${backLabel}`}
-                >
-                  <Ionicons name="chevron-back" size={13} color={PC.textPrimary} />
-                  <Text style={s.backText} numberOfLines={1}>{backLabel}</Text>
-                </TouchableOpacity>
-              ) : (
-                <View />
-              )}
-              {headerActions ? <View style={s.headerActions}>{headerActions}</View> : null}
+        {/* ── SIDEBAR: navigation only ─────────────────────────────────── */}
+        {!bare ? (
+          <View style={s.sidebar}>
+            <View style={s.sbHeader}>
+              <View style={s.brandIcon}>
+                <Ionicons name="business-outline" size={15} color={ACCENT_GOLD} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={s.sbTitle} numberOfLines={1}>Organizer</Text>
+                <View style={s.statusRow}>
+                  <View style={s.statusDot} />
+                  <Text style={s.statusText}>Signed in</Text>
+                </View>
+              </View>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={s.navContent}
+              bounces={false}
+            >
+              <TouchableOpacity
+                style={s.sbNewBtn}
+                onPress={() => router.push('/organizations/CreateEvent' as any)}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Create event"
+              >
+                <Ionicons name="add" size={15} color={CHAT_BG} />
+                <Text style={s.sbNewText}>New event</Text>
+              </TouchableOpacity>
+
+              {NAV.map((item) => {
+                const on = item.key === active;
+                return (
+                  <TouchableOpacity
+                    key={item.key}
+                    style={[s.navItem, on && s.navItemActive]}
+                    onPress={() => goTo(item)}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Ionicons name={item.icon} size={15} color={on ? ACCENT_GOLD : TEXT_MUTED} />
+                    <Text style={[s.navLabel, on && s.navLabelActive]} numberOfLines={1}>{item.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            <View style={s.sbFooter}>
+              <TouchableOpacity onPress={() => router.replace('/Home')} activeOpacity={0.85} style={s.footerBtn}>
+                <Ionicons name="compass-outline" size={13} color={TEXT_MUTED} />
+                <Text style={s.footerBtnText}>Browse app</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setLogoutOpen(true)}
+                activeOpacity={0.85}
+                style={[s.footerBtn, s.footerBtnDanger]}
+              >
+                <Ionicons name="log-out-outline" size={13} color={PC.danger} />
+                <Text style={[s.footerBtnText, { color: PC.danger }]}>Logout</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : null}
+
+        {/* ── MAIN PANEL ───────────────────────────────────────────────── */}
+        <View style={s.main}>
+          <View style={s.header}>
+            {onBack ? (
+              <TouchableOpacity
+                onPress={onBack}
+                style={s.headerBack}
+                activeOpacity={0.8}
+                hitSlop={HIT}
+                accessibilityRole="button"
+                accessibilityLabel={`Back to ${backLabel}`}
+              >
+                <Ionicons name="chevron-back" size={15} color={PC.textPrimary} />
+              </TouchableOpacity>
+            ) : null}
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.headerTitle} numberOfLines={1}>{title}</Text>
+              {subtitle ? <Text style={s.headerSubtitle} numberOfLines={1}>{subtitle}</Text> : null}
+            </View>
+            {badge ? <View style={{ flexShrink: 0 }}>{badge}</View> : null}
+            {headerRight ? <View style={s.headerRight}>{headerRight}</View> : null}
+          </View>
+
+          {tabs && tabs.length > 0 ? (
+            <View style={s.tabBar}>
+              <View style={s.tabRow}>
+                {tabs.map((t) => {
+                  const on = t.id === activeTab;
+                  return (
+                    <TouchableOpacity
+                      key={t.id}
+                      style={s.tab}
+                      onPress={() => onTabChange?.(t.id)}
+                      activeOpacity={0.8}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: on }}
+                    >
+                      <View style={s.tabLabelRow}>
+                        <Text style={[s.tabText, on && s.tabTextActive]}>{t.label}</Text>
+                        {t.count !== undefined ? (
+                          <View style={[s.tabCount, on && s.tabCountActive]}>
+                            <Text style={[s.tabCountText, on && { color: ACCENT_GOLD }]}>{t.count}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <View style={[s.tabIndicator, on && s.tabIndicatorActive]} />
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             </View>
           ) : null}
 
-          <View style={s.identity}>
-            {icon && !titleIconInline ? (
-              <View style={s.iconBox}>
-                <Ionicons name={icon} size={15} color={PC.gold} />
-              </View>
-            ) : null}
-            {eyebrow ? <Text style={s.eyebrow} numberOfLines={1}>{eyebrow}</Text> : null}
-            {titleIconInline && icon ? (
-              <View style={s.titleRow}>
-                <View style={[s.iconBox, s.inlineIconBox]}>
-                  <Ionicons name={icon} size={15} color={PC.gold} />
-                </View>
-                <Text style={[s.title, s.inlineTitle, titleSizeStyle]} numberOfLines={titleLines}>{title}</Text>
-                {titleActions ? <View style={s.titleActions}>{titleActions}</View> : null}
-              </View>
-            ) : (
-              titleActions ? (
-                <View style={s.titleRow}>
-                  <Text style={[s.title, s.inlineTitle, titleSizeStyle]} numberOfLines={titleLines}>{title}</Text>
-                  <View style={s.titleActions}>{titleActions}</View>
-                </View>
-              ) : (
-                <Text style={[s.title, titleSizeStyle]} numberOfLines={titleLines}>{title}</Text>
-              )
-            )}
-            {subtitle ? <Text style={s.subtitle}>{subtitle}</Text> : null}
-            {badge ? <View style={badgeCentered ? s.badgeWrapCentered : s.badgeWrap}>{badge}</View> : null}
-          </View>
-
-          {rail}
-        </ScrollView>
-
-        {railFooter ? (
-          <View
-            style={[
-              s.railFooter,
-              { paddingLeft: SP.md, paddingBottom: SP.md },
-            ]}
-          >
-            {railFooter}
-          </View>
-        ) : null}
-        </View>
-
-        {/* ── MAIN PANEL ──────────────────────────────────────────────────── */}
-        <KeyboardAvoidingView
-          style={s.panel}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <ScrollView
+          <KeyboardAvoidingView
             style={s.panel}
-            contentContainerStyle={[
-              s.panelContent,
-              {
-                paddingLeft: SP.md,
-                paddingRight: SP.md,
-                paddingTop: SP.md,
-                paddingBottom: SP.xl,
-              },
-            ]}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            automaticallyAdjustKeyboardInsets
-            refreshControl={refreshControl}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           >
-            {children}
-          </ScrollView>
-        </KeyboardAvoidingView>
+            <ScrollView
+              style={s.panel}
+              contentContainerStyle={[
+                s.panelContent,
+                { paddingLeft: SP.lg, paddingRight: SP.lg, paddingTop: SP.lg, paddingBottom: 28 },
+              ]}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              automaticallyAdjustKeyboardInsets
+              refreshControl={refreshControl}
+            >
+              {children}
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </View>
       </View>
+
+      <ConfirmModal
+        visible={logoutOpen}
+        onClose={() => setLogoutOpen(false)}
+        title="Sign out?"
+        icon="log-out-outline"
+        message="You’ll be logged out of the organizer panel."
+        confirmLabel="Sign out"
+        onConfirm={() => { void confirmLogout(); }}
+      />
+      <Toast ref={toastRef} />
     </SafeAreaView>
+  );
+}
+
+// ── Header + popup building blocks ──────────────────────────────────────────
+type HeaderVariant = 'primary' | 'ghost' | 'danger';
+
+/** Compact pill button for the header bar (the Manager "Save" pill). */
+export function HeaderButton({
+  label,
+  icon,
+  variant = 'ghost',
+  onPress,
+  disabled,
+  loading,
+}: {
+  label: string;
+  icon?: keyof typeof Ionicons.glyphMap;
+  variant?: HeaderVariant;
+  onPress: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+}) {
+  const fg = variant === 'primary' ? CHAT_BG : variant === 'danger' ? PC.danger : PC.textSecondary;
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={disabled || loading}
+      activeOpacity={0.85}
+      style={[
+        s.hBtn,
+        variant === 'primary' && s.hBtnPrimary,
+        variant === 'danger' && s.hBtnDanger,
+        (disabled || loading) && { opacity: loading ? 0.8 : 0.45 },
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled, busy: !!loading }}
+    >
+      {loading ? (
+        <ActivityIndicator size="small" color={fg} />
+      ) : (
+        <>
+          {icon ? <Ionicons name={icon} size={12} color={fg} /> : null}
+          <Text style={[s.hBtnText, { color: fg }, variant === 'primary' && { fontWeight: '800' }]} numberOfLines={1}>
+            {label}
+          </Text>
+        </>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+/** Same popup card as Manager/Admin (AdminModal). Used for every confirmation. */
+export function ConfirmModal({
+  visible,
+  onClose,
+  title,
+  icon = 'alert-circle-outline',
+  message,
+  confirmLabel,
+  cancelLabel = 'Cancel',
+  tone = 'danger',
+  loading,
+  onConfirm,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  title: string;
+  icon?: keyof typeof Ionicons.glyphMap;
+  message: string;
+  confirmLabel: string;
+  cancelLabel?: string;
+  tone?: 'danger' | 'primary';
+  loading?: boolean;
+  onConfirm: () => void;
+}) {
+  return (
+    <AdminModal visible={visible} onClose={onClose} locked={loading}>
+      <View style={s.cm}>
+        <View style={s.cmHeader}>
+          <View style={s.cmTitleRow}>
+            <View style={s.cmIconWrap}>
+              <Ionicons name={icon} size={13} color={ACCENT_GOLD} />
+            </View>
+            <Text style={s.cmTitle} numberOfLines={1}>{title}</Text>
+          </View>
+          <TouchableOpacity onPress={onClose} disabled={loading} style={s.cmClose} accessibilityLabel="Close">
+            <Ionicons name="close" size={13} color={TEXT_MUTED} />
+          </TouchableOpacity>
+        </View>
+        <View style={s.cmBody}>
+          <Text style={s.cmText}>{message}</Text>
+        </View>
+        <View style={s.cmFooter}>
+          <TouchableOpacity onPress={onClose} disabled={loading} activeOpacity={0.8} style={s.cmBtn}>
+            <Text style={s.cmBtnText}>{cancelLabel}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={onConfirm}
+            disabled={loading}
+            activeOpacity={0.8}
+            style={[s.cmBtn, tone === 'danger' ? s.cmBtnDanger : s.cmBtnPrimary, loading && { opacity: 0.6 }]}
+          >
+            {loading ? <ActivityIndicator size="small" color={tone === 'danger' ? '#fff' : CHAT_BG} /> : null}
+            <Text style={[s.cmBtnText, { color: tone === 'danger' ? '#fff' : CHAT_BG, fontWeight: '800' }]}>
+              {confirmLabel}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </AdminModal>
   );
 }
 
@@ -842,72 +1038,108 @@ const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: PC.bgScreen },
   shell: { flex: 1, flexDirection: 'row', marginHorizontal: 16, backgroundColor: PC.bgScreen },
 
-  // Sidebar
-  rail: {
-    height: '100%',
-    backgroundColor: PC.bgRail,
-    borderRightWidth: 1,
-    borderRightColor: PC.border,
+  // Sidebar (navigation only, same rail as Manager)
+  sidebar: { width: SIDEBAR_W, borderRightWidth: 1, borderRightColor: CHAT_BORDER, backgroundColor: CHAT_BG },
+  sbHeader: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingHorizontal: 10, paddingVertical: 10,
+    borderBottomWidth: 1, borderBottomColor: CHAT_BORDER,
   },
-  railScroll: { flex: 1 },
-  railContent: { paddingRight: SP.md, gap: SP.md },
-  railTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    height: 28,
-    paddingLeft: 6,
-    paddingRight: SP.md,
-    borderRadius: 9,
-    backgroundColor: PC.bgSubtle,
-    borderWidth: 1,
-    borderColor: PC.borderCtrl,
-    maxWidth: '70%',
+  brandIcon: {
+    width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: PC.goldSoft, borderWidth: 1, borderColor: PC.borderGold,
   },
-  backText: { color: PC.textPrimary, fontSize: FS.body, fontWeight: '600' },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: SP.sm },
+  sbTitle: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700', letterSpacing: -0.1 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
+  statusDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: CHAT_ONLINE },
+  statusText: { fontSize: 9.5, color: TEXT_MUTED, fontWeight: '500', letterSpacing: 0.2 },
+  navContent: { padding: 8, gap: 2 },
+  sbNewBtn: {
+    height: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
+    borderRadius: 9, backgroundColor: ACCENT_GOLD, marginBottom: 8,
+  },
+  sbNewText: { color: CHAT_BG, fontSize: 12, fontWeight: '800' },
+  navItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, height: 34, borderRadius: 9 },
+  navItemActive: { backgroundColor: 'rgba(201,169,110,0.12)' },
+  navLabel: { flex: 1, color: TEXT_MUTED, fontSize: 12, fontWeight: '600' },
+  navLabelActive: { color: TEXT_PRIMARY },
+  sbFooter: { padding: 8, gap: 6, borderTopWidth: 1, borderTopColor: CHAT_BORDER },
+  footerBtn: {
+    height: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
+  },
+  footerBtnDanger: { backgroundColor: 'rgba(224,112,112,0.06)', borderColor: 'rgba(224,112,112,0.2)' },
+  footerBtnText: { color: TEXT_MUTED, fontSize: 11, fontWeight: '600' },
+
+  // Main panel header
+  main: { flex: 1, minWidth: 0, backgroundColor: CHAT_BG },
+  header: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    height: 52, paddingHorizontal: 16,
+    borderBottomWidth: 1, borderBottomColor: CHAT_BORDER,
+  },
+  headerBack: {
+    width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+  },
+  headerTitle: { color: TEXT_PRIMARY, fontSize: 14, fontWeight: '700', letterSpacing: -0.1 },
+  headerSubtitle: { color: TEXT_MUTED, fontSize: 10.5, marginTop: 1 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
+  hBtn: {
+    height: 26, paddingHorizontal: 12, borderRadius: 13, flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+  },
+  hBtnPrimary: { backgroundColor: ACCENT_GOLD, borderColor: ACCENT_GOLD },
+  hBtnDanger: { backgroundColor: 'rgba(224,112,112,0.07)', borderColor: 'rgba(224,112,112,0.25)' },
+  hBtnText: { fontSize: 11, fontWeight: '700' },
+
+  // Underline tabs
+  tabBar: { borderBottomWidth: 1, borderBottomColor: CHAT_BORDER },
+  tabRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 20 },
+  tab: { minHeight: 38, justifyContent: 'space-between', paddingTop: 10 },
+  tabLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  tabText: { color: TEXT_MUTED, fontSize: 11, fontWeight: '600' },
+  tabTextActive: { color: ACCENT_GOLD, fontWeight: '700' },
+  tabCount: {
+    minWidth: 16, height: 14, paddingHorizontal: 4, borderRadius: 7,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.06)',
+  },
+  tabCountActive: { backgroundColor: PC.goldSoft },
+  tabCountText: { color: TEXT_MUTED, fontSize: 9, fontWeight: '700' },
+  tabIndicator: { width: '100%', height: 2, borderRadius: 2, backgroundColor: 'transparent', marginTop: 8 },
+  tabIndicatorActive: { backgroundColor: ACCENT_GOLD },
+
   iconButton: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
-    backgroundColor: PC.bgSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: PC.borderCtrl,
+    width: 28, height: 28, borderRadius: 9, backgroundColor: PC.bgSubtle,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: PC.borderCtrl,
   },
 
-  identity: { gap: 3 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: SP.sm },
-  titleActions: { flexDirection: 'row', alignItems: 'center', gap: SP.xs, flexShrink: 0 },
-  inlineTitle: { flex: 1, minWidth: 0 },
-  iconBox: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: PC.goldSoft,
-    borderWidth: 1,
-    borderColor: PC.borderGold,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 2,
+  // Confirm popup (AdminModal card)
+  cm: {
+    width: '100%', maxWidth: 360, backgroundColor: CHAT_PANEL, borderRadius: 16,
+    borderWidth: 1, borderColor: CHAT_BORDER_STRONG, overflow: 'hidden',
   },
-  inlineIconBox: { marginBottom: 0, flexShrink: 0 },
-  eyebrow: { color: PC.textFaint, fontSize: FS.small, fontWeight: '500', letterSpacing: 0.2 },
-  title: { color: PC.textPrimary, fontSize: FS.title, fontWeight: '700', lineHeight: 18, letterSpacing: -0.1 },
-  subtitle: { color: PC.textMuted, fontSize: FS.small, lineHeight: 14, marginTop: 2 },
-  badgeWrap: { marginTop: SP.sm, alignSelf: 'flex-start' },
-  badgeWrapCentered: { marginTop: SP.sm, alignSelf: 'center' },
-
-  railFooter: {
-    gap: SP.sm,
-    paddingTop: SP.md,
-    paddingRight: SP.md,
-    borderTopWidth: 1,
-    borderTopColor: PC.border,
-    backgroundColor: PC.bgRail,
+  cmHeader: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 14, height: 44, borderBottomWidth: 1, borderBottomColor: CHAT_BORDER,
   },
+  cmTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
+  cmIconWrap: {
+    width: 24, height: 24, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: PC.goldSoft, borderWidth: 1, borderColor: PC.borderGold,
+  },
+  cmTitle: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700', flex: 1 },
+  cmClose: { width: 24, height: 24, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: PC.bgSubtle },
+  cmBody: { paddingHorizontal: 14, paddingVertical: 14 },
+  cmText: { color: PC.textSecondary, fontSize: 12, lineHeight: 18 },
+  cmFooter: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingBottom: 14 },
+  cmBtn: {
+    flex: 1, height: 36, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+  },
+  cmBtnPrimary: { backgroundColor: ACCENT_GOLD, borderColor: ACCENT_GOLD },
+  cmBtnDanger: { backgroundColor: PC.danger, borderColor: PC.danger },
+  cmBtnText: { color: TEXT_MUTED, fontSize: 12, fontWeight: '600' },
 
   // Buttons
   btn: {
@@ -1069,25 +1301,25 @@ const s = StyleSheet.create({
   // Forms
   formRow: { flexDirection: 'row', gap: SP.sm },
   field: { gap: 4 },
-  fieldLabel: { color: PC.textFaint, fontSize: FS.micro, fontWeight: '600', letterSpacing: 0.5 },
+  fieldLabel: { color: PC.textFaint, fontSize: FS.micro + 0.5, fontWeight: '600', letterSpacing: 0.3 },
   fieldHint: { color: PC.textFaint, fontSize: FS.micro },
   input: {
-    minHeight: 32,
-    backgroundColor: PC.bgSubtle,
-    borderRadius: PC.radiusControl,
+    minHeight: 38,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: PC.borderCtrl,
     paddingHorizontal: SP.md,
-    paddingVertical: 6,
+    paddingVertical: 7,
     color: PC.textPrimary,
-    fontSize: FS.body,
+    fontSize: FS.base,
   },
   inputFocused: { borderColor: PC.gold },
   inputDisabled: { opacity: 0.6 },
-  textarea: { minHeight: 58, textAlignVertical: 'top', paddingTop: 8 },
+  textarea: { minHeight: 76, textAlignVertical: 'top', paddingTop: 8 },
 
   select: {
-    minHeight: 32,
+    minHeight: 38,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
@@ -1113,7 +1345,7 @@ const s = StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     maxHeight: '100%',
-    backgroundColor: PC.bgPanel,
+    backgroundColor: CHAT_PANEL,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: PC.borderCtrl,
