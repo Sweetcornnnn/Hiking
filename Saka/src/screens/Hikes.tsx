@@ -24,6 +24,8 @@ import { useHikePermit, buildPermitDetails } from '../components/HikePermitModal
 import { useTutorial, TutorialHelpButton } from '../components/TutorialModal';
 import { HikeCardFace, getCardShell, getHikeAge, CARD_VARIANT } from '../components/HikeCardFace';
 import { Skeleton } from '../components/organizations/Skeleton';
+import { EventStub } from '../components/events/EventStub';
+import { eventService, type PublicEvent } from '../services/eventService';
 
 const SAKA_LOGO = require('../../assets/images/SakaLogo.png');
 
@@ -55,8 +57,11 @@ const WIPE_FILL_COLORS = ['#F2994A', '#EB5757', '#D64545', '#A5222B', '#4A0E0E']
 const WIPE_EDGE_COLORS = ['#FFD08A', '#FF8A65', '#FF5252', '#FF3B30', '#FF6B4A'];
 const WIPE_BORDER_COLORS = ['rgba(255,255,255,0.07)', '#F2994A', '#EB5757', '#D64545', '#FF3B30'];
 
-const keyExtractor = (hike: Hike) => hike.id;
 const SKELETON_HIKES = [0, 1, 2, 3, 4, 5];
+
+type HikeGridItem =
+  | { type: 'hike'; key: string; hike: Hike }
+  | { type: 'event'; key: string; event: PublicEvent };
 
 function HikeCardSkeleton() {
   return (
@@ -107,6 +112,11 @@ const formatTimeShort = (time: string) => {
   return `${displayHour}:${minutes} ${ampm}`;
 };
 
+const localTodayISO = () => {
+  const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+};
+
 // Same mapping Calendar.tsx uses, so the icon shown here always matches
 // the one on the calendar day.
 const getWeatherIconName = (iconCode?: string) => {
@@ -140,6 +150,7 @@ interface HikeCardProps {
   weather: DayWeather | null;
   canEdit: boolean;
   cardWidth: number;
+  onCardHeight: (height: number) => void;
   onEdit: (hike: Hike) => void;
   // Return false (or a promise of false) when the delete failed so the card resets.
   onDelete: (hike: Hike) => Promise<boolean> | boolean | void;
@@ -164,6 +175,7 @@ const HikeCard = React.memo(function HikeCard({
   weather,
   canEdit,
   cardWidth,
+  onCardHeight,
   onEdit,
   onDelete,
 }: HikeCardProps) {
@@ -290,6 +302,7 @@ const HikeCard = React.memo(function HikeCard({
     : isMultiDay && isFirstDay && !isLastDay
       ? 'starts'
       : `until ${formatTimeShort(hike.end_time)}`;
+  const isCompleted = effectiveEnd(hike.date, hike.end_date) < localTodayISO();
 
   return (
     <Pressable
@@ -305,6 +318,7 @@ const HikeCard = React.memo(function HikeCard({
           canEdit ? { borderColor: cardBorderColor } : null,
           { transform: [{ translateX }, { scale: cardScale }] },
         ]}
+        onLayout={(event) => onCardHeight(Math.round(event.nativeEvent.layout.height))}
       >
         <HikeCardFace
           variant={CARD_VARIANT}
@@ -317,11 +331,18 @@ const HikeCard = React.memo(function HikeCard({
           endDate={hike.end_date}
           group={hike.tagalongs}
           weather={
-            weather
+            weather && !isCompleted
               ? { name: getWeatherIconName(weather.icon), code: weather.icon, color: getWeatherIconColor(weather.icon) }
               : null
           }
         />
+
+        {isCompleted ? (
+          <View pointerEvents="none" style={styles.completedHikeBadge}>
+            <Ionicons name="checkmark-circle" size={11} color="#2E6B4A" />
+            <Text style={styles.completedHikeBadgeText}>DONE</Text>
+          </View>
+        ) : null}
 
         {canEdit ? (
           <>
@@ -345,7 +366,10 @@ export default function HikesScreen() {
   const { date, mountainId } = useLocalSearchParams<{ date: string; mountainId?: string }>();
   const { mountainHikes, deleteHike } = useHikesStore();
   const { user } = useAuthStore();
+  const [normalHikeCardHeight, setNormalHikeCardHeight] = useState(120);
   const [loadingHikes, setLoadingHikes] = useState(Boolean(mountainId));
+  const [eventHikes, setEventHikes] = useState<PublicEvent[]>([]);
+  const [loadingEventHikes, setLoadingEventHikes] = useState(true);
   const [editingHike, setEditingHike] = useState<Hike | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [resolvedMountain, setResolvedMountain] = useState<Mountain | null>(null);
@@ -373,6 +397,17 @@ export default function HikesScreen() {
       ),
     [mountainHikes, deletedIds, date]
   );
+  const eventHikesOnDate = useMemo(
+    () => eventHikes.filter((event) => dateInRange(date, event.event_date, event.end_date)),
+    [eventHikes, date]
+  );
+  const scheduledItems = useMemo<HikeGridItem[]>(
+    () => [
+      ...hikesOnDate.map((hike) => ({ type: 'hike' as const, key: `hike:${hike.id}`, hike })),
+      ...eventHikesOnDate.map((event) => ({ type: 'event' as const, key: `event:${event.id}`, event })),
+    ],
+    [hikesOnDate, eventHikesOnDate]
+  );
   const mountainName = resolvedMountain?.name ?? hikesOnDate[0]?.mountain_name;
   // Only auto-open once there's a card to try it on; the "i" button always works
   const tutorial = useTutorial('hikes', { ready: hikesOnDate.length > 0 });
@@ -390,6 +425,35 @@ export default function HikesScreen() {
     void useHikesStore.getState().fetchMountainHikes(mountainId).finally(() => {
       if (!cancelled) setLoadingHikes(false);
     });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mountainId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setEventHikes([]);
+    setLoadingEventHikes(true);
+
+    eventService.getPublicEvents({ mountainId: mountainId ?? undefined })
+      .then((events) => {
+        if (!cancelled) setEventHikes(events);
+      })
+      .catch((error) => {
+        console.warn('[Hikes] Failed to load event hikes', error);
+        if (!cancelled) {
+          setEventHikes([]);
+          toastRef.current?.show({
+            type: 'error',
+            title: 'Could not load event hikes',
+            message: error instanceof Error ? error.message : 'Please try again later.',
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingEventHikes(false);
+      });
 
     return () => {
       cancelled = true;
@@ -492,20 +556,60 @@ export default function HikesScreen() {
   }, [deleteHike, mountainId, mountainName, permit.show]);
 
   const renderHike = useCallback(
-    ({ item }: { item: Hike }) => (
-      <View style={{ width: cardWidth }}>
-        <HikeCard
-          hike={item}
-          displayDate={date}
-          weather={dayWeather}
-          canEdit={item.user_id === user?.id}
-          cardWidth={cardWidth}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
-        />
-      </View>
-    ),
-    [date, dayWeather, user?.id, cardWidth, handleEdit, handleDelete]
+    ({ item }: { item: HikeGridItem }) => {
+      if (item.type === 'event') {
+        const event = item.event;
+        const eventMountainName =
+          event.mountain_id === resolvedMountain?.id
+            ? resolvedMountain.name ?? 'Mountain'
+            : mountainService.getCachedMountainById(event.mountain_id)?.name ?? 'Mountain';
+        const organizer = event.organizations?.name ?? 'Hiking organization';
+        const time = event.time_window;
+        const isCompleted =
+          event.status === 'completed' ||
+          effectiveEnd(event.event_date, event.end_date) < localTodayISO();
+
+        return (
+          <View style={{ width: cardWidth }}>
+            <EventStub
+              eventId={event.id}
+              title={event.title}
+              where={`${eventMountainName}, ${time}`}
+              dateText={formatRangeShort(event.event_date, event.end_date)}
+              organizer={organizer}
+              verified={event.organizations?.is_verified}
+              difficulty={event.difficulty}
+              status={isCompleted ? 'Completed' : 'Event hike'}
+              statusStrong={isCompleted}
+              completed={isCompleted}
+              hikeDate={event.event_date}
+              endDate={event.end_date}
+              cardHeight={normalHikeCardHeight}
+              label={`${event.title} at ${eventMountainName}, ${formatDate(event.event_date)}, ${time}${isCompleted ? ', completed' : ''}`}
+              onPress={() => router.push({ pathname: '/events/EventDetail', params: { eventId: event.id } } as any)}
+              style={{ width: '100%' }}
+            />
+          </View>
+        );
+      }
+
+      const hike = item.hike;
+      return (
+        <View style={{ width: cardWidth }}>
+          <HikeCard
+            hike={hike}
+            displayDate={date}
+            weather={dayWeather}
+            canEdit={hike.user_id === user?.id}
+            cardWidth={cardWidth}
+            onCardHeight={setNormalHikeCardHeight}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+          />
+        </View>
+      );
+    },
+    [date, dayWeather, user?.id, cardWidth, normalHikeCardHeight, handleEdit, handleDelete, resolvedMountain, router]
   );
 
   return (
@@ -540,13 +644,21 @@ export default function HikesScreen() {
                 {hikesOnDate.length} hike{hikesOnDate.length === 1 ? '' : 's'}
               </Text>
             </View>
+            {eventHikesOnDate.length > 0 ? (
+              <View style={styles.headerPill}>
+                <Ionicons name="calendar-outline" size={10} color="#83B9E6" />
+                <Text style={styles.headerPillText}>
+                  {eventHikesOnDate.length} event{eventHikesOnDate.length === 1 ? '' : 's'}
+                </Text>
+              </View>
+            ) : null}
           </View>
         </View>
 
         <TutorialHelpButton onPress={tutorial.open} />
       </View>
 
-      {loadingHikes ? (
+      {loadingHikes || loadingEventHikes ? (
         <FlatList
           key="hikes-grid-skeleton"
           data={SKELETON_HIKES}
@@ -560,7 +672,7 @@ export default function HikesScreen() {
           columnWrapperStyle={styles.row}
           contentContainerStyle={[styles.list, { paddingHorizontal: sidePadding }]}
         />
-      ) : hikesOnDate.length === 0 ? (
+      ) : scheduledItems.length === 0 ? (
         <View style={styles.emptyState}>
           <View style={styles.emptyIconWrap}>
             <Ionicons name="map-outline" size={26} color="rgba(201,169,110,0.6)" />
@@ -570,8 +682,8 @@ export default function HikesScreen() {
       ) : (
         <FlatList
           key={`hikes-grid-${COLUMNS}`}
-          data={hikesOnDate}
-          keyExtractor={keyExtractor}
+          data={scheduledItems}
+          keyExtractor={(item) => item.key}
           numColumns={COLUMNS}
           renderItem={renderHike}
           columnWrapperStyle={styles.row}
@@ -670,6 +782,21 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 3,
   },
+  completedHikeBadge: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    height: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 4,
+    borderWidth: 1,
+    borderColor: '#2E6B4A',
+    borderRadius: 3,
+    backgroundColor: 'rgba(242,232,208,0.92)',
+  },
+  completedHikeBadgeText: { color: '#2E6B4A', fontSize: 8, fontWeight: '900', letterSpacing: 0.6 },
   skeletonCard: {
     minHeight: 112,
     overflow: 'hidden',

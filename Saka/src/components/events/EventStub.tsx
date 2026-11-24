@@ -33,6 +33,7 @@ export interface EventStubProps {
   title: string;
   /** "Mt. Pulag, 5:00 AM" */
   where: string;
+  detail?: string;
   /** "Sat, Nov 14" */
   dateText: string;
   organizer: string;
@@ -42,10 +43,12 @@ export interface EventStubProps {
   status: string;
   /** Strong status (full / nearly full) is written darker. */
   statusStrong?: boolean;
+  completed?: boolean;
   hikeDate: string;
   endDate?: string | null;
   label: string;
   onPress: () => void;
+  cardHeight?: number;
   style?: any;
 }
 
@@ -70,7 +73,7 @@ export function EventStub(p: EventStubProps) {
         onPressOut={() => to(1)}
         accessibilityRole="button"
         accessibilityLabel={p.label}
-        style={[s.paper, { backgroundColor: pal.paper, borderColor: pal.edge }]}
+        style={[s.paper, p.cardHeight ? { height: p.cardHeight } : null, { backgroundColor: pal.paper, borderColor: pal.edge }]}
         onLayout={(e) => {
           const w = Math.round(e.nativeEvent.layout.width);
           const h = Math.round(e.nativeEvent.layout.height);
@@ -81,22 +84,34 @@ export function EventStub(p: EventStubProps) {
 
         <View style={s.top}>
           <Text style={[s.no, { color: pal.label }]}>No. {shortNo(p.eventId)}</Text>
-          <Text
-            style={[s.status, { color: p.statusStrong ? pal.ink : pal.label, fontWeight: p.statusStrong ? '700' : '400' }]}
-            numberOfLines={1}
-          >
-            {p.status}
-          </Text>
+          {p.completed ? (
+            <View style={s.completedBadge}>
+              <Ionicons name="checkmark-circle" size={10} color="#2E6B4A" />
+              <Text style={s.completedBadgeText}>DONE</Text>
+            </View>
+          ) : (
+            <Text
+              style={[s.status, { color: p.statusStrong ? pal.ink : pal.label, fontWeight: p.statusStrong ? '700' : '400' }]}
+              numberOfLines={1}
+            >
+              {p.status}
+            </Text>
+          )}
         </View>
 
         <View style={s.body}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[s.title, { color: pal.ink, opacity: fade }]} numberOfLines={2}>
+            <Text style={[s.title, { color: pal.ink, opacity: fade }]} numberOfLines={1}>
               {p.title}
             </Text>
             <Text style={[s.where, { color: pal.label }]} numberOfLines={1}>
               {p.where}
             </Text>
+            {p.detail ? (
+              <Text style={[s.detail, { color: pal.ink }]} numberOfLines={1}>
+                {p.detail}
+              </Text>
+            ) : null}
           </View>
           <View style={[s.stamp, { borderColor: stampInk, opacity: 0.85 - 0.35 * t }]}>
             <Text style={[s.stampText, { color: stampInk }]}>{p.difficulty.toUpperCase()}</Text>
@@ -152,17 +167,31 @@ const s = StyleSheet.create({
   },
   no: { fontFamily: MONO, fontSize: 9, letterSpacing: 0.5 },
   status: { fontFamily: SERIF, fontSize: 12, fontStyle: 'italic', flexShrink: 1 },
+  completedBadge: {
+    height: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 4,
+    borderWidth: 1,
+    borderColor: '#2E6B4A',
+    borderRadius: 3,
+    backgroundColor: 'rgba(46,107,74,0.08)',
+  },
+  completedBadgeText: { color: '#2E6B4A', fontSize: 8, fontWeight: '900', letterSpacing: 0.6 },
 
   body: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 12,
     paddingTop: 3,
-    paddingBottom: 8,
+    paddingBottom: 12,
   },
   title: { fontFamily: SERIF, fontSize: 18, lineHeight: 21, fontWeight: '700', letterSpacing: -0.2 },
   where: { fontFamily: SERIF, fontSize: 13, fontStyle: 'italic', marginTop: 1 },
+  detail: { fontFamily: SERIF, fontSize: 11, marginTop: 2 },
 
   stamp: {
     borderWidth: 1.5,
