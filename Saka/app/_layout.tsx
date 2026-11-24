@@ -9,6 +9,7 @@ import { useEffect } from 'react';
 import type { NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import { useHikeSafetyStore } from '../src/store/hikeSafetyStore';
 import HomeCheckPrompt from '../src/components/safety/HomeCheckPrompt';
+import EventRsvpPermitHost from '../src/components/EventRsvpPermitHost';
 import { locationService } from '../src/services/locationService';
 import { flushJournalWriteQueue } from '../src/services/journalService';
 import { flushSakagramLikeQueue } from '../src/services/sakagramService';
@@ -155,6 +156,7 @@ export default function RootLayout() {
         <Stack.Screen name="journal" options={screenOptionsNoHeader} />
       </Stack>
       <HomeCheckPrompt />
+      <EventRsvpPermitHost />
     </SafeAreaProvider>
   );
 }
