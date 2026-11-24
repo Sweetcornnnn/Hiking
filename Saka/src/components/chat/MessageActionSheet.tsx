@@ -42,6 +42,7 @@ export type MessageActionSheetProps = {
   onEdit?: () => void;
   onUnsend?: () => void;
   onCopy?: () => void;
+  onReport?: () => void;
 };
 
 export default function MessageActionSheet({
@@ -54,6 +55,7 @@ export default function MessageActionSheet({
   onEdit,
   onUnsend,
   onCopy,
+  onReport,
 }: MessageActionSheetProps) {
   // Card slide-up + fade
   const cardAnim = useRef(new Animated.Value(0)).current;
@@ -121,6 +123,7 @@ export default function MessageActionSheet({
   const showEdit = isMe && !!onEdit;
   const showCopy = !!onCopy;
   const showUnsend = isMe && !!onUnsend;
+  const showReport = !isMe && !!onReport;
 
   // Card slide-up: 0 → 1 maps to translateY 40 → 0
   const cardTranslateY = cardAnim.interpolate({
@@ -254,6 +257,23 @@ export default function MessageActionSheet({
               />
               <Text style={[styles.actionText, { color: CHAT_DANGER }]}>
                 Unsend
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {showReport && (
+            <TouchableOpacity
+              style={styles.actionRow}
+              onPress={onReport}
+              activeOpacity={0.75}
+            >
+              <Ionicons
+                name="flag-outline"
+                size={18}
+                color={CHAT_DANGER}
+              />
+              <Text style={[styles.actionText, { color: CHAT_DANGER }]}>
+                Report
               </Text>
             </TouchableOpacity>
           )}
