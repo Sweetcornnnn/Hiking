@@ -45,6 +45,15 @@ import { persistProfileAvatarLocally } from '../services/profileAvatarService';
 import { MOUNTAIN_VIDEOS } from '../services/homeVideoAssets';
 import { getUnreadMountainAlertCounts } from '../services/mountainAlertReadService';
 import { managerService } from '../services/managerService';
+import { buildPermitDetails, useHikePermit } from '../components/HikePermitModal';
+import {
+  acknowledgeEventRsvpNotifications,
+  attachEventRsvpNotificationListeners,
+  clearLastEventRsvpNotification,
+  getLastEventRsvpNotification,
+  getPendingEventRsvpNotifications,
+  registerEventRsvpPushToken,
+} from '../services/eventRsvpNotifications';
 import type { MountainTips } from '../data/mountainTips';
 import {
   ACCENT_GOLD,
@@ -66,6 +75,7 @@ const DIFFICULTY_COLORS: Record<string, string> = {
 
 // Keep a player only for the selected slide; adjacent slides show fallback images.
 const VIDEO_WINDOW = 1;
+const SAKA_LOGO = require('../../assets/images/SakaLogo.png');
 
 const MOUNTAIN_FALLBACK_IMAGES: Record<string, ImageSourcePropType> = {
   '2cd5666c-1deb-4499-812e-eb95a992ef68': require('../../assets/HomeScreenFallbackImages/Mt. Balinsayaw.png'),
@@ -235,18 +245,23 @@ function MountainVideo({
 
 // ── Buttons that announce things ───────────────────────────
 // No badges. When a mountain has an alert or an upcoming event, the button
-// itself stretches open to show a short, light-hearted line, holds for a few
+// itself stretches open to show an event note or alert title, holds for a few
 // seconds, folds back, and peeks open again every so often while its slide is
 // the active one. With reduce-motion on, nothing animates.
-const ALERT_NOTES = ['Alert', 'Safety', 'Weather', 'Closure'];
 const EVENT_NOTES = ['Hike on!', 'Boots up!', 'Snack time!', 'Trail pals!'];
 
-// Same mountain always gets the same line, so it doesn't change on every render.
+// Same mountain always gets the same event note, so it doesn't change on every render.
 const pickNote = (notes: string[], seed: string) => {
   let h = 0;
   for (let i = 0; i < seed.length; i += 1) h = (h * 31 + seed.charCodeAt(i)) | 0;
   return notes[Math.abs(h) % notes.length];
 };
+
+function getAlertTitle(tips?: MountainTips): string {
+  const title = tips?.alerts.find((alert) => alert.title.trim())?.title.trim();
+  if (!title) return 'Alert!';
+  return /[.!?]$/.test(title) ? title : `${title}!`;
+}
 
 // 0 = folded, 1 = fully open. Loops: open, hold, fold, rest.
 function useNoticePeek({
@@ -324,6 +339,49 @@ function GuideButton({
   const [textWidth, setTextWidth] = useState(0);
   const progress = useNoticePeek({ enabled: alertCount > 0, active, reduceMotion, delay: 1800, textWidth });
   const alertPulse = useRef(new Animated.Value(0)).current;
+  const marqueeOffset = useRef(new Animated.Value(0)).current;
+  const expandedWidth = Math.max(40, (50 + textWidth) / 2);
+  const noteViewportWidth = Math.max(0, expandedWidth - 45);
+
+  useEffect(() => {
+    marqueeOffset.stopAnimation();
+    marqueeOffset.setValue(0);
+    if (
+      alertCount === 0
+      || !active
+      || reduceMotion
+      || textWidth <= noteViewportWidth
+      || noteViewportWidth === 0
+    ) return;
+
+    let loop: Animated.CompositeAnimation | undefined;
+    const listenerId = progress.addListener(({ value }) => {
+      if (value >= 0.999 && !loop) {
+        loop = Animated.loop(
+          Animated.sequence([
+            Animated.delay(500),
+            Animated.timing(marqueeOffset, {
+              toValue: -textWidth,
+              duration: Math.max(1800, (textWidth + noteViewportWidth) * 32),
+              easing: Easing.linear,
+              useNativeDriver: true,
+            }),
+            Animated.delay(450),
+            Animated.timing(marqueeOffset, { toValue: 0, duration: 0, useNativeDriver: true }),
+          ])
+        );
+        loop.start();
+      } else if (value <= 0.001 && loop) {
+        loop.stop();
+        loop = undefined;
+        marqueeOffset.setValue(0);
+      }
+    });
+    return () => {
+      progress.removeListener(listenerId);
+      loop?.stop();
+    };
+  }, [alertCount, active, reduceMotion, textWidth, noteViewportWidth, progress, marqueeOffset]);
 
   useEffect(() => {
     alertPulse.setValue(0);
@@ -349,7 +407,7 @@ function GuideButton({
 
   const width = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: [40, 40 + Math.min(textWidth, 40) + 12],
+    outputRange: [40, expandedWidth],
   });
   // The ring always has the same shape as the button: a circle while it is folded,
   // the whole stretched-open pill once the note is showing. It grows 11px on every
@@ -403,9 +461,20 @@ function GuideButton({
           <View style={styles.guideIconSlot}>
             <Ionicons name="information-circle-outline" size={22} color={ACCENT_GOLD} />
           </View>
-          <Animated.Text numberOfLines={1} style={[styles.guideNoteText, { opacity: textOpacity }]}>
-            {note}
-          </Animated.Text>
+          <Animated.View style={[styles.noticeDivider, styles.guideNoticeDivider, { opacity: textOpacity }]} />
+          <Animated.View
+            style={[styles.guideNoteViewport, { width: noteViewportWidth, opacity: textOpacity }]}
+          >
+            <Animated.View style={{ transform: [{ translateX: marqueeOffset }] }}>
+              <Text
+                numberOfLines={1}
+                ellipsizeMode="clip"
+                style={[styles.guideNoteText, { width: textWidth }]}
+              >
+                {note}
+              </Text>
+            </Animated.View>
+          </Animated.View>
         </Animated.View>
       </TouchableOpacity>
     </View>
@@ -514,7 +583,7 @@ function EventsPill({
   }, [eventCount, active, reduceMotion, wiggle, dust]);
 
   const visibleNoteWidth = Math.min(textWidth + 2, 52);
-  const noteWidth = progress.interpolate({ inputRange: [0, 1], outputRange: [0, visibleNoteWidth] });
+  const noteWidth = progress.interpolate({ inputRange: [0, 1], outputRange: [0, visibleNoteWidth + 13] });
   // The pill has a 5px gap between children; cancel it while the note is folded away.
   const noteMargin = progress.interpolate({ inputRange: [0, 1], outputRange: [-5, 0], ...CLAMP });
   const backgroundColor = progress.interpolate({
@@ -547,7 +616,13 @@ function EventsPill({
           <Animated.View style={[styles.eventsPill, { backgroundColor, borderColor }]}>
             <Ionicons name="calendar-outline" size={11} color="#C9A96E" />
             <Text style={styles.eventsPillText}>Events</Text>
-            <Animated.View style={{ width: noteWidth, marginLeft: noteMargin, overflow: 'hidden' }}>
+            <Animated.View
+              style={[
+                styles.eventsNoteContent,
+                { width: noteWidth, marginLeft: noteMargin, overflow: 'hidden' },
+              ]}
+            >
+              <Animated.View style={[styles.noticeDivider, { opacity: textOpacity }]} />
               <Animated.Text
                 numberOfLines={1}
                 ellipsizeMode="tail"
@@ -640,6 +715,7 @@ const MountainSlide = memo(function MountainSlide({
   isActive,
   fallbackImage,
   alertCount,
+  alertTitle,
   width,
   height,
   isPortrait,
@@ -655,6 +731,7 @@ const MountainSlide = memo(function MountainSlide({
   isActive: boolean;
   fallbackImage?: ImageSourcePropType;
   alertCount: number;
+  alertTitle: string;
   width: number;
   height: number;
   isPortrait: boolean;
@@ -761,7 +838,7 @@ const MountainSlide = memo(function MountainSlide({
                 : `Open ${mountain.name} tips and guide`
             }
             alertCount={alertCount}
-            note={pickNote(ALERT_NOTES, mountain.id)}
+            note={alertTitle}
             active={isActive}
             reduceMotion={reduceMotion}
             onPress={() => onOpenTips(mountain)}
@@ -801,6 +878,120 @@ function HomeContent() {
   // ── CHAT NOTIFICATIONS → HEADER ICON ──
   const messageIconRef = useRef<AnimatedMessageIconHandle>(null);
   const { subscribe, unreadCount, clearUnread } = useChatNotifications();
+  const eventRsvpPermit = useHikePermit(SAKA_LOGO);
+  const handledEventRsvpUpdates = useRef(new Set<string>());
+  const homeFocusedRef = useRef(false);
+  const processingEventRsvpQueueRef = useRef(false);
+  const eventRsvpQueueRetryAfterRef = useRef(0);
+
+  const showEventRsvpPermit = useCallback((notification: {
+    updateKey: string;
+    mode: 'approved' | 'cancelled';
+    mountain: string | null;
+    eventDate: string;
+    endDate: string | null;
+    startTime: string;
+    endTime: string | null;
+    guestCount: number;
+  }) => {
+    if (!user?.id || handledEventRsvpUpdates.current.has(notification.updateKey)) return;
+    handledEventRsvpUpdates.current.add(notification.updateKey);
+    const details = buildPermitDetails(
+      {
+        date: notification.eventDate,
+        end_date: notification.endDate,
+        start_time: notification.startTime,
+        end_time: notification.endTime ?? notification.startTime,
+        tagalongs: notification.guestCount,
+      },
+      notification.mountain
+    );
+    eventRsvpPermit.show(notification.mode, details);
+  }, [eventRsvpPermit.show, user?.id]);
+
+  const processPendingEventRsvpNotifications = useCallback(async () => {
+    if (
+      !user?.id
+      || !homeFocusedRef.current
+      || AppState.currentState !== 'active'
+      || processingEventRsvpQueueRef.current
+      || Date.now() < eventRsvpQueueRetryAfterRef.current
+    ) return;
+    processingEventRsvpQueueRef.current = true;
+    try {
+      const pending = await getPendingEventRsvpNotifications();
+      if (!homeFocusedRef.current || AppState.currentState !== 'active' || pending.length === 0) return;
+      pending.forEach(({ notification }) => showEventRsvpPermit(notification));
+      await acknowledgeEventRsvpNotifications(pending.map(({ notificationId }) => notificationId));
+      eventRsvpQueueRetryAfterRef.current = 0;
+    } catch (error) {
+      eventRsvpQueueRetryAfterRef.current = Date.now() + 30_000;
+      console.warn('[EventRSVPNotifications] Could not process pending notifications:', error);
+    } finally {
+      processingEventRsvpQueueRef.current = false;
+    }
+  }, [showEventRsvpPermit, user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    const unsubscribe = attachEventRsvpNotificationListeners(
+      (notification) => {
+        if (active && homeFocusedRef.current) showEventRsvpPermit(notification);
+      },
+      (notification) => {
+        if (!active || !user?.id || !homeFocusedRef.current) return;
+        showEventRsvpPermit(notification);
+        void processPendingEventRsvpNotifications();
+        void clearLastEventRsvpNotification().catch((error) => {
+          console.warn('[EventRSVPNotifications] Could not clear notification response:', error);
+        });
+      }
+    );
+    void registerEventRsvpPushToken(user.id).catch((error) => {
+      console.warn('[EventRSVPNotifications] Device registration failed:', error);
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [processPendingEventRsvpNotifications, showEventRsvpPermit, user?.id]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && homeFocusedRef.current) {
+        void processPendingEventRsvpNotifications();
+      }
+    });
+    return () => subscription.remove();
+  }, [processPendingEventRsvpNotifications]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      homeFocusedRef.current = true;
+      void processPendingEventRsvpNotifications();
+      const pollInterval = setInterval(() => {
+        void processPendingEventRsvpNotifications();
+      }, 5000);
+      void getLastEventRsvpNotification()
+        .then(async (notification) => {
+          if (notification && active && user?.id) {
+            showEventRsvpPermit(notification);
+            await clearLastEventRsvpNotification();
+          }
+        })
+        .catch((error) => {
+          console.warn('[EventRSVPNotifications] Could not process the last notification:', error);
+        });
+      return () => {
+        active = false;
+        homeFocusedRef.current = false;
+        clearInterval(pollInterval);
+      };
+    }, [processPendingEventRsvpNotifications, showEventRsvpPermit, user?.id])
+  );
 
   useEffect(() => {
     return subscribe((payload) => {
@@ -1144,6 +1335,7 @@ function HomeContent() {
               isActive={isActive}
               fallbackImage={MOUNTAIN_FALLBACK_IMAGES[mountain.id]}
               alertCount={tips ? alertCounts[tips.id] ?? tips.alerts.length : 0}
+              alertTitle={getAlertTitle(tips)}
               width={slideWidth}
               height={slideHeight}
               isPortrait={isPortrait}
@@ -1167,28 +1359,28 @@ function HomeContent() {
           accessibilityLabel="Open your profile"
         >
           <View style={styles.profileAvatarOuter}>
-            <View style={styles.profileAvatarRing}>
-              <View style={styles.profileAvatar}>
-                {profileImage ? (
-                  <Image source={{ uri: profileImage }} style={styles.profileAvatarImage} />
-                ) : (
-                  <Text style={styles.profileInitials}>
-                    {user?.name?.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase() || 'H'}
-                  </Text>
-                )}
-              </View>
+            <View style={styles.profileAvatar}>
+              {profileImage ? (
+                <Image source={{ uri: profileImage }} style={styles.profileAvatarImage} />
+              ) : (
+                <Text style={styles.profileInitials}>
+                  {user?.name?.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase() || 'H'}
+                </Text>
+              )}
             </View>
             <View style={styles.profilePresenceDot} />
           </View>
-          <View style={styles.profileDivider} />
-          <View style={styles.profileTextContainer}>
-            <Text style={styles.profileGreeting}>Welcome back</Text>
-            <Text style={styles.profileName} numberOfLines={1}>
-              {user?.name?.split(' ')[0] || 'Hiker'}
-            </Text>
-          </View>
-          <View style={styles.profileChevronWrap}>
-            <Ionicons name="chevron-down" size={11} color="#C9A96E" />
+          <View style={styles.profileDetailsPill}>
+            <View style={styles.profileDivider} />
+            <View style={styles.profileTextContainer}>
+              <Text style={styles.profileName} numberOfLines={1}>
+                {user?.name?.split(' ')[0] || 'Hiker'}
+              </Text>
+              <Text style={styles.profileGreeting}>Ready for the trail?</Text>
+            </View>
+            <View style={styles.profileChevronWrap}>
+              <Ionicons name="ellipsis-horizontal" size={14} color="#C9A96E" />
+            </View>
           </View>
         </TouchableOpacity>
 
@@ -1226,7 +1418,7 @@ function HomeContent() {
               activeOpacity={0.8}
               accessibilityLabel="Back to organizer dashboard"
             >
-              <Ionicons name="business-outline" size={20} color="#3FD69D" />
+              <Ionicons name="business-outline" size={20} color="#C9A96E" />
             </TouchableOpacity>
           )}
 
@@ -1243,6 +1435,7 @@ function HomeContent() {
       </View>
 
       {tutorial.element}
+      {eventRsvpPermit.element}
 
       <ProfileCard
         visible={profileCardVisible}
@@ -1451,19 +1644,21 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     maxWidth: '65%',
     lineHeight: 14,
+    paddingLeft: 12,
   },
   floatingInfoContainer: {
     position: 'absolute',
     bottom: 0, left: 0, right: 0,
     zIndex: 30,
     paddingHorizontal: 24,
+    paddingRight: 40,
     paddingBottom: 22,
     paddingTop: 40,
   },
   floatingInfoContainerPortrait: { paddingBottom: 36 },
   ctaAbsolute: {
     position: 'absolute',
-    bottom: 22, right: 24,
+    bottom: 22, right: 40,
     zIndex: 250,
     elevation: 0,
     alignItems: 'center',
@@ -1496,6 +1691,7 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 8,
     flexWrap: 'wrap',
+    paddingLeft: 12,
   },
   difficultyBadge: {
     flexDirection: 'row',
@@ -1525,7 +1721,16 @@ const styles = StyleSheet.create({
   },
   guideButtonRow: { flexDirection: 'row', justifyContent: 'flex-start', overflow: 'hidden' },
   guideIconSlot: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  guideNoteText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700', letterSpacing: 0.3, flexShrink: 0 },
+  noticeDivider: {
+    width: 1,
+    height: 12,
+    marginHorizontal: 6,
+    backgroundColor: 'rgba(201,169,110,0.7)',
+  },
+  guideNoticeDivider: { marginLeft: 0 },
+  guideNoteViewport: { height: 38, justifyContent: 'center', overflow: 'hidden' },
+  eventsNoteContent: { flexDirection: 'row', alignItems: 'center' },
+  guideNoteText: { color: TEXT_DANGER, fontSize: 11, fontWeight: '700', letterSpacing: 0.3, flexShrink: 0 },
   elevationPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1583,7 +1788,7 @@ const styles = StyleSheet.create({
     backgroundColor: ACCENT_GOLD,
   },
   retryText: { color: '#0E1520', fontSize: 12, fontWeight: '800' },
-  mountainDescription: { color: 'rgba(255,255,255,0.65)', fontSize: 12, lineHeight: 17, maxWidth: '65%' },
+  mountainDescription: { color: 'rgba(255,255,255,0.65)', fontSize: 12, lineHeight: 17, maxWidth: '65%', paddingLeft: 12 },
   floatingMountainName: {
     flexShrink: 1,
     fontSize: 42,
@@ -1595,6 +1800,7 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 6,
     marginBottom: 6,
+    paddingLeft: 12,
   },
   mountainNameRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.gap, maxWidth: '68%', marginBottom: 6 },
   floatingMountainNamePortrait: { fontSize: 52, lineHeight: 56 },
@@ -1605,6 +1811,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     paddingHorizontal: 24,
+    paddingLeft: 18,
+    paddingRight: 40,
     paddingTop: 24,
     paddingBottom: 20,
     zIndex: 100,
@@ -1613,11 +1821,15 @@ const styles = StyleSheet.create({
   profileButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 0,
+  },
+  profileDetailsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: -18,
+    paddingLeft: 30,
     paddingRight: 10,
-    paddingLeft: 5,
     paddingVertical: 5,
-    backgroundColor: 'rgba(10,16,26,0.72)',
+    backgroundColor: 'rgba(10,16,26,0.55)',
     borderRadius: 30,
     borderWidth: 1,
     borderColor: 'rgba(201,169,110,0.28)',
@@ -1629,17 +1841,11 @@ const styles = StyleSheet.create({
   },
   profileAvatarOuter: {
     position: 'relative',
-    marginRight: 0,
+    zIndex: 1,
+    elevation: 7,
+    transform: [{ translateX: 18 }],
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  profileAvatarRing: {
-    width: 38, height: 38, borderRadius: 19,
-    borderWidth: 1.5,
-    backgroundColor: BG_SUBTLE,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderColor: BORDER_SUBTLE,
   },
   profilePresenceDot: {
     position: 'absolute',
@@ -1650,15 +1856,17 @@ const styles = StyleSheet.create({
     borderColor: '#0A101A',
   },
   profileAvatar: {
-    width: 30, height: 30, borderRadius: 15,
+    width: 38, height: 38, borderRadius: 19,
+    borderWidth: 1.5,
+    borderColor: BORDER_SUBTLE,
     backgroundColor: 'rgba(201,169,110,0.15)',
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
   },
   profileAvatarImage: { width: '100%', height: '100%' },
-  profileInitials: { color: '#C9A96E', fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
-  profileDivider: { width: 1, height: 22, backgroundColor: 'rgba(201,169,110,0.2)', marginHorizontal: 10 },
+  profileInitials: { color: '#C9A96E', fontSize: 14, fontWeight: '800', letterSpacing: 0.5 },
+  profileDivider: { width: 1, height: 22, backgroundColor: 'rgba(201,169,110,0.2)', marginHorizontal: 14 },
   profileTextContainer: { justifyContent: 'center', marginRight: 8 },
   profileGreeting: { color: 'rgba(255,255,255,0.38)', fontSize: 9, lineHeight: 11, fontWeight: '500', letterSpacing: 0.3 },
   profileName: { color: '#FFFFFF', fontSize: 13, fontWeight: '700', lineHeight: 16, letterSpacing: 0.1 },
@@ -1775,7 +1983,7 @@ const styles = StyleSheet.create({
   logoutConfirmText: { color: '#0E1520', fontSize: 15, fontWeight: '800' },
   headerRightButtons: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
   },
   helpButton: {
     marginRight: 4,
@@ -1791,5 +1999,6 @@ const styles = StyleSheet.create({
   },
   chatIconWrap: {
     marginLeft: 8,
+    marginTop: -6,
   },
 });
