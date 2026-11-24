@@ -28,6 +28,7 @@ import { MessageBubble } from '../../components/chat/MessageBubble';
 import ChatLoadingSkeleton from '../../components/chat/ChatLoadingSkeleton';
 import type { ReactionType } from '../../utils/reactionTypes';
 import MessageActionSheet from '../../components/chat/MessageActionSheet';
+import ChatReportModal from '../../components/chat/ChatReportModal';
 import ReactionsList from '../../components/chat/ReactionsList';
 import ProfileCard from '../../components/chat/ProfileCard'; 
 import {
@@ -260,6 +261,7 @@ export default function ConversationScreen({
   const [editingMessage, setEditingMessage] = useState<Message | null>(null);
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [actionTarget, setActionTarget] = useState<Message | null>(null);
+  const [reportTarget, setReportTarget] = useState<Message | null>(null);
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
 
   const [showProfile, setShowProfile] = useState(false);
@@ -799,6 +801,24 @@ export default function ConversationScreen({
     setActionTarget(null);
   };
 
+  const reportMessage = () => {
+    if (!actionTarget || !user) return;
+    setReportTarget(actionTarget);
+    setActionTarget(null);
+  };
+
+  const submitMessageReport = async (reason: string) => {
+    if (!reportTarget) return;
+    const { error } = await supabase.rpc('submit_chat_report', {
+      p_message_type: 'private',
+      p_message_id: Number(reportTarget.id),
+      p_reported_user_id: reportTarget.sender_id,
+      p_message_content: reportTarget.content,
+      p_reason: reason,
+    });
+    if (error) throw new Error(error.message);
+  };
+
   // ─── REALTIME ──────────────────────────────────────────────
   const handleNewMessage = useCallback(
     async (payload: any) => {
@@ -1320,6 +1340,13 @@ export default function ConversationScreen({
         onEdit={isActionTargetMine ? openEditFromSheet : undefined}
         onUnsend={isActionTargetMine ? confirmDeleteFromSheet : undefined}
         onCopy={copyMessage}
+        onReport={!isActionTargetMine ? reportMessage : undefined}
+      />
+      <ChatReportModal
+        visible={!!reportTarget}
+        messagePreview={reportTarget?.content}
+        onClose={() => setReportTarget(null)}
+        onSubmit={submitMessageReport}
       />
 
       <ReactionsList
