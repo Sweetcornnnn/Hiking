@@ -493,9 +493,9 @@ export default function HikeFormModal({
                   style={[styles.inputWrap, styles.emergencyContactInput]}
                   onTouchStartCapture={() => markTextFieldTouched('emergency_contact_name')}
                 >
-                  <Ionicons name="person-outline" size={14} color="rgba(224,112,112,0.75)" style={styles.inputIcon} />
-                  <TextInput
-                    ref={(ref) => { textFieldRefs.current.emergency_contact_name = ref; }}
+                    <Ionicons name="person-outline" size={14} color="rgba(224,112,112,0.75)" style={styles.inputIcon} />
+                    <TextInput
+                  ref={(ref) => { textFieldRefs.current.emergency_contact_name = ref; }}
                     style={styles.input}
                     value={formData.emergency_contact_name}
                     onChangeText={(text) =>

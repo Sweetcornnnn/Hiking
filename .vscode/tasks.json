@@ -1,0 +1,35 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Temporary Hike form type check",
+			"type": "shell",
+			"command": "npx",
+			"args": [
+				"--prefix",
+				"Saka",
+				"tsc",
+				"--noEmit"
+			],
+			"isBackground": false,
+			"problemMatcher": [
+				"$tsc"
+			]
+		},
+		{
+			"label": "Hike form TypeScript check",
+			"type": "shell",
+			"command": "node",
+			"args": [
+				"Saka/node_modules/typescript/bin/tsc",
+				"--noEmit",
+				"-p",
+				"Saka/tsconfig.json"
+			],
+			"isBackground": false,
+			"problemMatcher": [
+				"$tsc"
+			]
+		}
+	]
+}
