@@ -45,15 +45,6 @@ import { persistProfileAvatarLocally } from '../services/profileAvatarService';
 import { MOUNTAIN_VIDEOS } from '../services/homeVideoAssets';
 import { getUnreadMountainAlertCounts } from '../services/mountainAlertReadService';
 import { managerService } from '../services/managerService';
-import { buildPermitDetails, useHikePermit } from '../components/HikePermitModal';
-import {
-  acknowledgeEventRsvpNotifications,
-  attachEventRsvpNotificationListeners,
-  clearLastEventRsvpNotification,
-  getLastEventRsvpNotification,
-  getPendingEventRsvpNotifications,
-  registerEventRsvpPushToken,
-} from '../services/eventRsvpNotifications';
 import type { MountainTips } from '../data/mountainTips';
 import {
   ACCENT_GOLD,
@@ -75,8 +66,6 @@ const DIFFICULTY_COLORS: Record<string, string> = {
 
 // Keep a player only for the selected slide; adjacent slides show fallback images.
 const VIDEO_WINDOW = 1;
-const SAKA_LOGO = require('../../assets/images/SakaLogo.png');
-
 const MOUNTAIN_FALLBACK_IMAGES: Record<string, ImageSourcePropType> = {
   '2cd5666c-1deb-4499-812e-eb95a992ef68': require('../../assets/HomeScreenFallbackImages/Mt. Balinsayaw.png'),
   'd39ff04a-069b-4d90-b448-f66e6ae05772': require('../../assets/HomeScreenFallbackImages/Mount. M.png'),
@@ -878,120 +867,6 @@ function HomeContent() {
   // ── CHAT NOTIFICATIONS → HEADER ICON ──
   const messageIconRef = useRef<AnimatedMessageIconHandle>(null);
   const { subscribe, unreadCount, clearUnread } = useChatNotifications();
-  const eventRsvpPermit = useHikePermit(SAKA_LOGO);
-  const handledEventRsvpUpdates = useRef(new Set<string>());
-  const homeFocusedRef = useRef(false);
-  const processingEventRsvpQueueRef = useRef(false);
-  const eventRsvpQueueRetryAfterRef = useRef(0);
-
-  const showEventRsvpPermit = useCallback((notification: {
-    updateKey: string;
-    mode: 'approved' | 'cancelled';
-    mountain: string | null;
-    eventDate: string;
-    endDate: string | null;
-    startTime: string;
-    endTime: string | null;
-    guestCount: number;
-  }) => {
-    if (!user?.id || handledEventRsvpUpdates.current.has(notification.updateKey)) return;
-    handledEventRsvpUpdates.current.add(notification.updateKey);
-    const details = buildPermitDetails(
-      {
-        date: notification.eventDate,
-        end_date: notification.endDate,
-        start_time: notification.startTime,
-        end_time: notification.endTime ?? notification.startTime,
-        tagalongs: notification.guestCount,
-      },
-      notification.mountain
-    );
-    eventRsvpPermit.show(notification.mode, details);
-  }, [eventRsvpPermit.show, user?.id]);
-
-  const processPendingEventRsvpNotifications = useCallback(async () => {
-    if (
-      !user?.id
-      || !homeFocusedRef.current
-      || AppState.currentState !== 'active'
-      || processingEventRsvpQueueRef.current
-      || Date.now() < eventRsvpQueueRetryAfterRef.current
-    ) return;
-    processingEventRsvpQueueRef.current = true;
-    try {
-      const pending = await getPendingEventRsvpNotifications();
-      if (!homeFocusedRef.current || AppState.currentState !== 'active' || pending.length === 0) return;
-      pending.forEach(({ notification }) => showEventRsvpPermit(notification));
-      await acknowledgeEventRsvpNotifications(pending.map(({ notificationId }) => notificationId));
-      eventRsvpQueueRetryAfterRef.current = 0;
-    } catch (error) {
-      eventRsvpQueueRetryAfterRef.current = Date.now() + 30_000;
-      console.warn('[EventRSVPNotifications] Could not process pending notifications:', error);
-    } finally {
-      processingEventRsvpQueueRef.current = false;
-    }
-  }, [showEventRsvpPermit, user?.id]);
-
-  useEffect(() => {
-    if (!user?.id) return;
-    let active = true;
-    const unsubscribe = attachEventRsvpNotificationListeners(
-      (notification) => {
-        if (active && homeFocusedRef.current) showEventRsvpPermit(notification);
-      },
-      (notification) => {
-        if (!active || !user?.id || !homeFocusedRef.current) return;
-        showEventRsvpPermit(notification);
-        void processPendingEventRsvpNotifications();
-        void clearLastEventRsvpNotification().catch((error) => {
-          console.warn('[EventRSVPNotifications] Could not clear notification response:', error);
-        });
-      }
-    );
-    void registerEventRsvpPushToken(user.id).catch((error) => {
-      console.warn('[EventRSVPNotifications] Device registration failed:', error);
-    });
-
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [processPendingEventRsvpNotifications, showEventRsvpPermit, user?.id]);
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && homeFocusedRef.current) {
-        void processPendingEventRsvpNotifications();
-      }
-    });
-    return () => subscription.remove();
-  }, [processPendingEventRsvpNotifications]);
-
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      homeFocusedRef.current = true;
-      void processPendingEventRsvpNotifications();
-      const pollInterval = setInterval(() => {
-        void processPendingEventRsvpNotifications();
-      }, 5000);
-      void getLastEventRsvpNotification()
-        .then(async (notification) => {
-          if (notification && active && user?.id) {
-            showEventRsvpPermit(notification);
-            await clearLastEventRsvpNotification();
-          }
-        })
-        .catch((error) => {
-          console.warn('[EventRSVPNotifications] Could not process the last notification:', error);
-        });
-      return () => {
-        active = false;
-        homeFocusedRef.current = false;
-        clearInterval(pollInterval);
-      };
-    }, [processPendingEventRsvpNotifications, showEventRsvpPermit, user?.id])
-  );
 
   useEffect(() => {
     return subscribe((payload) => {
@@ -1385,7 +1260,9 @@ function HomeContent() {
         </TouchableOpacity>
 
         <View style={styles.headerRightButtons}>
-          <OfflineStatusIndicator />
+          <View style={{ alignSelf: 'center' }}>
+            <OfflineStatusIndicator />
+          </View>
 
           {profile?.is_admin && (
             <TouchableOpacity
@@ -1435,7 +1312,6 @@ function HomeContent() {
       </View>
 
       {tutorial.element}
-      {eventRsvpPermit.element}
 
       <ProfileCard
         visible={profileCardVisible}
@@ -1999,6 +1875,6 @@ const styles = StyleSheet.create({
   },
   chatIconWrap: {
     marginLeft: 8,
-    marginTop: -6,
+    marginTop: -4,
   },
 });
