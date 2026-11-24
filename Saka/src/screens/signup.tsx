@@ -47,6 +47,7 @@ export default function SignupScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [emailVerificationRequired, setEmailVerificationRequired] = useState(false);
   const [offlineModalVisible, setOfflineModalVisible] = useState(false);
   const [toast, setToast] = useState<ToastConfig | null>(null);
   const { signUp, isLoading } = useAuthStore();
@@ -103,7 +104,12 @@ export default function SignupScreen() {
       return;
     }
     try {
-      const { error } = await signUp(email, password, name, phone.trim());
+      const { error, emailVerificationRequired: verificationRequired } = await signUp(
+        email,
+        password,
+        name,
+        phone.trim()
+      );
       if (error) {
         if (isConnectionError(error)) {
           setOfflineModalVisible(true);
@@ -117,6 +123,7 @@ export default function SignupScreen() {
         }
       } else {
         setOfflineModalVisible(false);
+        setEmailVerificationRequired(!!verificationRequired);
         setShowSuccessModal(true);
       }
     } catch (error) {
@@ -288,9 +295,13 @@ export default function SignupScreen() {
                 <Ionicons name="checkmark" size={26} color={AUTH.green} />
               </View>
             </View>
-            <Text style={styles.successTitle} accessibilityRole="header">Account created</Text>
+            <Text style={styles.successTitle} accessibilityRole="header">
+              {emailVerificationRequired ? 'Verify your email' : 'Account created'}
+            </Text>
             <Text style={styles.successMessage}>
-              Your account has been created successfully. Please sign in to continue.
+              {emailVerificationRequired
+                ? `We sent a verification link to ${email}. Open it to verify your email and continue to Saka.`
+                : 'Your account has been created successfully. Please sign in to continue.'}
             </Text>
             <Pressable
               onPress={() => {
