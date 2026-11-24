@@ -29,6 +29,7 @@ import { mountainService, type Mountain } from '../services/mountainService';
 import MountainGuideEditor from './MountainGuideEditor';
 import AdminModal from '../admin/AdminModal';
 import { ManagerSkeleton } from '../components/admin/AdminsSkeletons';
+import { ConfirmModal } from '../components/organizations/OrgLandscapeShell';
 // Reused from the hiker-facing screen so the manager edits exactly what hikers see.
 import { VerticalMediaCarousel, getViewpointMedia, PC, type MediaItem } from '../screens/Viewpoint';
 import {
@@ -465,17 +466,15 @@ export default function ManagerScreen() {
           {renderModalAction('Save changes', submitSave, 'primary', 'checkmark')}
         </>,
       )}
-      {renderModalShell(
-        logoutConfirmVisible,
-        () => setLogoutConfirmVisible(false),
-        'Sign out?',
-        'log-out-outline',
-        <Text style={ss.modalDesc}>You'll be logged out of the manager panel.</Text>,
-        <>
-          {renderModalAction('Cancel', () => setLogoutConfirmVisible(false))}
-          {renderModalAction('Sign out', () => { void confirmLogout(); }, 'danger', 'log-out-outline')}
-        </>,
-      )}
+      <ConfirmModal
+        visible={logoutConfirmVisible}
+        onClose={() => setLogoutConfirmVisible(false)}
+        title="Sign out?"
+        icon="log-out-outline"
+        message="You'll be logged out of the manager panel."
+        confirmLabel="Sign out"
+        onConfirm={() => { void confirmLogout(); }}
+      />
 
       {/* MAIN SHELL — same as Admin */}
       <SafeAreaView style={ss.screen} edges={['top']}>
