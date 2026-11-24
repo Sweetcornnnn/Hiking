@@ -43,6 +43,7 @@ import {
 } from '../services/AdminService';
 import { formatRangeShort } from '../utils/dateRange';
 import UserLocationModal from './UserLocationModal';
+import OrganizationReviewQueue from './OrganizationReviewQueue';
 import AdminModal from './AdminModal';
 import { AdminListSkeleton, AdminStatsSkeleton } from '../components/admin/AdminsSkeletons';
 import Toast, { type ToastHandle } from '../components/Toast';
@@ -79,6 +80,8 @@ type ManagerChange = {
   action: string;
   entity: string;
   entity_id: string | null;
+  summary: string;
+  details: Record<string, { before: unknown; after: unknown }> | null;
   created_at: string;
   read_at: string | null;
   manager_name: string | null;
@@ -108,6 +111,64 @@ const getManagerChangeSubtitle = (change: ManagerChange) => {
   const entityLabel = MANAGER_CHANGE_ENTITY_LABELS[change.entity] ?? 'Mountain update';
   if (change.entity === 'mountains') return entityLabel;
   return [entityLabel, change.mountain_name].filter(Boolean).join(' · ');
+};
+
+const isChangeRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isInternalChangeField = (field: string) => {
+  const normalized = field.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+  return ['id', 'created_at', 'updated_at', 'updated_by'].includes(normalized)
+    || normalized.endsWith('_id');
+};
+
+const formatChangeField = (field: string) => field
+  .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+  .replace(/[_-]+/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+const formatChangeValue = (value: unknown): string => {
+  if (value === null || value === undefined || value === '') return 'Not set';
+  if (Array.isArray(value)) {
+    return value.map((item) => formatChangeValue(item)).filter(Boolean).join('\n');
+  }
+  if (isChangeRecord(value)) {
+    return Object.entries(value)
+      .filter(([field]) => !isInternalChangeField(field))
+      .map(([field, item]) => `${formatChangeField(field)}: ${formatChangeValue(item)}`)
+      .join('\n');
+  }
+  return String(value);
+};
+
+const getManagerChangeDiffs = (details: ManagerChange['details']) => {
+  const flatten = (field: string, before: unknown, after: unknown): { field: string; before: unknown; after: unknown }[] => {
+    if (isInternalChangeField(field)) return [];
+    if (isChangeRecord(before) || isChangeRecord(after)) {
+      const beforeRecord = isChangeRecord(before) ? before : {};
+      const afterRecord = isChangeRecord(after) ? after : {};
+      return Array.from(new Set([...Object.keys(beforeRecord), ...Object.keys(afterRecord)]))
+        .flatMap((key) => flatten(
+          field === 'tips_data' ? key : `${field}.${key}`,
+          beforeRecord[key],
+          afterRecord[key],
+        ));
+    }
+    if (Array.isArray(before) || Array.isArray(after)) {
+      if (JSON.stringify(before ?? null) === JSON.stringify(after ?? null)) return [];
+      return [{ field, before, after }];
+    }
+    if (Object.is(before, after)) return [];
+    return [{ field, before, after }];
+  };
+
+  return Object.entries(details ?? {}).flatMap(([field, change]) =>
+    isChangeRecord(change)
+      ? flatten(field, change.before, change.after)
+      : [],
+  );
 };
 
 const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -172,6 +233,8 @@ export default function AdminRoute() {
   const [modEventsLoading, setModEventsLoading] = useState(false);
   const [modEventsError, setModEventsError] = useState<string | null>(null);
   const [busyEventId, setBusyEventId] = useState<string | null>(null);
+  const [cancelEventModalVisible, setCancelEventModalVisible] = useState(false);
+  const [cancelEventTarget, setCancelEventTarget] = useState<AdminEventRow | null>(null);
   const [eventFilter, setEventFilter] = useState<'all' | 'published' | 'draft' | 'cancelled' | 'completed'>('published');
 
   const [safetyFilter, setSafetyFilter] = useState<'all' | 'active' | 'needs_duration' | 'responded' | 'not_home_yet'>('all');
@@ -195,6 +258,7 @@ export default function AdminRoute() {
   const [journalHasMore, setJournalHasMore] = useState(true);
 
   const [managerChanges, setManagerChanges] = useState<ManagerChange[]>([]);
+  const [selectedManagerChange, setSelectedManagerChange] = useState<ManagerChange | null>(null);
   const managerChangesLoaded = useRef(false);
   const managerChangesVisibleSince = useRef<number | null>(null);
   const managerChangesRef = useRef(managerChanges);
@@ -213,6 +277,9 @@ export default function AdminRoute() {
   const [moderationTab, setModerationTab] = useState<'journal' | 'discoveries' | 'reports'>('journal');
   const [chatReports, setChatReports] = useState<any[]>([]);
   const [chatReportsLoading, setChatReportsLoading] = useState(false);
+  const [chatReportToRemove, setChatReportToRemove] = useState<any | null>(null);
+  const [removingChatReport, setRemovingChatReport] = useState(false);
+  const [chatReportRemovalError, setChatReportRemovalError] = useState<string | null>(null);
   const [auditLog, setAuditLog] = useState<any[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
 
@@ -399,7 +466,7 @@ export default function AdminRoute() {
   
   const fetchManagerChanges = async () => {
     try {
-      const { data, error } = await supabase.from('manager_change_notifications').select('id, manager_id, mountain_id, action, entity, entity_id, created_at, read_at').order('created_at', { ascending: false }).limit(100);
+      const { data, error } = await supabase.from('manager_change_notifications').select('id, manager_id, mountain_id, action, entity, entity_id, summary, details, created_at, read_at').order('created_at', { ascending: false }).limit(100);
       if (error) { showToast('error', 'Notification Load Failed', error.message); return; }
       const changes = data ?? [];
       const managerIds = Array.from(new Set(changes.map((change) => change.manager_id).filter((id): id is string => !!id)));
@@ -499,6 +566,32 @@ export default function AdminRoute() {
       void fetchChatReports();
     } catch (error) {
       showToast('error', 'Report Update Failed', error instanceof Error ? error.message : 'Unable to update the report.');
+    }
+  };
+
+  const removeReportedChatMessage = async () => {
+    if (!chatReportToRemove || removingChatReport) return;
+    setRemovingChatReport(true);
+    setChatReportRemovalError(null);
+    try {
+      const { data, error } = await supabase.rpc('admin_remove_reported_chat_message', {
+        p_report_id: String(chatReportToRemove.id),
+      });
+      if (error) {
+        setChatReportRemovalError(error.message);
+        return;
+      }
+      setChatReportToRemove(null);
+      showToast(
+        'success',
+        'Message Removed',
+        data ? 'The reported message was removed and the report resolved.' : 'The message was already removed; the report was resolved.',
+      );
+      void fetchChatReports();
+    } catch (error) {
+      setChatReportRemovalError(error instanceof Error ? error.message : 'Unable to remove the reported message.');
+    } finally {
+      setRemovingChatReport(false);
     }
   };
 
@@ -649,15 +742,19 @@ export default function AdminRoute() {
     }
   };
   
-  const handleVerifyOrg = async (org: AdminOrgRow, verified: boolean) => {
+  const handleSuspendOrg = async (org: AdminOrgRow) => {
     setBusyOrgId(org.id);
     try {
-      const { error } = await organizationService.adminSetVerified(org.id, verified);
+      const { error } = await organizationService.adminReviewOrganization({
+        organizationId: org.id,
+        action: 'suspended',
+        notes: 'Suspended by an administrator from the organization list.',
+      });
       if (error) { showToast('error', 'Update Failed', error); return; }
-      showToast('success', verified ? 'Organization Verified' : 'Verification Removed', `${org.name} has been ${verified ? 'verified' : 'unverified'}.`);
+      showToast('success', 'Organization Suspended', `${org.name} can no longer publish events.`);
       void fetchOrgs(); void fetchStats();
     } catch (error) {
-      showToast('error', 'Update Failed', error instanceof Error ? error.message : 'Unable to update organization verification.');
+      showToast('error', 'Update Failed', error instanceof Error ? error.message : 'Unable to suspend organization.');
     } finally {
       setBusyOrgId(null);
     }
@@ -666,22 +763,32 @@ export default function AdminRoute() {
   const handleAdminCancelEvent = (eventId: string) => {
     const ev = modEvents.find((e) => e.id === eventId);
     if (!ev) return;
-    Alert.alert('Force-cancel event?', `"${ev.title}" will be marked cancelled and hidden from public discovery.`, [
-      { text: 'Keep it', style: 'cancel' },
-      { text: 'Cancel event', style: 'destructive', onPress: async () => {
-        setBusyEventId(eventId);
-        try {
-          const { error } = await organizationService.adminCancelEvent(eventId);
-          if (error) { showToast('error', 'Update Failed', error); return; }
-          showToast('success', 'Event Cancelled', 'The organizer has been notified by the status change.');
-          void fetchModEvents(); void fetchStats();
-        } catch (error) {
-          showToast('error', 'Update Failed', error instanceof Error ? error.message : 'Unable to cancel the event.');
-        } finally {
-          setBusyEventId(null);
-        }
-      }},
-    ]);
+    setCancelEventTarget(ev);
+    setCancelEventModalVisible(true);
+  };
+
+  const closeCancelEventModal = () => {
+    if (busyEventId === cancelEventTarget?.id) return;
+    setCancelEventModalVisible(false);
+    setCancelEventTarget(null);
+  };
+
+  const submitAdminCancelEvent = async () => {
+    const event = cancelEventTarget;
+    if (!event || busyEventId === event.id) return;
+    setBusyEventId(event.id);
+    try {
+      const { error } = await organizationService.adminCancelEvent(event.id);
+      if (error) { showToast('error', 'Update Failed', error); return; }
+      setCancelEventModalVisible(false);
+      setCancelEventTarget(null);
+      showToast('success', 'Event Cancelled', 'The organizer has been notified by the status change.');
+      void fetchModEvents(); void fetchStats();
+    } catch (error) {
+      showToast('error', 'Update Failed', error instanceof Error ? error.message : 'Unable to cancel the event.');
+    } finally {
+      setBusyEventId(null);
+    }
   };
   
   const handleAdminReinstateEvent = async (eventId: string) => {
@@ -874,10 +981,84 @@ export default function AdminRoute() {
       : activeTab === 'systemHealth'
         ? 'Live status of external services and APIs'
         : statsLoading && !stats ? 'Loading overview…' : undefined;
+  const selectedManagerChangeDiffs = selectedManagerChange
+    ? getManagerChangeDiffs(selectedManagerChange.details)
+    : [];
 
   return (
     <>
       <UserLocationModal visible={locationModalVisible} user={locationModalUser ? { id: locationModalUser.id, name: locationModalUser.name, email: locationModalUser.email } : null} onClose={() => setLocationModalVisible(false)} />
+      {chatReportToRemove && renderModalShell(
+        true,
+        () => {
+          if (removingChatReport) return;
+          setChatReportToRemove(null);
+          setChatReportRemovalError(null);
+        },
+        'Remove reported message?',
+        'trash-outline',
+        <View style={{ gap: 10 }}>
+          <Text style={ss.rowSub}>
+            This permanently removes the message from its {chatReportToRemove.message_type} chat and resolves the report.
+          </Text>
+          <View style={ss.card}>
+            <Text style={ss.rowMeta}>REPORTED MESSAGE</Text>
+            <Text style={[ss.rowMeta, { color: '#fff' }]}>{chatReportToRemove.message_content || 'Message content unavailable.'}</Text>
+          </View>
+          <Text style={ss.rowMeta}>
+            Reported user: {chatReportToRemove.reported_user?.full_name || chatReportToRemove.reported_user?.email || 'Unavailable'}
+          </Text>
+          {chatReportRemovalError ? (
+            <Text style={[ss.rowMeta, { color: '#E07070' }]}>{chatReportRemovalError}</Text>
+          ) : null}
+        </View>,
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+          <TouchableOpacity
+            onPress={() => {
+              if (removingChatReport) return;
+              setChatReportToRemove(null);
+              setChatReportRemovalError(null);
+            }}
+            disabled={removingChatReport}
+            style={ss.modalActionBtn}
+          >
+            <Text style={ss.modalActionText}>Cancel</Text>
+          </TouchableOpacity>
+          {renderModalAction(
+            removingChatReport ? 'Removing…' : 'Remove message',
+            () => { void removeReportedChatMessage(); },
+            'danger',
+            'trash-outline',
+          )}
+        </View>,
+      )}
+      {selectedManagerChange && renderModalShell(
+        true,
+        () => setSelectedManagerChange(null),
+        'Manager update details',
+        'notifications-outline',
+        <>
+          <Text style={ss.rowTitle}>{getManagerChangeTitle(selectedManagerChange)}</Text>
+          <Text style={ss.rowSub}>{getManagerChangeSubtitle(selectedManagerChange)}</Text>
+          <Text style={ss.rowMeta}>Manager: {selectedManagerChange.manager_name || 'Unknown'}</Text>
+          <Text style={ss.rowMeta}>Mountain: {selectedManagerChange.mountain_name || 'Unknown'}</Text>
+          <Text style={ss.rowMeta}>Date: {new Date(selectedManagerChange.created_at).toLocaleString()}</Text>
+          <Text style={ss.sectionLabel}>WHAT CHANGED</Text>
+          {selectedManagerChangeDiffs.length > 0 ? (
+            selectedManagerChangeDiffs.map((change, index) => (
+              <View key={`${change.field}-${index}`} style={ss.card}>
+                <Text style={ss.rowTitle}>{formatChangeField(change.field.replace(/\./g, ' · '))}</Text>
+                <Text style={ss.rowSub}>Before: {formatChangeValue(change.before)}</Text>
+                <Text style={ss.rowSub}>After: {formatChangeValue(change.after)}</Text>
+              </View>
+            ))
+          ) : (
+            <Text style={ss.rowMeta}>
+              No field-by-field details were stored for this update. Earlier updates cannot be reconstructed; apply the manager change details migration to capture future edits.
+            </Text>
+          )}
+        </>,
+      )}
 
       <AdminModal visible={journalFilterModalVisible} onClose={() => setJournalFilterModalVisible(false)}>
         <View style={[ss.modalCard, ss.journalFilterModalCard]}>
@@ -995,6 +1176,21 @@ export default function AdminRoute() {
       {renderModalShell(deleteJournalModalVisible, () => setDeleteJournalModalVisible(false), 'Delete journal entry', 'trash',
         <Text style={ss.modalDesc} numberOfLines={3}>“{deleteJournalTarget?.title || 'Untitled'}” by {deleteJournalTarget?.author_name || deleteJournalTarget?.author_email || 'unknown'} will be removed with its photos.</Text>,
         <>{renderModalAction('Cancel', () => setDeleteJournalModalVisible(false))}{renderModalAction('Delete', submitDeleteJournal, 'danger', 'trash-outline')}</>
+      )}
+
+      {renderModalShell(cancelEventModalVisible, closeCancelEventModal, 'Force-cancel event', 'close-circle-outline',
+        <Text style={ss.modalDesc} numberOfLines={3}>
+          “{cancelEventTarget?.title || 'This event'}” will be marked cancelled and hidden from public discovery. This action cannot be undone.
+        </Text>,
+        <>
+          {renderModalAction('Keep event', closeCancelEventModal)}
+          {renderModalAction(
+            busyEventId === cancelEventTarget?.id ? 'Cancelling…' : 'Force-cancel',
+            () => { if (busyEventId !== cancelEventTarget?.id) void submitAdminCancelEvent(); },
+            'danger',
+            'close-circle-outline'
+          )}
+        </>
       )}
 
       {renderModalShell(durationModalVisible, () => setDurationModalVisible(false), 'Set event duration', 'timer-outline',
@@ -1131,20 +1327,40 @@ export default function AdminRoute() {
             )}
 
             {activeTab === 'orgs' && (
-              <>
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={ss.mainContent}
+                showsVerticalScrollIndicator={false}
+              >
+                <OrganizationReviewQueue
+                  organizations={orgs}
+                  onChanged={() => { void fetchOrgs(); void fetchStats(); }}
+                />
                 {renderFilterChips([{ id: 'pending', label: 'Pending' }, { id: 'verified', label: 'Verified' }, { id: 'all', label: 'All' }] as const, orgFilter, setOrgFilter, true)}
                 {orgsLoading ? <AdminListSkeleton rows={6} marginTop={0} /> : orgsError ? <View style={ss.emptyState}><Text style={[ss.emptyStateText, { color: '#E07070' }]}>{orgsError}</Text></View> : filteredOrgs.length === 0 ? renderEmpty('business-outline', orgFilter === 'pending' ? 'No pending organizations' : `No ${orgFilter} organizations`, 'New organizations will show up here for verification.') : (
-                <FlatList data={filteredOrgs} keyExtractor={(o) => o.id} contentContainerStyle={[ss.mainContent, ss.filteredListContent]} showsVerticalScrollIndicator={false}
-                    renderItem={({ item: o }) => (
-                      <View style={ss.card}><View style={ss.cardHeader}><View style={{ flex: 1, minWidth: 0 }}><Text style={ss.rowTitle} numberOfLines={1}>{o.name}</Text><Text style={ss.rowSub} numberOfLines={1}>{o.contact_email || o.slug}{o.website ? ` · ${o.website}` : ''}</Text></View><View style={[ss.statusBadge, o.is_verified ? ss.statusApproved : ss.statusPending]}><Text style={o.is_verified ? ss.statusTextApproved : ss.statusText}>{o.is_verified ? 'verified' : 'pending'}</Text></View></View>
-                        {o.description ? <Text style={ss.rowMeta} numberOfLines={2}>{o.description}</Text> : null}
-                        <Text style={ss.rowMeta}>Registered {new Date(o.created_at).toLocaleDateString()}{o.contact_phone ? ` · ${o.contact_phone}` : ''}</Text>
-                        <Text style={[ss.rowMeta, { color: ACCENT_GOLD, fontWeight: '600' }]}>{o.member_count} member{o.member_count === 1 ? '' : 's'} · {o.event_count} event{o.event_count === 1 ? '' : 's'}</Text>
-                        <View style={ss.cardActions}>{!o.is_verified ? <TouchableOpacity style={[ss.smallBtn, ss.smallBtnSuccess]} onPress={() => handleVerifyOrg(o, true)} disabled={busyOrgId === o.id}><Ionicons name="shield-checkmark" size={12} color="#6FAF8A" /><Text style={ss.smallBtnSuccessText}>{busyOrgId === o.id ? 'Verifying…' : 'Verify'}</Text></TouchableOpacity> : <TouchableOpacity style={[ss.smallBtn, ss.smallBtnDanger]} onPress={() => handleVerifyOrg(o, false)} disabled={busyOrgId === o.id}><Ionicons name="shield-outline" size={12} color="#E07070" /><Text style={ss.smallBtnDangerText}>{busyOrgId === o.id ? 'Updating…' : 'Remove verification'}</Text></TouchableOpacity>}</View>
+                  filteredOrgs.map((o) => (
+                    <View key={o.id} style={ss.card}>
+                      <View style={ss.cardHeader}>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={ss.rowTitle} numberOfLines={1}>{o.name}</Text>
+                          <Text style={ss.rowSub} numberOfLines={1}>
+                            {o.contact_email || o.slug}{o.website ? ` · ${o.website}` : ''}
+                          </Text>
+                        </View>
+                        <View style={[ss.statusBadge, o.is_verified ? ss.statusApproved : ss.statusPending]}>
+                          <Text style={o.is_verified ? ss.statusTextApproved : ss.statusText}>
+                            {o.review_status ?? (o.is_verified ? 'approved' : 'pending')}
+                          </Text>
+                        </View>
                       </View>
-                    )} />
+                      {o.description ? <Text style={ss.rowMeta} numberOfLines={2}>{o.description}</Text> : null}
+                      <Text style={ss.rowMeta}>Registered {new Date(o.created_at).toLocaleDateString()}{o.contact_phone ? ` · ${o.contact_phone}` : ''}</Text>
+                      <Text style={[ss.rowMeta, { color: ACCENT_GOLD, fontWeight: '600' }]}>{o.member_count} member{o.member_count === 1 ? '' : 's'} · {o.event_count} event{o.event_count === 1 ? '' : 's'}</Text>
+                      <View style={ss.cardActions}>{o.is_verified ? <TouchableOpacity style={[ss.smallBtn, ss.smallBtnDanger]} onPress={() => handleSuspendOrg(o)} disabled={busyOrgId === o.id}><Ionicons name="shield-outline" size={12} color="#E07070" /><Text style={ss.smallBtnDangerText}>{busyOrgId === o.id ? 'Suspending…' : 'Suspend'}</Text></TouchableOpacity> : <Text style={ss.rowMeta}>Use the review checklist above to approve.</Text>}</View>
+                    </View>
+                  ))
                 )}
-              </>
+              </ScrollView>
             )}
 
             {activeTab === 'events' && (
@@ -1228,7 +1444,13 @@ export default function AdminRoute() {
                 {managerChanges.length === 0 ? renderEmpty('notifications-outline', 'No manager updates', 'Updates made by mountain managers will be listed here.') : (
                   <FlatList data={managerChanges} keyExtractor={(change) => change.id} contentContainerStyle={ss.mainContent} showsVerticalScrollIndicator={false}
                     renderItem={({ item: change }) => (
-                      <View style={[ss.card, !change.read_at && ss.cardAlert]}>
+                      <TouchableOpacity
+                        style={[ss.card, !change.read_at && ss.cardAlert]}
+                        onPress={() => setSelectedManagerChange(change)}
+                        activeOpacity={0.75}
+                        accessibilityRole="button"
+                        accessibilityLabel={`View details: ${getManagerChangeTitle(change)}`}
+                      >
                         <View style={ss.cardHeader}>
                           <View style={{ flex: 1, minWidth: 0 }}>
                             <Text style={ss.rowTitle}>{getManagerChangeTitle(change)}</Text>
@@ -1236,7 +1458,7 @@ export default function AdminRoute() {
                           </View>
                         </View>
                         <Text style={ss.rowMeta}>{new Date(change.created_at).toLocaleString()}</Text>
-                      </View>
+                      </TouchableOpacity>
                     )} />
                 )}
               </>
@@ -1330,11 +1552,23 @@ export default function AdminRoute() {
                       <FlatList data={chatReports} keyExtractor={(r) => String(r.id)} contentContainerStyle={[ss.mainContent, ss.filteredListContent]}
                         renderItem={({ item: r }) => (
                           <View style={ss.card}>
-                            <View style={ss.cardHeader}><View style={{ flex: 1 }}><Text style={ss.rowTitle}>Reported Message</Text><Text style={ss.rowSub}>{r.reason}</Text></View><View style={[ss.statusBadge, r.status === 'open' ? ss.statusRejected : ss.statusApproved]}><Text style={[ss.statusText, r.status === 'open' ? ss.statusTextRejected : ss.statusTextApproved]}>{r.status}</Text></View></View>
-                            <Text style={[ss.rowMeta, { color: '#fff', marginVertical: 6 }]}>"{r.chat_messages?.content}"</Text>
+                            <View style={ss.cardHeader}><View style={{ flex: 1 }}><Text style={ss.rowTitle}>Reported {r.message_type || 'chat'} message</Text><Text style={ss.rowSub}>{r.reason}</Text></View><View style={[ss.statusBadge, r.status === 'open' ? ss.statusRejected : ss.statusApproved]}><Text style={[ss.statusText, r.status === 'open' ? ss.statusTextRejected : ss.statusTextApproved]}>{r.status}</Text></View></View>
+                            <Text style={[ss.rowMeta, { color: '#fff', marginVertical: 6 }]}>
+                              "{r.message_content || r.chat_messages?.content}"
+                            </Text>
                             <Text style={ss.rowMeta}>Reported by: {r.reporter?.full_name || r.reporter?.email}</Text>
+                            <Text style={ss.rowMeta}>Reported user: {r.reported_user?.full_name || r.reported_user?.email || 'Unavailable'}</Text>
                             {r.status === 'open' && (
                               <View style={ss.cardActions}>
+                                <TouchableOpacity
+                                  style={[ss.smallBtn, ss.smallBtnDanger]}
+                                  onPress={() => {
+                                    setChatReportRemovalError(null);
+                                    setChatReportToRemove(r);
+                                  }}
+                                >
+                                  <Text style={ss.smallBtnDangerText}>Remove message</Text>
+                                </TouchableOpacity>
                                 <TouchableOpacity style={[ss.smallBtn, ss.smallBtnSuccess]} onPress={() => { void resolveChatReport(String(r.id), 'resolved'); }}><Text style={ss.smallBtnSuccessText}>Resolve</Text></TouchableOpacity>
                                 <TouchableOpacity style={[ss.smallBtn, ss.smallBtnDanger]} onPress={() => { void resolveChatReport(String(r.id), 'dismissed'); }}><Text style={ss.smallBtnDangerText}>Dismiss</Text></TouchableOpacity>
                               </View>
@@ -1409,8 +1643,8 @@ export default function AdminRoute() {
                 </View>
               </View>
 
-              <Text style={ss.logoutTitle} accessibilityRole="header">Sign out of Saka?</Text>
-              <Text style={ss.logoutMsg}>You’ll be taken back to the login screen.</Text>
+              <Text style={ss.logoutTitle} accessibilityRole="header">Leave the admin console?</Text>
+              <Text style={ss.logoutMsg}>Your administrator session will end and you’ll return to the sign-in screen.</Text>
 
               <View style={ss.logoutPerf} />
 
@@ -1426,13 +1660,13 @@ export default function AdminRoute() {
                 <Pressable
                   onPress={confirmLogout}
                   accessibilityRole="button"
-                  accessibilityLabel="Sign out"
+                  accessibilityLabel="End admin session"
                   style={({ pressed }) => [
                     ss.logoutConfirm,
                     pressed && { opacity: 0.88, transform: [{ scale: 0.98 }] },
                   ]}
                 >
-                  <Text style={ss.logoutConfirmText}>Sign out</Text>
+                  <Text style={ss.logoutConfirmText}>End session</Text>
                 </Pressable>
               </View>
             </Animated.View>
