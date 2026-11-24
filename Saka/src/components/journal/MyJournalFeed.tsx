@@ -76,7 +76,8 @@ const getImageUrl = (image: string): string => {
 const LINE_HEIGHT = 20;
 const HOLE_COUNT = 4;
 const PHOTO_RADIUS = 12;
-const VIEWER_HEADER_HEIGHT = 58;
+const VIEWER_HEADER_HEIGHT = 46;
+const VIEWER_ASPECT_RATIO = 16 / 9;
 const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' });
 const OVERLAY = `${BG_CARD}CC`;
 
@@ -890,24 +891,17 @@ export function PhotoViewerModal({
 }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const maxModalWidth = Math.min(width - insets.left - insets.right - 32, 720);
-  const maxModalHeight = Math.min(height - insets.top - insets.bottom - 48 - VIEWER_HEADER_HEIGHT, 760);
+  const maxModalWidth = Math.max(1, Math.min(width - insets.left - insets.right - 32, 720));
+  const maxModalHeight = Math.max(
+    1,
+    Math.min(height - insets.top - insets.bottom - 48 - VIEWER_HEADER_HEIGHT, 760),
+  );
   const [index, setIndex] = useState(startIndex);
   const [viewerSize, setViewerSize] = useState({ width: 0, height: 0 });
-  const [imageSizes, setImageSizes] = useState<Record<string, { width: number; height: number }>>({});
   const pagerRef = useRef<ScrollView | null>(null);
   const multiple = images.length > 1;
-  const activeImageSize = imageSizes[images[index]];
-  const imageAspectRatio = activeImageSize?.width && activeImageSize.height
-    ? activeImageSize.width / activeImageSize.height
-    : undefined;
-  const maxAspectRatio = maxModalWidth / maxModalHeight;
-  const modalWidth = imageAspectRatio
-    ? imageAspectRatio > maxAspectRatio ? maxModalWidth : maxModalHeight * imageAspectRatio
-    : maxModalWidth;
-  const modalHeight = imageAspectRatio
-    ? imageAspectRatio > maxAspectRatio ? maxModalWidth / imageAspectRatio : maxModalHeight
-    : maxModalHeight;
+  const modalWidth = Math.min(maxModalWidth, maxModalHeight * VIEWER_ASPECT_RATIO);
+  const modalHeight = modalWidth / VIEWER_ASPECT_RATIO;
 
   useEffect(() => {
     if (!visible) return;
@@ -925,6 +919,7 @@ export function PhotoViewerModal({
   return (
     <Modal {...FULLSCREEN_MODAL_PROPS} visible={visible} animationType="fade" onRequestClose={onClose}>
       <View style={styles.viewerRoot}>
+        <ModalScrim color="rgba(4,8,13,0.82)" />
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onClose}
@@ -1007,16 +1002,8 @@ export function PhotoViewerModal({
                 >
                   <Pic
                     uri={uri}
-                    contentFit="contain"
+                    contentFit="cover"
                     style={styles.viewerImage}
-                    onLoad={(imageWidth, imageHeight) => {
-                      if (imageWidth > 0 && imageHeight > 0) {
-                        setImageSizes((current) => ({
-                          ...current,
-                          [uri]: { width: imageWidth, height: imageHeight },
-                        }));
-                      }
-                    }}
                   />
                 </Pressable>
               ))}
@@ -1281,8 +1268,8 @@ const styles = StyleSheet.create({
   mosaic: { position: 'absolute', flexDirection: 'row', flexWrap: 'wrap', gap: 6, padding: 5, borderRadius: 4, backgroundColor: PAPER, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 6, elevation: 6, transform: [{ rotate: '-6deg' }] },
   mosaicPic: { width: '100%', height: '100%', borderRadius: 2 },
   viewerRoot: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
-  viewerModal: { overflow: 'hidden', borderRadius: PHOTO_RADIUS },
-  viewerHeader: { height: VIEWER_HEADER_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: BG_CARD, borderBottomWidth: 1, borderBottomColor: BORDER_DEFAULT },
+  viewerModal: { overflow: 'hidden', borderRadius: PHOTO_RADIUS, borderWidth: 1, borderColor: BORDER_SUBTLE, backgroundColor: '#05080D' },
+  viewerHeader: { height: VIEWER_HEADER_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: BG_AVATAR, borderBottomWidth: 1, borderBottomColor: BORDER_SUBTLE },
   viewerHeaderInfo: { flex: 1, minWidth: 0, gap: 2 },
   viewerHeaderTitle: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700' },
   viewerHeaderMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
