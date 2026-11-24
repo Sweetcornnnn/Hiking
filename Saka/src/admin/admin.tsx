@@ -11,11 +11,8 @@ import {
   Modal,
   ScrollView,
   TextInput,
-  Animated,
-  Easing,
   Alert,
   Switch,
-  Platform,
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -45,6 +42,7 @@ import { formatRangeShort } from '../utils/dateRange';
 import UserLocationModal from './UserLocationModal';
 import OrganizationReviewQueue from './OrganizationReviewQueue';
 import AdminModal from './AdminModal';
+import { ConfirmModal } from '../components/organizations/OrgLandscapeShell';
 import { AdminListSkeleton, AdminStatsSkeleton } from '../components/admin/AdminsSkeletons';
 import Toast, { type ToastHandle } from '../components/Toast';
 import {
@@ -323,23 +321,8 @@ export default function AdminRoute() {
 
   // Logout confirm
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const logoutModalOpacity = useRef(new Animated.Value(0)).current;
-  const logoutModalY = useRef(new Animated.Value(24)).current;
-  const openLogoutConfirm = () => {
-    setShowLogoutConfirm(true);
-    logoutModalOpacity.setValue(0);
-    logoutModalY.setValue(24);
-    Animated.parallel([
-      Animated.timing(logoutModalOpacity, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-      Animated.timing(logoutModalY, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-    ]).start();
-  };
-  const dismissLogoutConfirm = () => {
-    Animated.parallel([
-      Animated.timing(logoutModalOpacity, { toValue: 0, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
-      Animated.timing(logoutModalY, { toValue: 24, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
-    ]).start(() => setShowLogoutConfirm(false));
-  };
+  const openLogoutConfirm = () => setShowLogoutConfirm(true);
+  const dismissLogoutConfirm = () => setShowLogoutConfirm(false);
   const confirmLogout = async () => {
     setShowLogoutConfirm(false);
     try {
@@ -1584,95 +1567,15 @@ export default function AdminRoute() {
         </View>
       </SafeAreaView>
 
-      {showLogoutConfirm && (
-        <Modal
-          transparent
-          visible
-          animationType="none"
-          statusBarTranslucent
-          navigationBarTranslucent
-          supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}
-          onRequestClose={dismissLogoutConfirm}
-        >
-          <View style={ss.logoutRoot}>
-            <Animated.View style={[StyleSheet.absoluteFill, ss.logoutScrim, { opacity: logoutModalOpacity }]}>
-              <Pressable
-                style={StyleSheet.absoluteFill}
-                onPress={dismissLogoutConfirm}
-                accessibilityRole="button"
-                accessibilityLabel="Cancel sign out"
-              />
-            </Animated.View>
-
-            <Animated.View
-              accessibilityViewIsModal
-              style={[
-                ss.logoutCard,
-                {
-                  width: Math.min(width - 48, 330),
-                  opacity: logoutModalOpacity,
-                  transform: [
-                    { translateY: logoutModalY },
-                    { scale: logoutModalOpacity.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) },
-                  ],
-                },
-              ]}
-            >
-              <View pointerEvents="none" style={ss.logoutContourAnchor}>
-                {[96, 150, 210, 280].map((w, i) => (
-                  <View
-                    key={w}
-                    style={{
-                      position: 'absolute',
-                      left: -w / 2,
-                      top: -(w * 0.62) / 2,
-                      width: w,
-                      height: w * 0.62,
-                      borderRadius: w / 2,
-                      borderWidth: 1,
-                      borderColor: `rgba(224,112,112,${0.14 - i * 0.03})`,
-                      transform: [{ rotate: `${i % 2 === 0 ? -8 : 6}deg` }],
-                    }}
-                  />
-                ))}
-              </View>
-
-              <View style={ss.logoutIconRing}>
-                <View style={ss.logoutIconCircle}>
-                  <Ionicons name="log-out-outline" size={26} color="#E07070" />
-                </View>
-              </View>
-
-              <Text style={ss.logoutTitle} accessibilityRole="header">Leave the admin console?</Text>
-              <Text style={ss.logoutMsg}>Your administrator session will end and you’ll return to the sign-in screen.</Text>
-
-              <View style={ss.logoutPerf} />
-
-              <View style={ss.logoutActions}>
-                <Pressable
-                  onPress={dismissLogoutConfirm}
-                  accessibilityRole="button"
-                  accessibilityLabel="Stay signed in"
-                  style={({ pressed }) => [ss.logoutStay, pressed && { opacity: 0.7 }]}
-                >
-                  <Text style={ss.logoutStayText}>Stay</Text>
-                </Pressable>
-                <Pressable
-                  onPress={confirmLogout}
-                  accessibilityRole="button"
-                  accessibilityLabel="End admin session"
-                  style={({ pressed }) => [
-                    ss.logoutConfirm,
-                    pressed && { opacity: 0.88, transform: [{ scale: 0.98 }] },
-                  ]}
-                >
-                  <Text style={ss.logoutConfirmText}>End session</Text>
-                </Pressable>
-              </View>
-            </Animated.View>
-          </View>
-        </Modal>
-      )}
+      <ConfirmModal
+        visible={showLogoutConfirm}
+        onClose={dismissLogoutConfirm}
+        title="Sign out?"
+        icon="log-out-outline"
+        message="Your administrator session will end and you’ll return to the sign-in screen."
+        confirmLabel="Sign out"
+        onConfirm={() => { void confirmLogout(); }}
+      />
 
       <Toast ref={toastRef} topOffset={insets.top + 10} widthRatio={0.78} />
     </>
@@ -1868,96 +1771,4 @@ const ss = StyleSheet.create({
   attendeeGuests: { color: ACCENT_GOLD, fontSize: 11, fontWeight: '700' },
   alertBanner: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', backgroundColor: 'rgba(224,112,112,0.08)', borderWidth: 1, borderColor: 'rgba(224,112,112,0.3)', borderRadius: 10, padding: 10 },
   alertBannerText: { flex: 1, color: 'rgba(255,255,255,0.75)', fontSize: 11, lineHeight: 15 },
-  logoutRoot: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  logoutScrim: { backgroundColor: 'rgba(4,8,13,0.7)' },
-  logoutCard: {
-    alignItems: 'center',
-    paddingTop: 30,
-    borderRadius: 24,
-    backgroundColor: '#0E1520',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.5,
-    shadowRadius: 28,
-    elevation: 24,
-  },
-  logoutContourAnchor: { position: 'absolute', left: '50%', top: 58, width: 0, height: 0 },
-  logoutIconRing: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: 'rgba(224,112,112,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(224,112,112,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoutIconCircle: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: 'rgba(224,112,112,0.14)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(224,112,112,0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoutTitle: {
-    marginTop: 18,
-    color: '#FFFFFF',
-    fontFamily: Platform.select({ ios: 'Times New Roman', default: 'serif' }),
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-    textAlign: 'center',
-    paddingHorizontal: 24,
-  },
-  logoutMsg: {
-    marginTop: 6,
-    color: 'rgba(255,255,255,0.62)',
-    fontSize: 14.5,
-    lineHeight: 21,
-    textAlign: 'center',
-    paddingHorizontal: 28,
-  },
-  logoutPerf: {
-    alignSelf: 'stretch',
-    marginHorizontal: 16,
-    marginTop: 22,
-    borderTopWidth: 1.5,
-    borderStyle: 'dotted',
-    borderColor: 'rgba(201,169,110,0.28)',
-  },
-  logoutActions: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    gap: 10,
-    paddingHorizontal: 22,
-    paddingTop: 16,
-    paddingBottom: 22,
-  },
-  logoutStay: {
-    flex: 1,
-    height: 48,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoutStayText: { color: 'rgba(255,255,255,0.85)', fontSize: 15, fontWeight: '700' },
-  logoutConfirm: {
-    flex: 1.15,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: '#E07070',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoutConfirmText: { color: '#0E1520', fontSize: 15, fontWeight: '800' },
 });
