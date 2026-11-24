@@ -10,6 +10,8 @@ export interface Organization {
   contact_email: string | null;
   contact_phone: string | null;
   is_verified: boolean;
+  review_status?: string;
+  probation_events_remaining?: number;
   created_at: string;
   updated_at: string;
 }
@@ -31,6 +33,7 @@ export interface HikingEvent {
   is_public: boolean;
   allow_walkins: boolean;
   status: EventStatus;              
+  organization_review_status?: string;
   safety_notes: string | null;      
   required_gear: string | null;     
   created_by: string;
@@ -53,9 +56,17 @@ export interface EventAttendee {
 export interface DashboardStats {
   upcomingCount: number;
   totalAttendees: number;
+  pendingCount: number;
   waitlistCount: number;
   draftCount: number;
   publishedCount: number;
+}
+
+export interface EventRsvpCounts {
+  confirmed: number;
+  pending: number;
+  waitlist: number;
+  total: number;
 }
 
 export interface CreateOrganizationInput {
@@ -81,7 +92,6 @@ export interface CreateEventInput {
   difficulty: string;
   duration_hours?: number | null;
   capacity?: number | null;
-  is_public: boolean;
   allow_walkins: boolean;
   status: EventStatus;     // 'draft' or 'published'
   safety_notes?: string;
@@ -152,6 +162,70 @@ export const organizationService = {
     return { organizationId, error: null };
   },
 
+  async submitOrganizationReviewApplication(input: {
+    organizationId: string;
+    organizationEvidenceUrl: string;
+    registrationReference?: string;
+    referenceName?: string;
+    referenceEmail?: string;
+  }) {
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError) return { error: userError.message };
+    if (!user) return { error: 'You need to sign in to submit an application.' };
+
+    const { error } = await supabase.from('organization_review_applications').insert({
+      organization_id: input.organizationId,
+      applicant_user_id: user.id,
+      organization_evidence_url: input.organizationEvidenceUrl.trim(),
+      registration_reference: input.registrationReference?.trim() || null,
+      reference_name: input.referenceName?.trim() || null,
+      reference_email: input.referenceEmail?.trim() || null,
+      safety_agreement_version: '2026-11-16-v1',
+    });
+
+    return { error: error?.message ?? null };
+  },
+
+  async getPendingOrganizationReviewApplication(organizationId: string): Promise<{
+    id: string;
+    organization_evidence_url: string;
+    registration_reference: string | null;
+  } | null> {
+    const { data, error } = await supabase
+      .from('organization_review_applications')
+      .select('id, organization_evidence_url, registration_reference')
+      .eq('organization_id', organizationId)
+      .eq('status', 'pending')
+      .maybeSingle();
+
+    if (error) {
+      console.error('[OrgService] getPendingOrganizationReviewApplication error:', error);
+      throw new Error(error.message || 'Unable to load the pending organizer application.');
+    }
+
+    return data;
+  },
+
+  async updatePendingOrganizationReviewApplication(input: {
+    applicationId: string;
+    organizationEvidenceUrl: string;
+    registrationReference?: string;
+  }): Promise<{ error: string | null }> {
+    const { error } = await supabase
+      .from('organization_review_applications')
+      .update({
+        organization_evidence_url: input.organizationEvidenceUrl.trim(),
+        registration_reference: input.registrationReference?.trim() || null,
+      })
+      .eq('id', input.applicationId)
+      .eq('status', 'pending')
+      .select('id')
+      .single();
+
+    if (error) console.error('[OrgService] updatePendingOrganizationReviewApplication error:', error);
+    return { error: error?.message ?? null };
+  },
+
   async getOrganizationById(id: string): Promise<Organization | null> {
     const { data, error } = await supabase
       .from('organizations')
@@ -175,11 +249,9 @@ export const organizationService = {
   },
 
     async getMyEvents(organizationId: string): Promise<HikingEvent[]> {
-    const { data, error } = await supabase
-      .from('hiking_events')
-      .select('*')
-      .eq('organization_id', organizationId)
-      .order('created_at', { ascending: false });
+      const { data, error } = await supabase.rpc('get_organization_hiking_events', {
+        p_organization_id: organizationId,
+      });
 
     if (error) {
       console.error('[OrgService] getMyEvents error:', error);
@@ -190,60 +262,120 @@ export const organizationService = {
 
     async createEvent(
     input: CreateEventInput
-  ): Promise<{ eventId: string | null; error: string | null }> {
+  ): Promise<{
+    eventId: string | null;
+    status: string | null;
+    reviewStatus: string | null;
+    error: string | null;
+  }> {
     const {
       data: { user },
     } = await supabase.auth.getUser();
 
     if (!user) {
-      return { eventId: null, error: 'You must be signed in' };
+      return { eventId: null, status: null, reviewStatus: null, error: 'You must be signed in' };
     }
 
     const { data, error } = await supabase
       .from('hiking_events')
       .insert({
         ...input,
+        is_public: true,
         created_by: user.id,
       })
-      .select('id')
+      .select('id, status, organization_review_status')
       .single();
 
     if (error) {
       console.error('[OrgService] createEvent error:', error);
-      // Surface the DB trigger's verification rule clearly
-      if (error.message?.includes('verified')) {
-        return { eventId: null, error: 'Your organization must be verified to publish.' };
+      const message = error.message ?? '';
+      if (message.includes('ORGANIZATION_REVIEW_REQUIRED') || message.includes('verified')) {
+        return {
+          eventId: null,
+          status: null,
+          reviewStatus: null,
+          error: 'Your organization must be approved before publishing events.',
+        };
       }
-      return { eventId: null, error: error.message };
+      if (message.includes('PROBATION_EVENT_CAPACITY_EXCEEDED')) {
+        return {
+          eventId: null,
+          status: null,
+          reviewStatus: null,
+          error: 'Your first three events need admin review and are limited to 10 attendees.',
+        };
+      }
+      if (message.includes('PROBATION_REVIEW_LIMIT_REACHED')) {
+        return {
+          eventId: null,
+          status: null,
+          reviewStatus: null,
+          error: 'Your probation events are already awaiting admin review.',
+        };
+      }
+      if (message.includes('PROBATION_EVENT_REVIEW_REQUIRED')) {
+        return {
+          eventId: null,
+          status: null,
+          reviewStatus: null,
+          error: 'This event needs admin review before it can go live.',
+        };
+      }
+      return { eventId: null, status: null, reviewStatus: null, error: message };
     }
 
-    return { eventId: (data as { id: string }).id, error: null };
+    const savedEvent = data as {
+      id: string;
+      status: string;
+      organization_review_status: string;
+    };
+    return {
+      eventId: savedEvent.id,
+      status: savedEvent.status,
+      reviewStatus: savedEvent.organization_review_status,
+      error: null,
+    };
   },
 
   async updateEventStatus(
     eventId: string,
     status: EventStatus
-  ): Promise<{ error: string | null }> {
-    const { error } = await supabase
+  ): Promise<{ error: string | null; status?: string; reviewStatus?: string }> {
+    const { data, error } = await supabase
       .from('hiking_events')
       .update({ status })
-      .eq('id', eventId);
+      .eq('id', eventId)
+      .select('status, organization_review_status')
+      .single();
 
     if (error) {
-      if (error.message?.includes('verified')) {
-        return { error: 'Your organization must be verified to publish.' };
+      const message = error.message ?? '';
+      if (message.includes('ORGANIZATION_REVIEW_REQUIRED') || message.includes('verified')) {
+        return { error: 'Your organization must be approved before publishing events.' };
       }
-      return { error: error.message };
+      if (message.includes('PROBATION_EVENT_CAPACITY_EXCEEDED')) {
+        return { error: 'Your first three events need admin review and are limited to 10 attendees.' };
+      }
+      if (message.includes('PROBATION_REVIEW_LIMIT_REACHED')) {
+        return { error: 'Your probation events are already awaiting admin review.' };
+      }
+      if (message.includes('PROBATION_EVENT_REVIEW_REQUIRED')) {
+        return { error: 'This event needs admin review before it can go live.' };
+      }
+      return { error: message };
     }
-    return { error: null };
+    const updatedEvent = data as { status: string; organization_review_status: string };
+    return {
+      error: null,
+      status: updatedEvent.status,
+      reviewStatus: updatedEvent.organization_review_status,
+    };
   },
 
   async getEventById(eventId: string): Promise<HikingEvent | null> {
-    const { data, error } = await supabase
-      .from('hiking_events')
-      .select('*')
-      .eq('id', eventId)
-      .single();
+    const { data, error } = await supabase.rpc('get_event_private_details', {
+      p_event_id: eventId,
+    });
 
     if (error) {
       console.error('[OrgService] getEventById error:', error);
@@ -310,8 +442,8 @@ export const organizationService = {
 
   async getEventRsvpCounts(
     eventIds: string[]
-  ): Promise<Record<string, { confirmed: number; waitlist: number; total: number }>> {
-    const empty: Record<string, { confirmed: number; waitlist: number; total: number }> = {};
+  ): Promise<Record<string, EventRsvpCounts>> {
+    const empty: Record<string, EventRsvpCounts> = {};
     if (eventIds.length === 0) return empty;
 
     const { data, error } = await supabase
@@ -324,15 +456,17 @@ export const organizationService = {
       return empty;
     }
 
-    const result: Record<string, { confirmed: number; waitlist: number; total: number }> = {};
-    for (const id of eventIds) result[id] = { confirmed: 0, waitlist: 0, total: 0 };
+    const result: Record<string, EventRsvpCounts> = {};
+    for (const id of eventIds) result[id] = { confirmed: 0, pending: 0, waitlist: 0, total: 0 };
 
     for (const row of data as Array<{ event_id: string; status: string; guest_count: number }>) {
       const bucket = result[row.event_id];
       if (!bucket) continue;
       const guests = row.guest_count ?? 1;
-      if (row.status === 'confirmed' || row.status === 'pending') {
+      if (row.status === 'confirmed') {
         bucket.confirmed += guests;
+      } else if (row.status === 'pending') {
+        bucket.pending += guests;
       } else if (row.status === 'waitlist') {
         bucket.waitlist += guests;
       }
@@ -346,7 +480,10 @@ export const organizationService = {
     rsvpId: string,
     status: string
   ): Promise<{ error: string | null }> {
-    const { error } = await supabase.from('event_rsvps').update({ status }).eq('id', rsvpId);
+    const { error } = await supabase.rpc('update_event_rsvp_status', {
+      p_rsvp_id: rsvpId,
+      p_status: status,
+    });
     return { error: error?.message ?? null };
   },
 
@@ -373,6 +510,7 @@ export const organizationService = {
 
     const eventIds = events.map((e) => e.id);
     let totalAttendees = 0;
+    let pendingCount = 0;
     let waitlistCount = 0;
 
     if (eventIds.length > 0) {
@@ -382,14 +520,13 @@ export const organizationService = {
         .in('event_id', eventIds);
 
       if (!error && rsvps) {
-        totalAttendees = rsvps.filter(
-          (r) => r.status === 'confirmed' || r.status === 'pending'
-        ).length;
+        totalAttendees = rsvps.filter((r) => r.status === 'confirmed').length;
+        pendingCount = rsvps.filter((r) => r.status === 'pending').length;
         waitlistCount = rsvps.filter((r) => r.status === 'waitlist').length;
       }
     }
 
-    return { upcomingCount, totalAttendees, waitlistCount, draftCount, publishedCount };
+    return { upcomingCount, totalAttendees, pendingCount, waitlistCount, draftCount, publishedCount };
   },
 
     async adminListOrganizations(): Promise<Organization[]> {
@@ -405,32 +542,64 @@ export const organizationService = {
     return (data ?? []) as Organization[];
   },
 
-  async adminSetVerified(
-    orgId: string,
-    verified: boolean
-  ): Promise<{ error: string | null }> {
-    const { error } = await supabase
-      .from('organizations')
-      .update({ is_verified: verified })
-      .eq('id', orgId);
-    return { error: error?.message ?? null };
-  },
-
     async adminListEvents(): Promise<
     Array<HikingEvent & { organizations: { name: string } | null }>
   > {
-    const { data, error } = await supabase
-      .from('hiking_events')
-      .select('*, organizations(name)')
-      .order('created_at', { ascending: false });
+      const { data, error } = await supabase.rpc('admin_list_hiking_events');
 
     if (error) {
       console.error('[OrgService] adminListEvents error:', error);
       return [];
     }
-    return (data ?? []) as unknown as Array<
-      HikingEvent & { organizations: { name: string } | null }
-    >;
+
+      const events = (data ?? []) as HikingEvent[];
+      const organizationIds = Array.from(new Set(events.map((event) => event.organization_id)));
+      const { data: organizations, error: organizationsError } = organizationIds.length
+        ? await supabase.from('organizations').select('id, name').in('id', organizationIds)
+        : { data: [], error: null };
+      if (organizationsError) {
+        console.error('[OrgService] adminListEvents organizations error:', organizationsError);
+        return [];
+      }
+
+      const names = new Map((organizations ?? []).map((organization) => [organization.id, organization.name]));
+      return events.map((event) => {
+        const organizationName = names.get(event.organization_id);
+        return {
+          ...event,
+          organizations: organizationName ? { name: organizationName } : null,
+        };
+      });
+  },
+
+  async adminReviewOrganization(input: {
+    organizationId: string;
+    action: 'approved' | 'rejected' | 'suspended' | 'reverification';
+    identityVerified?: boolean;
+    organizationEvidenceVerified?: boolean;
+    notes?: string;
+  }): Promise<{ error: string | null }> {
+    const { error } = await supabase.rpc('admin_review_organization', {
+      p_organization_id: input.organizationId,
+      p_action: input.action,
+      p_identity_verified: input.identityVerified ?? false,
+      p_organization_evidence_verified: input.organizationEvidenceVerified ?? false,
+      p_notes: input.notes?.trim() || null,
+    });
+    return { error: error?.message ?? null };
+  },
+
+  async adminReviewOrganizationEvent(input: {
+    eventId: string;
+    approve: boolean;
+    notes?: string;
+  }): Promise<{ error: string | null }> {
+    const { error } = await supabase.rpc('admin_review_organization_event', {
+      p_event_id: input.eventId,
+      p_approve: input.approve,
+      p_notes: input.notes?.trim() || null,
+    });
+    return { error: error?.message ?? null };
   },
 
   async adminCancelEvent(eventId: string): Promise<{ error: string | null }> {
