@@ -19,8 +19,10 @@ import { formatDisplayDate, formatDisplayTime } from './PickerModals';
 
 /* ------------------------------------------------------------------ */
 /* Hike permit modal                                                   */
-/*  - mode "approved":  permit slides in, SAKA stamp slams onto it     */
-/*  - mode "cancelled": permit appears, then is ripped in half         */
+/*  - mode "approved":  permit drops in at the centre, zooms in, SAKA   */
+/*                      stamp slams on, then zooms out and goes left   */
+/*  - mode "cancelled": permit drops in at the centre, zooms in on the */
+/*                      top, rips fully, then zooms out and goes left  */
 /* Replaces the normal "Hike scheduled" toast.                         */
 /* ------------------------------------------------------------------ */
 
@@ -49,6 +51,23 @@ const OVERLAP = 1; // px the left half tucks under the right one, so no hairline
 // Lower stiffness = slower. Lower damping = more bounce. (Old values felt like ~0.3s, this is ~1s.)
 const RIP_SPRING = { stiffness: 24, damping: 7.5, mass: 1 };
 const CAPTION_AFTER_RIP = 900; // ms after the halves let go before the text fades in
+
+// Camera moves: the permit drops in at the CENTRE of the screen, zooms in for the big moment
+// (the stamp, the tear), then zooms back out and travels left to its place.
+const FOCUS_IN_AT = 700; // ms: the permit has dropped in, now it zooms in
+const FOCUS_IN_MS = 750; // zoom in
+const FOCUS_OUT_MS = 950; // zoom out + travel to its place
+const FOCUS_EASE = Easing.bezier(0.45, 0, 0.2, 1); // gentle start and finish
+const STAMP_START_AT = FOCUS_IN_AT + FOCUS_IN_MS + 80; // stamp lifts once the zoom has settled
+const STAMP_SAVOR_MS = 750; // hold on the stamped permit after impact before zooming back out
+const RIP_START_AT = FOCUS_IN_AT + FOCUS_IN_MS + 120; // the tear starts once the zoom has settled
+// The rip is just three beats: zoom in on the top of the permit, tear it all the way down in ONE
+// smooth pull (the camera pans to the middle as it goes), then zoom out.
+const RIP_MS = 1500; // the whole tear, top to bottom
+const RIP_SAVOR_MS = 1400; // the ripped pile stays at the centre this long (it settles, then a beat) before going home
+const RIP_TOP_FOCUS = 0.3; // the first zoom looks this far (x card height) above the middle of the permit
+const RIP_TOP_ZOOM = 1.45; // how much closer than the centred view
+const RIP_TOP_ZOOM_MAX = 1.75; // never closer than this overall
 
 export type PermitMode = 'approved' | 'cancelled';
 
@@ -643,8 +662,8 @@ function InfoPanel({
       <Animated.View style={reveal(progress, 0.3, 0.7)}>
         <Text style={styles.infoBody}>
           {approved
-            ? 'Your permit is stamped and saved to the calendar. Tap the hike any time to change the time or the group, or hold it to cancel.'
-            : 'This hike is off the calendar and its permit is voided. You can plan another hike for this day whenever you are ready.'}
+            ? 'Adventure officially on the books! The mountain is calling, and your permit is ready for its starring role.'
+            : 'This trail tale is on pause. Your permit has retired, but the mountains will be here when adventure calls again.'}
         </Text>
       </Animated.View>
 
@@ -722,6 +741,9 @@ function HikePermitModalImpl({
   const rip = useRef(new Animated.Value(0)).current; // cancel: the halves part and drop into a pile
   const bits = useRef(new Animated.Value(0)).current;
   const caption = useRef(new Animated.Value(0)).current;
+  const focus = useRef(new Animated.Value(1)).current; // 1 = centred (where it drops in), 0 = in its place on the left
+  const zoom = useRef(new Animated.Value(0)).current; // 0 = normal size, 1 = zoomed in for the big moment
+  const unzoom = useRef(new Animated.Value(0)).current; // cancel: takes back the zoom the tear added
 
   // Ink flecks thrown off by the stamp
   const splatSpecs = useMemo(() => {
@@ -769,10 +791,24 @@ function HikePermitModalImpl({
         useNativeDriver: true,
       }).start();
 
-    // Permit drops onto the table: a spring, so it overshoots and settles instead of stopping dead
+    // Zoom in on the permit (it is already at the centre of the screen)
+    const zoomIn = () =>
+      Animated.timing(zoom, { toValue: 1, duration: FOCUS_IN_MS, easing: FOCUS_EASE, useNativeDriver: true });
+    // Zoom back out and travel left, to where the permit belongs
+    const goHome = () =>
+      Animated.parallel([
+        Animated.timing(focus, { toValue: 0, duration: FOCUS_OUT_MS, easing: FOCUS_EASE, useNativeDriver: true }),
+        Animated.timing(zoom, { toValue: 0, duration: FOCUS_OUT_MS, easing: FOCUS_EASE, useNativeDriver: true }),
+        Animated.timing(unzoom, { toValue: 1, duration: FOCUS_OUT_MS, easing: FOCUS_EASE, useNativeDriver: true }),
+      ]);
+
+    // Permit drops onto the table at the centre of the screen: a spring, so it overshoots and settles
     later(() => {
       Animated.spring(enter, { toValue: 1, tension: 55, friction: 8.5, useNativeDriver: true }).start();
     }, 60);
+
+    // Then it zooms in
+    later(() => zoomIn().start(), FOCUS_IN_AT);
 
     if (mode === 'approved') {
       const runStamp = () => {
@@ -784,8 +820,12 @@ function HikePermitModalImpl({
         }).start();
         // haptics + caption only need to land roughly on the impact; the visuals are already scheduled natively
         later(() => safeVibrate([0, 40, 25, 12]), STAMP_IMPACT);
-        later(showCaption, STAMP_IMPACT + 180);
-        later(scheduleClose, STAMP_IMPACT);
+        // let the stamped permit sit in the zoom for a moment, then zoom out and go home;
+        // the details fade in while it travels back
+        const backAt = STAMP_IMPACT + STAMP_SAVOR_MS;
+        later(() => goHome().start(), backAt);
+        later(showCaption, backAt + 450);
+        later(scheduleClose, backAt + FOCUS_OUT_MS);
       };
       // never slam an undecoded logo: wait for it (max ~0.7s more), so it does not pop in mid-flight
       let waited = 0;
@@ -797,72 +837,42 @@ function HikePermitModalImpl({
         waited += 50;
         later(tryStart, 50);
       };
-      later(tryStart, 820);
+      later(tryStart, STAMP_START_AT);
     } else {
       later(() => {
-        // 1. Anticipation: the paper tightens and trembles harder and harder
-        safeVibrate(18);
-        const amp = [0.3, -0.45, 0.6, -0.8, 0.95, -1, 0.7, -0.5, 0];
-        Animated.parallel([
-          Animated.timing(tense, { toValue: 1, duration: 720, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-          Animated.sequence(
-            amp.map((v) => Animated.timing(shake, { toValue: v, duration: 80, useNativeDriver: true }))
-          ),
-          Animated.sequence(
-            amp.map((v) => Animated.timing(wiggle, { toValue: v, duration: 80, useNativeDriver: true }))
-          ),
-        ]).start(({ finished }) => {
+        // The zoom-in on the top of the permit has settled. Now one smooth tear, top to bottom,
+        // while the camera pans down to the middle of the permit.
+        safeVibrate([0, 22]);
+        // scraps start falling as the tear reaches them
+        Animated.timing(bits, {
+          toValue: 1,
+          duration: RIP_MS,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        }).start();
+        Animated.timing(tear, {
+          toValue: 1,
+          duration: RIP_MS,
+          easing: Easing.inOut(Easing.cubic),
+          useNativeDriver: true,
+        }).start(({ finished }) => {
           if (!finished) return;
 
-          // 2. The tear travels down the fold in three pulls. It starts reluctantly, the hand
-          //    regrips, it rips steadily, regrips again, then the last fibres give way.
-          const jerk = (strength: number) => {
-            shake.setValue(strength);
-            Animated.spring(shake, { toValue: 0, tension: 240, friction: 5, useNativeDriver: true }).start();
-          };
-          safeVibrate([0, 22]);
-          jerk(0.5);
-          // scraps start falling as the tear reaches them
-          Animated.timing(bits, {
-            toValue: 1,
-            duration: 2500,
-            easing: Easing.in(Easing.quad),
-            useNativeDriver: true,
-          }).start();
-          later(() => {
-            safeVibrate([0, 20]);
-            jerk(0.7);
-          }, 660);
-          later(() => {
-            safeVibrate([0, 16, 24, 16]);
-            jerk(0.9);
-          }, 1420);
-
-          Animated.sequence([
-            Animated.timing(tear, { toValue: 0.2, duration: 520, easing: Easing.in(Easing.quad), useNativeDriver: true }),
-            Animated.delay(140),
-            Animated.timing(tear, { toValue: 0.58, duration: 680, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-            Animated.delay(80),
-            Animated.timing(tear, { toValue: 1, duration: 460, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
-          ]).start(({ finished: torn }) => {
-            if (!torn) return;
-
-            // 3. The last fibres snap and the halves drop onto the table, settling slowly
-            safeVibrate([0, 35, 40, 55]);
-            Animated.parallel([
-              Animated.spring(rip, { toValue: 1, ...RIP_SPRING, useNativeDriver: true }),
-              Animated.timing(tense, { toValue: 0, duration: 700, useNativeDriver: true }),
-            ]).start();
-            later(showCaption, CAPTION_AFTER_RIP);
-            scheduleClose();
-          });
+          // The last fibres snap and the halves drop onto the table, settling slowly. The pile
+          // stays at the centre for a moment, like the stamped permit does...
+          safeVibrate([0, 35, 40, 55]);
+          Animated.spring(rip, { toValue: 1, ...RIP_SPRING, useNativeDriver: true }).start();
+          // ...then the camera zooms out and the pile travels to its place; the details fade in on the way
+          later(() => goHome().start(), RIP_SAVOR_MS);
+          later(showCaption, RIP_SAVOR_MS + 450);
+          later(scheduleClose, RIP_SAVOR_MS + FOCUS_OUT_MS);
         });
-      }, 1100);
+      }, RIP_START_AT);
     }
 
     return () => {
       timers.forEach(clearTimeout);
-      [enter, tense, stampT, shake, wiggle, tear, rip, bits, caption].forEach((v) => v.stopAnimation());
+      [enter, tense, stampT, shake, wiggle, tear, rip, bits, caption, focus, zoom, unzoom].forEach((v) => v.stopAnimation());
       try {
         Vibration.cancel();
       } catch {
@@ -877,13 +887,37 @@ function HikePermitModalImpl({
   const pressScale = stamp.pressScale;
   const tenseScale = tense.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] });
 
+  // Camera. The permit starts at the centre of the screen (focus = 1) and only travels to its place
+  // (side-by-side layout: the left panel) at the very end. Stacked layout is centred already.
+  const focusDx = sideBySide ? rowW / 2 - W / 2 : 0;
+  const fitScale = Math.min((width - 40) / W, (height - 56) / H);
+  const stampZoom = Math.max(1, Math.min(1.5, fitScale * 0.9));
+  const ripZoom = Math.max(1, Math.min(1.3, fitScale * 0.95)); // the centred view once it is torn
+  const topZoomTotal = Math.min(RIP_TOP_ZOOM_MAX, Math.max(ripZoom * RIP_TOP_ZOOM, 1.5));
+  const focusX = focus.interpolate({ inputRange: [0, 1], outputRange: [0, focusDx] });
+
+  // Stamp: zoom in on the permit. Rip: zoom in on the TOP of it. The tear then pans the camera down
+  // to the middle and eases the zoom back as it goes (it follows the tear's progress, so it can
+  // never drift out of sync). Zooming out at the end brings everything back to normal size.
+  const zoomScale = zoom.interpolate({ inputRange: [0, 1], outputRange: [1, approved ? stampZoom : topZoomTotal] });
+  const zoomY = zoom.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, approved ? 0 : H * RIP_TOP_FOCUS * topZoomTotal],
+  });
+  const tearScale = tear.interpolate({ inputRange: [0, 1], outputRange: [1, approved ? 1 : ripZoom / topZoomTotal] });
+  const unzoomScale = unzoom.interpolate({ inputRange: [0, 1], outputRange: [1, approved ? 1 : topZoomTotal / ripZoom] });
+  const panY = Animated.multiply(zoomY, tear.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }));
+  const cameraScale = Animated.multiply(zoomScale, Animated.multiply(tearScale, unzoomScale));
+
   const cardStyle = {
     opacity: enter.interpolate({ inputRange: [0, 0.35], outputRange: [0, 1], extrapolate: 'clamp' as const }),
     transform: [
+      { translateY: panY },
+      { translateX: focusX },
       { translateX: rip.interpolate({ inputRange: [0, 1], outputRange: [0, RIPPED_PERMIT_OFFSET.x] }) },
       { translateY: rip.interpolate({ inputRange: [0, 1], outputRange: [0, RIPPED_PERMIT_OFFSET.y] }) },
       { translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [-80, 0] }) },
-      { scale: Animated.multiply(Animated.multiply(enterScale, pressScale), tenseScale) },
+      { scale: Animated.multiply(Animated.multiply(Animated.multiply(enterScale, pressScale), tenseScale), cameraScale) },
       { translateX: Animated.add(shake, stamp.shake).interpolate({ inputRange: [-1, 1], outputRange: [-5, 5] }) },
       { rotate: enter.interpolate({ inputRange: [0, 1], outputRange: ['-8deg', TILT] }) },
     ],
@@ -910,11 +944,11 @@ function HikePermitModalImpl({
   const leftEnd = settle(W / 4, LEFT_END, W * 0.47, H * 0.6);
   const rightEnd = settle((W * 3) / 4, RIGHT_END, W * 0.525, H * 0.57);
 
-  // How wide the V is as the tear travels: slow at first, wider as it gets going
+  // How wide the V is as the tear travels: it opens as the tear goes
   const tearAngle = (sign: number) =>
     tear.interpolate({
-      inputRange: [0, 0.2, 0.58, 1],
-      outputRange: [0, sign * HINGE * 0.27, sign * HINGE * 0.67, sign * HINGE],
+      inputRange: [0, 1],
+      outputRange: [0, sign * HINGE],
     });
   const pull = W * 0.02; // each hand drifts outward a little as it pulls
 

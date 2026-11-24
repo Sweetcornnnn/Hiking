@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { getBroadEventTimeLabel } from '../utils/eventTimeWindow';
 
 /* ------------------------------------------------------------------ */
 /* Hike card faces                                                     */
@@ -157,23 +158,6 @@ const paperWeatherColor = (code: string | undefined, fallback: string) => {
 
 const shortNo = (id: string) => `SK-${String(id).replace(/[^a-z0-9]/gi, '').slice(-4).toUpperCase()}`;
 const hasGroupOf = (g?: number | string | null) => Number(g) > 0;
-const broadTimeLabel = (time: string) => {
-  const match = /^(\d{1,2}):\d{2}\s*(AM|PM)$/i.exec(time.trim());
-  if (!match) return 'Hike planned';
-
-  let hour = Number(match[1]);
-  if (match[2]?.toUpperCase() === 'AM') {
-    if (hour === 12) hour = 0;
-  } else if (hour < 12) {
-    hour += 12;
-  }
-
-  if (hour >= 5 && hour < 12) return 'Morning hike';
-  if (hour < 17) return 'Afternoon hike';
-  if (hour < 21) return 'Evening hike';
-  return 'Night hike';
-};
-
 /* ============================ paper texture ======================== */
 
 // Small deterministic random so every card has its own wear that stays put between renders
@@ -788,7 +772,7 @@ export function HikeCardFace(props: HikeCardFaceProps) {
     ? props
     : {
         ...props,
-        timePrimary: broadTimeLabel(props.timePrimary),
+        timePrimary: getBroadEventTimeLabel(props.timePrimary),
         timeSecondary: 'Exact time hidden',
       };
 
