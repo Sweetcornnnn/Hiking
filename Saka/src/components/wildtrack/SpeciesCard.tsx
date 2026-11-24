@@ -939,7 +939,7 @@ const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                 {question}
               </Text>
               <Text style={styles.promptSub}>
-                Keep pulling to confirm. Release to cancel.
+                Pull farther down to confirm. Release to cancel.
               </Text>
               <View style={styles.track}>
                 <Animated.View
