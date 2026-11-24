@@ -9,8 +9,74 @@ export interface EventOrganizationSummary {
   is_verified: boolean;
 }
 
-export interface PublicEvent extends HikingEvent {
+export interface PublicEvent
+  extends Omit<
+    HikingEvent,
+    | 'description'
+    | 'start_time'
+    | 'end_time'
+    | 'meeting_point'
+    | 'duration_hours'
+    | 'capacity'
+    | 'safety_notes'
+    | 'required_gear'
+    | 'created_by'
+  > {
+  description: string | null;
+  start_time: string | null;
+  end_time: string | null;
+  meeting_point: string | null;
+  duration_hours: number | null;
+  capacity: number | null;
+  safety_notes: string | null;
+  required_gear: string | null;
+  created_by: string | null;
+  time_window: string;
+  has_started: boolean;
+  is_ongoing: boolean;
   organizations: EventOrganizationSummary | null;
+}
+
+type PublicEventRow = Partial<PublicEvent> & {
+  id: string;
+  organization_id: string;
+  mountain_id: string;
+  title: string;
+  event_date: string;
+  time_window: string;
+  organization_name?: string | null;
+  organization_logo_url?: string | null;
+  organization_is_verified?: boolean | null;
+};
+
+function mapPublicEvent(row: Record<string, unknown>): PublicEvent {
+  const event = row as unknown as PublicEventRow;
+  const organization =
+    event.organizations ??
+    (event.organization_name
+      ? {
+          id: event.organization_id,
+          name: event.organization_name,
+          logo_url: event.organization_logo_url ?? null,
+          is_verified: event.organization_is_verified ?? false,
+        }
+      : null);
+
+  return {
+    ...(event as PublicEvent),
+    description: event.description ?? null,
+    start_time: event.start_time ?? null,
+    end_time: event.end_time ?? null,
+    meeting_point: event.meeting_point ?? null,
+    duration_hours: event.duration_hours ?? null,
+    capacity: event.capacity ?? null,
+    safety_notes: event.safety_notes ?? null,
+    required_gear: event.required_gear ?? null,
+    created_by: event.created_by ?? null,
+    has_started: event.has_started === true,
+    is_ongoing: event.is_ongoing === true,
+    organizations: organization,
+  };
 }
 
 export interface PublicEventFilters {
@@ -32,6 +98,8 @@ export interface MyRsvp {
   guest_count: number;
   checked_in: boolean;
   created_at: string;
+  confirmed_by: string | null;
+  confirmed_at: string | null;
 }
 
 export type MyRsvpWithSafetyCheck = MyRsvp & { safety_check_id: string | null };
@@ -95,7 +163,7 @@ export async function getEventAttendees(eventId: string): Promise<EventAttendee[
     .from('event_rsvps')
     .select('id, user_id, status, created_at')
     .eq('event_id', eventId)
-    .in('status', ['confirmed', 'pending', 'waitlist'])
+    .eq('status', 'confirmed')
     .order('created_at', { ascending: true });
 
   if (error) {
@@ -188,12 +256,11 @@ export const eventService = {
 
   async getPublicEvents(filters?: PublicEventFilters): Promise<PublicEvent[]> {
     let query = supabase
-      .from('hiking_events')
-      .select('*, organizations(id, name, logo_url, is_verified)')
+      .from('public_hiking_events')
+      .select('*')
       .eq('is_public', true)
       .eq('status', 'published')
-      .order('event_date', { ascending: true })
-      .order('start_time', { ascending: true });
+      .order('event_date', { ascending: true });
 
     if (filters?.mountainId) query = query.eq('mountain_id', filters.mountainId);
     if (filters?.difficulty) query = query.eq('difficulty', filters.difficulty);
@@ -206,13 +273,13 @@ export const eventService = {
       console.error('[EventService] getPublicEvents error:', error);
       throw new Error(error.message);
     }
-    return (data ?? []) as unknown as PublicEvent[];
+    return (data ?? []).map((row) => mapPublicEvent(row as Record<string, unknown>));
   },
 
   async getEventById(eventId: string): Promise<PublicEvent | null> {
     const { data, error } = await supabase
-      .from('hiking_events')
-      .select('*, organizations(id, name, logo_url, is_verified)')
+      .from('public_hiking_events')
+      .select('*')
       .eq('id', eventId)
       .maybeSingle();
 
@@ -220,7 +287,21 @@ export const eventService = {
       console.error('[EventService] getEventById error:', error);
       throw new Error(error.message);
     }
-    return (data as unknown as PublicEvent) ?? null;
+    if (!data) return null;
+
+    const { data: privateDetails, error: privateError } = await supabase.rpc(
+      'get_event_private_details',
+      { p_event_id: eventId }
+    );
+    if (privateError) {
+      console.error('[EventService] getEventById private details error:', privateError);
+      throw new Error(privateError.message);
+    }
+
+    return mapPublicEvent({
+      ...(data as Record<string, unknown>),
+      ...((privateDetails as Record<string, unknown> | null) ?? {}),
+    });
   },
 
   async getRsvpCounts(eventIds: string[]): Promise<Record<string, EventRsvpCounts>> {
@@ -228,13 +309,13 @@ export const eventService = {
     if (eventIds.length === 0) return out;
     for (const id of eventIds) out[id] = { confirmed: 0, waitlist: 0, total: 0 };
 
-    const { data, error } = await supabase.rpc('get_event_rsvp_counts', {
+    const { data, error } = await supabase.rpc('get_confirmed_event_rsvp_counts', {
       p_event_ids: eventIds,
     });
 
     if (error || !data) {
       console.error('[EventService] getRsvpCounts error:', error);
-      return out;
+      throw new Error(error?.message ?? 'Could not load RSVP counts');
     }
 
     for (const row of data as Array<{
@@ -259,7 +340,7 @@ export const eventService = {
 
     const { data, error } = await supabase
       .from('event_rsvps')
-      .select('id, event_id, status, guest_count, checked_in, created_at')
+      .select('id, event_id, status, guest_count, checked_in, created_at, confirmed_by, confirmed_at')
       .eq('event_id', eventId)
       .eq('user_id', user.id)
       .maybeSingle();
@@ -277,7 +358,7 @@ export const eventService = {
 
     const { data, error } = await supabase
       .from('event_rsvps')
-      .select('id, event_id, status, guest_count, checked_in, created_at, event_safety_checks(id)')
+      .select('id, event_id, status, guest_count, checked_in, created_at, confirmed_by, confirmed_at, event_safety_checks(id)')
       .eq('event_id', eventId)
       .eq('user_id', user.id)
       .maybeSingle();
@@ -302,6 +383,8 @@ export const eventService = {
       guest_count: row.guest_count,
       checked_in: row.checked_in,
       created_at: row.created_at,
+      confirmed_by: row.confirmed_by,
+      confirmed_at: row.confirmed_at,
       safety_check_id: safetyCheckId,
     };
   },
@@ -312,7 +395,7 @@ export const eventService = {
 
     const { data, error } = await supabase
       .from('event_rsvps')
-      .select('id, event_id, status, guest_count, checked_in, created_at')
+      .select('id, event_id, status, guest_count, checked_in, created_at, confirmed_by, confirmed_at')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false });
 
@@ -327,7 +410,7 @@ export const eventService = {
     eventId: string,
     guestCount = 1
   ): Promise<{ status: string | null; error: string | null }> {
-    const { data, error } = await supabase.rpc('rsvp_to_event', {
+    const { data, error } = await supabase.rpc('request_event_rsvp', {
       p_event_id: eventId,
       p_guest_count: guestCount,
     });

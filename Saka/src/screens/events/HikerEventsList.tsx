@@ -9,9 +9,9 @@ import {
   ScrollView,
   useWindowDimensions,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { eventService, type PublicEvent, type EventRsvpCounts } from '../../services/eventService';
+import { eventService, type MyRsvp, type PublicEvent } from '../../services/eventService';
 import { effectiveEnd } from '../../utils/dateRange';
 import { mountainService, type Mountain } from '../../services/mountainService';
 import { useRequireAuth } from '../../hooks/useRoleGuard';
@@ -199,7 +199,7 @@ export default function HikerEventsList() {
   const cols = isSplitLayout ? (width >= 1250 ? 2 : 1) : width >= 560 ? 2 : 1;
 
   const [events, setEvents] = useState<PublicEvent[]>([]);
-  const [counts, setCounts] = useState<Record<string, EventRsvpCounts>>({});
+  const [myRsvps, setMyRsvps] = useState<Record<string, MyRsvp>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -229,15 +229,55 @@ export default function HikerEventsList() {
     try {
       const from = dateRange === 'all' ? undefined : todayISO();
 
-      const list = await eventService.getPublicEvents({
-        mountainId: mountainId ?? undefined,
-        difficulty: difficulty === 'All' ? undefined : difficulty,
-        dateFrom: from,
-      });
+      const [list, rsvps] = await Promise.all([
+        eventService.getPublicEvents({
+          mountainId: mountainId ?? undefined,
+          difficulty: difficulty === 'All' ? undefined : difficulty,
+          dateFrom: from,
+        }),
+        eventService.getMyRsvps(),
+      ]);
+      const rsvpByEventId: Record<string, MyRsvp> = {};
+      for (const rsvp of rsvps) rsvpByEventId[rsvp.event_id] = rsvp;
 
-      setEvents(list);
-      const c = await eventService.getRsvpCounts(list.map((e) => e.id));
-      setCounts(c);
+      const confirmedEvents = list.filter((event) => {
+        const rsvp = rsvpByEventId[event.id];
+        const isPast = effectiveEnd(event.event_date, event.end_date) < todayISO();
+        return rsvp?.status === 'confirmed' && (Boolean(rsvp.confirmed_by) || isPast);
+      });
+      const privateEvents = await Promise.all(
+        confirmedEvents.map(async (event) => {
+          try {
+            return await eventService.getEventById(event.id);
+          } catch (detailError) {
+            console.warn(
+              `[HikerEventsList] Could not load confirmed meetup details for ${event.id}:`,
+              detailError
+            );
+            return null;
+          }
+        })
+      );
+      const privateEventById = new Map(
+        privateEvents
+          .filter((event): event is PublicEvent => event !== null)
+          .map((event) => [event.id, event])
+      );
+
+      setMyRsvps(rsvpByEventId);
+      setEvents(
+        list.map((event) => {
+          const details = privateEventById.get(event.id);
+          return details
+            ? {
+                ...event,
+                start_time: details.start_time,
+                end_time: details.end_time,
+                meeting_point: details.meeting_point,
+              }
+            : event;
+        })
+      );
       setOfflineModalVisible(false);
     } catch (e: any) {
       if (isConnectionError(e)) {
@@ -252,10 +292,12 @@ export default function HikerEventsList() {
     }
   }, [mountainId, difficulty, dateRange]);
 
-  useEffect(() => {
-    setLoading(true);
-    fetchEvents();
-  }, [fetchEvents]);
+  useFocusEffect(
+    useCallback(() => {
+      setLoading(true);
+      void fetchEvents();
+    }, [fetchEvents])
+  );
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
@@ -282,8 +324,8 @@ export default function HikerEventsList() {
       );
     }
 
-    return [...result].sort((a, b) =>
-      `${a.event_date} ${a.start_time}`.localeCompare(`${b.event_date} ${b.start_time}`)
+    return [...result].sort(
+      (a, b) => a.event_date.localeCompare(b.event_date) || a.title.localeCompare(b.title)
     );
   }, [events, dateRange, searchText]);
 
@@ -356,42 +398,65 @@ export default function HikerEventsList() {
   const openEvent = (id: string) =>
     router.push({ pathname: '/events/EventDetail', params: { eventId: id } } as any);
 
-  const statusFor = (event: PublicEvent) => {
-    const c = counts[event.id] ?? { confirmed: 0, waitlist: 0, total: 0 };
-    const hasCap = event.capacity !== null && event.capacity !== undefined;
-    const left = hasCap ? (event.capacity as number) - c.confirmed : null;
-    if (hasCap && (left as number) <= 0) return { text: 'Full', strong: true };
-    if (left !== null) {
-      if (left <= 3) return { text: `Only ${left} left`, strong: true };
-      return { text: `${left} spots left`, strong: false };
-    }
-    return { text: c.confirmed > 0 ? `${c.confirmed} going` : 'Open to all', strong: false };
-  };
-
   const renderStub = (item: ListItem) => {
     if ('__spacer' in item) return null;
     const event = item;
     const db = dateBlock(event.event_date, event.end_date);
-    const st = statusFor(event);
+    const timeLabel = event.time_window;
+    const isCompleted =
+      event.status === 'completed' ||
+      (event.has_started && !event.is_ongoing) ||
+      effectiveEnd(event.event_date, event.end_date) < todayISO();
+    const isOngoing = event.is_ongoing;
     const days =
       event.end_date && event.end_date !== event.event_date
         ? Math.round((parseISO(event.end_date).getTime() - parseISO(event.event_date).getTime()) / 86400000) + 1
         : 1;
+    const rsvp = myRsvps[event.id];
+    const isConfirmed =
+      rsvp?.status === 'confirmed' &&
+      (Boolean(rsvp.confirmed_by) || effectiveEnd(event.event_date, event.end_date) < todayISO());
+    const isPending = rsvp?.status === 'pending' || (rsvp?.status === 'confirmed' && !isConfirmed);
+    const exactTime =
+      isConfirmed && event.start_time
+        ? `${formatTime(event.start_time)}${event.end_time ? `–${formatTime(event.end_time)}` : ''}`
+        : timeLabel;
+    const meetupDetail = isConfirmed
+      ? event.meeting_point
+        ? `Meet at ${event.meeting_point}`
+        : event.start_time
+          ? undefined
+          : 'Meetup details unavailable — refresh to try again.'
+      : undefined;
 
     return (
       <EventStub
         eventId={event.id}
         title={event.title}
-        where={`${mountainNameFor(event.mountain_id)}, ${formatTime(event.start_time)}${days > 1 ? `, ${days} days` : ''}`}
+        where={`${mountainNameFor(event.mountain_id)}, ${exactTime}${days > 1 ? `, ${days} days` : ''}`}
+        detail={meetupDetail}
         dateText={`${db.top}, ${db.month} ${db.big}`}
         organizer={event.organizations?.name ?? 'Organizer'}
         verified={!!event.organizations?.is_verified}
         difficulty={event.difficulty}
-        status={st.text}
-        statusStrong={st.strong}
+        status={
+          isCompleted
+            ? 'Completed'
+            : isOngoing
+            ? 'Ongoing'
+            : isConfirmed
+            ? 'Spot confirmed'
+            : rsvp?.status === 'waitlist'
+              ? 'Waitlisted'
+              : isPending
+                ? 'Awaiting approval'
+                : 'Availability after confirmation'
+        }
+        statusStrong={isConfirmed || isCompleted || isOngoing}
+        completed={isCompleted}
         hikeDate={event.event_date}
         endDate={event.end_date}
-        label={`${event.title} on ${mountainNameFor(event.mountain_id)}, ${db.top} ${db.month} ${db.big}, ${formatTime(event.start_time)}, ${event.difficulty}, ${st.text}`}
+        label={`${event.title} on ${mountainNameFor(event.mountain_id)}, ${db.top} ${db.month} ${db.big}, ${timeLabel}, ${event.difficulty}${isCompleted ? ', completed' : isOngoing ? ', ongoing' : ''}`}
         onPress={() => openEvent(event.id)}
       />
     );
@@ -595,7 +660,7 @@ export default function HikerEventsList() {
             renderItem={renderRow}
             ListEmptyComponent={empty}
             contentContainerStyle={styles.listContent}
-            extraData={[counts, mountains, cols]}
+            extraData={[mountains, cols]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={T.gold} />}
