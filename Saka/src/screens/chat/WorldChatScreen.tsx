@@ -17,6 +17,7 @@ import { useAuthStore } from '../../store/authStore';
 import { managerService } from '../../services/managerService';
 import { MessageBubble } from '../../components/chat/MessageBubble';
 import ChatLoadingSkeleton from '../../components/chat/ChatLoadingSkeleton';
+import ChatReportModal from '../../components/chat/ChatReportModal';
 import MessageInput from '../../components/chat/MessageInput';
 import ProfileCard from '../../components/chat/ProfileCard';
 import OnlineUsersList from '../../components/chat/OnlineUsersList';
@@ -54,6 +55,7 @@ export default function WorldChatScreen({
 
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
   const [showProfile, setShowProfile] = useState(false);
+  const [reportTarget, setReportTarget] = useState<any | null>(null);
 
   const listRef = useRef<FlatList>(null);
   const user = useAuthStore((state) => state.user);
@@ -94,6 +96,23 @@ export default function WorldChatScreen({
         },
       },
     ]);
+  };
+
+  const reportMessage = (item: any) => {
+    if (!user || item.user_id === user.id) return;
+    setReportTarget(item);
+  };
+
+  const submitMessageReport = async (reason: string) => {
+    if (!reportTarget) return;
+    const { error } = await supabase.rpc('submit_chat_report', {
+      p_message_type: 'world',
+      p_message_id: Number(reportTarget.id),
+      p_reported_user_id: reportTarget.user_id,
+      p_message_content: reportTarget.content,
+      p_reason: reason,
+    });
+    if (error) throw new Error(error.message);
   };
 
   const isNearBottomRef = useRef(true);
@@ -451,6 +470,7 @@ export default function WorldChatScreen({
                     disableAvatarLift={false}
                     onPressSender={canOpenProfile ? () => openProfile(item.user_id) : undefined}
                     onPressBubble={canOpenProfile ? () => openProfile(item.user_id) : undefined}
+                    onLongPressBubble={!isMe ? () => reportMessage(item) : undefined}
                   />
                 </View>
                 {isManager && item.mountain_id && managedMountainIds.has(item.mountain_id) && (
@@ -493,6 +513,13 @@ export default function WorldChatScreen({
       <View style={styles.inputWrapper}>
         <MessageInput onSend={handleSend} allowSend={!!user} />
       </View>
+
+      <ChatReportModal
+        visible={!!reportTarget}
+        messagePreview={reportTarget?.content}
+        onClose={() => setReportTarget(null)}
+        onSubmit={submitMessageReport}
+      />
 
       <ProfileCard
         userId={profileUserId}
