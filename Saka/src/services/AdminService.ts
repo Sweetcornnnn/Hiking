@@ -79,6 +79,7 @@ export interface AdminOrgRow {
   contact_email: string | null;
   contact_phone: string | null;
   is_verified: boolean;
+  review_status: string | null;
   created_at: string;
   updated_at: string;
   member_count: number;
@@ -172,11 +173,11 @@ export async function fetchGlobalStats(): Promise<GlobalStats> {
       strictCount(() => supabase.from('organizations').select('*', { count: 'exact', head: true })),
       strictCount(() => supabase.from('organizations').select('*', { count: 'exact', head: true }).eq('is_verified', true)),
       strictCount(() => supabase.from('organizations').select('*', { count: 'exact', head: true }).eq('is_verified', false)),
-      strictCount(() => supabase.from('hiking_events').select('*', { count: 'exact', head: true })),
-      strictCount(() => supabase.from('hiking_events').select('*', { count: 'exact', head: true }).eq('status', 'published')),
-      strictCount(() => supabase.from('hiking_events').select('*', { count: 'exact', head: true }).eq('status', 'draft')),
-      strictCount(() => supabase.from('hiking_events').select('*', { count: 'exact', head: true }).eq('status', 'cancelled')),
-      strictCount(() => supabase.from('hiking_events').select('*', { count: 'exact', head: true }).eq('status', 'published').gte('event_date', today)),
+      strictCount(() => supabase.from('hiking_events').select('id', { count: 'exact', head: true })),
+      strictCount(() => supabase.from('hiking_events').select('id', { count: 'exact', head: true }).eq('status', 'published')),
+      strictCount(() => supabase.from('hiking_events').select('id', { count: 'exact', head: true }).eq('status', 'draft')),
+      strictCount(() => supabase.from('hiking_events').select('id', { count: 'exact', head: true }).eq('status', 'cancelled')),
+      strictCount(() => supabase.from('hiking_events').select('id', { count: 'exact', head: true }).eq('status', 'published').gte('event_date', today)),
       strictCount(() => supabase.from('event_rsvps').select('*', { count: 'exact', head: true }).eq('status', 'confirmed')),
       strictCount(() => supabase.from('event_rsvps').select('*', { count: 'exact', head: true }).eq('status', 'waitlist')),
       strictCount(() => supabase.from('hike_safety_checks').select('*', { count: 'exact', head: true }).eq('response_status', 'pending')),
@@ -272,7 +273,7 @@ export async function fetchAdminOrgs(): Promise<AdminOrgRow[]> {
 
   return (orgs ?? []).map((o: any) => ({
     id: o.id, name: o.name, slug: o.slug, description: o.description, logo_url: o.logo_url, website: o.website,
-    contact_email: o.contact_email, contact_phone: o.contact_phone, is_verified: !!o.is_verified, created_at: o.created_at, updated_at: o.updated_at,
+    contact_email: o.contact_email, contact_phone: o.contact_phone, is_verified: !!o.is_verified, review_status: o.review_status ?? null, created_at: o.created_at, updated_at: o.updated_at,
     member_count: memberMap.get(o.id) ?? 0, event_count: eventMap.get(o.id) ?? 0,
   }));
 }
@@ -280,22 +281,30 @@ export async function fetchAdminOrgs(): Promise<AdminOrgRow[]> {
 /* ───────────────────────── events ───────────────────────── */
 
 export async function fetchAdminEvents(): Promise<AdminEventRow[]> {
-  const { data, error } = await supabase
-    .from('hiking_events')
-    .select('*, organizations(id, name, is_verified)')
-    .order('created_at', { ascending: false });
+  const { data, error } = await supabase.rpc('admin_list_hiking_events');
 
   if (error) throw new Error(error.message || 'Failed to fetch events');
 
   const rows = (data ?? []) as any[];
   const eventIds = rows.map((r) => r.id);
+  const organizationIds = Array.from(new Set(rows.map((r) => r.organization_id)));
 
-  let rsvps: any[] = [];
-  if (eventIds.length > 0) {
-    const { data: rsvpRows, error: rsvpError } = await supabase.from('event_rsvps').select('event_id, status, guest_count').in('event_id', eventIds);
-    if (rsvpError) throw new Error(rsvpError.message || 'Failed to fetch RSVPs');
-    rsvps = rsvpRows ?? [];
+  const [rsvpResult, organizationResult] = await Promise.all([
+    eventIds.length
+      ? supabase.from('event_rsvps').select('event_id, status, guest_count').in('event_id', eventIds)
+      : Promise.resolve({ data: [], error: null }),
+    organizationIds.length
+      ? supabase.from('organizations').select('id, name, is_verified').in('id', organizationIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (rsvpResult.error) throw new Error(rsvpResult.error.message || 'Failed to fetch RSVPs');
+  if (organizationResult.error) {
+    throw new Error(organizationResult.error.message || 'Failed to fetch event organizations');
   }
+  const rsvps = rsvpResult.data ?? [];
+  const organizations = new Map(
+    (organizationResult.data ?? []).map((organization) => [organization.id, organization])
+  );
 
   const countMap = new Map<string, { confirmed: number; waitlist: number; total: number }>();
   for (const r of rsvps) {
@@ -309,7 +318,7 @@ export async function fetchAdminEvents(): Promise<AdminEventRow[]> {
 
   return rows.map((r) => {
     const c = countMap.get(r.id) ?? { confirmed: 0, waitlist: 0, total: 0 };
-    const org = r.organizations ?? null;
+    const org = organizations.get(r.organization_id) ?? null;
     return {
       id: r.id, title: r.title, organization_id: r.organization_id, organization_name: org?.name ?? null, organization_verified: org?.is_verified ?? null,
       mountain_id: r.mountain_id, event_date: r.event_date, end_date: r.end_date ?? null, start_time: r.start_time, end_time: r.end_time ?? null,
@@ -447,23 +456,22 @@ export async function fetchAdminDiscoveries(page = 0, limit = 100): Promise<Admi
 export async function fetchAdminChatReports(): Promise<any[]> {
   const { data, error } = await supabase
     .from('chat_reports')
-    .select(`
-      *,
-      chat_messages (content, user_id)
-    `)
+    .select('*')
     .order('created_at', { ascending: false });
 
   if (error) throw new Error(error.message || 'Failed to fetch chat reports');
 
   const rows = data ?? [];
   const reporterIds = Array.from(new Set(rows.map((r) => r.reporter_id).filter(Boolean)));
+  const reportedUserIds = Array.from(new Set(rows.map((r) => r.reported_user_id).filter(Boolean)));
+  const profileIds = Array.from(new Set([...reporterIds, ...reportedUserIds]));
 
   let profilesMap = new Map();
-  if (reporterIds.length > 0) {
+  if (profileIds.length > 0) {
     const { data: profiles } = await supabase
       .from('profiles')
       .select('id, full_name, email')
-      .in('id', reporterIds);
+      .in('id', profileIds);
 
     if (profiles) {
       profiles.forEach((p) => profilesMap.set(p.id, p));
@@ -473,6 +481,7 @@ export async function fetchAdminChatReports(): Promise<any[]> {
   return rows.map((r) => ({
     ...r,
     reporter: profilesMap.get(r.reporter_id) || null,
+    reported_user: profilesMap.get(r.reported_user_id) || null,
   }));
 }
 
