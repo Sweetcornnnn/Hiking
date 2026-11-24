@@ -80,7 +80,8 @@ export type SceneKind =
   | 'profileAvatar' // tap your photo on the profile card
   | 'profileQuick' // Schedule + WildTrack tiles
   | 'profileJournal' // Journal + Showcase
-  | 'profileMini'; // Weather, Location, Emergency
+  | 'profileMini' // Weather, Location, Emergency
+  | 'wildtrackPull'; // pull the species bookmark to mark discovered
 
 export interface TutorialStep {
   scene: SceneKind;
@@ -92,7 +93,7 @@ export interface TutorialStep {
   legend?: { icon: IconName; label: string; tone?: Tone }[];
 }
 
-export type TutorialId = 'home' | 'calendar' | 'hikes' | 'viewpoint' | 'profile';
+export type TutorialId = 'home' | 'calendar' | 'hikes' | 'viewpoint' | 'profile' | 'wildtrack';
 
 export const TUTORIAL_STEPS: Record<TutorialId, TutorialStep[]> = {
   home: [
@@ -206,6 +207,33 @@ export const TUTORIAL_STEPS: Record<TutorialId, TutorialStep[]> = {
       ],
     },
   ],
+  wildtrack: [
+    {
+      scene: 'legend',
+      title: 'Choose your mountain',
+      body: 'Tap a mountain tab to change the featured species and biodiversity details shown below.',
+      legend: [
+        { icon: 'map-outline', label: 'Pick a mountain' },
+        { icon: 'information-circle-outline', label: 'Read biodiversity details' },
+        { icon: 'leaf-outline', label: 'Browse featured species' },
+      ],
+    },
+    {
+      scene: 'wildtrackPull',
+      title: 'Build your discoveries',
+      body: 'Open a species profile and pull the gold bookmark all the way down. Keep pulling until the green state appears, then release to confirm.',
+    },
+    {
+      scene: 'legend',
+      title: 'Search and review',
+      body: 'Use search to find species, or open Discoveries to review everything you have recorded.',
+      legend: [
+        { icon: 'search-outline', label: 'Search all species' },
+        { icon: 'albums-outline', label: 'Open your discoveries' },
+        { icon: 'grid-outline', label: 'See all Featured Species' },
+      ],
+    },
+  ],
 };
 
 /** Label on the final button, so each tour ends with a nudge into the screen. */
@@ -215,6 +243,7 @@ const FINISH_LABEL: Record<TutorialId, string> = {
   hikes: 'Got it',
   viewpoint: 'Enjoy the view',
   profile: 'Got it',
+  wildtrack: 'Start exploring',
 };
 
 // ── The universal help button ────────────────────────────────────────────
@@ -382,6 +411,7 @@ const LOOP_MS: Record<SceneKind, number> = {
   profileQuick: 3600,
   profileJournal: 3600,
   profileMini: 4800,
+  wildtrackPull: 3600,
 };
 
 // The frame shown when the person has Reduce Motion on.
@@ -399,6 +429,7 @@ const STATIC_T: Partial<Record<SceneKind, number>> = {
   profileAvatar: 0.62,
   profileQuick: 0.35,
   profileJournal: 0.35,
+  wildtrackPull: 0.75,
   profileMini: 0.28,
 };
 
@@ -1148,6 +1179,100 @@ function Stage({ step, reduceMotion }: { step: TutorialStep; reduceMotion: boole
           {sq.chip(1, 'navigate-outline', 'Where you are', 82)}
           {sq.chip(2, 'call-outline', 'Who to call', 82)}
           {sq.finger(lefts.map((l) => ({ x: l + MW / 2, y: top + MH / 2 })))}
+        </>
+      );
+      break;
+    }
+
+    // ── WildTrack: pull the discovery ribbon ─────────────────────────
+    case 'wildtrackPull': {
+      const rx = SCENE_W - 92;
+      const ribbonY = 10;
+      const ribbonH = map([0, 0.2, 0.72, 0.84, 1], [42, 42, 100, 100, 42]);
+      const promptOpacity = map([0, 0.24, 0.38, 0.82, 1], [0, 0, 1, 1, 0]);
+      const progressWidth = map([0, 0.24, 0.72, 1], [0, 0, SCENE_W - 182, SCENE_W - 182]);
+      const greenOpacity = map([0, 0.72, 0.82, 1], [0, 0, 1, 1]);
+      const goldIconOpacity = map([0, 0.72, 0.82, 1], [1, 1, 0, 0]);
+      const arrowOpacity = map([0, 0.58, 0.7, 0.82, 0.92, 1], [0, 0, 0.65, 0.65, 0, 0]);
+
+      body = (
+        <>
+          <View style={{ position: 'absolute', left: 18, top: 26, width: SCENE_W - 124, height: 104, borderRadius: 12, borderWidth: 1, borderColor: rgba(tone, 0.28), backgroundColor: rgba(tone, 0.035) }}>
+            <View style={{ position: 'absolute', left: 12, top: 12, width: 72, height: 80, borderRadius: 8, backgroundColor: rgba(tone, 0.12), alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="leaf-outline" size={28} color={rgba(tone, 0.72)} />
+            </View>
+            <View style={{ position: 'absolute', left: 96, right: 8, top: 16, gap: 8 }}>
+              <View style={{ height: 9, width: '74%', borderRadius: 5, backgroundColor: 'rgba(255,255,255,0.58)' }} />
+              <View style={{ height: 7, width: '92%', borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.18)' }} />
+              <View style={{ height: 7, width: '68%', borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.12)' }} />
+            </View>
+          </View>
+
+          <Animated.View
+            style={{
+              position: 'absolute',
+              left: rx,
+              top: ribbonY,
+              width: 38,
+              height: ribbonH,
+              borderRadius: 3,
+              borderWidth: 1,
+              borderColor: rgba(tone, 0.95),
+              backgroundColor: rgba(tone, 1),
+              alignItems: 'center',
+              paddingTop: 12,
+            }}
+          >
+            <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 3, backgroundColor: '#16A34A', opacity: greenOpacity }} />
+            <Animated.View pointerEvents="none" style={{ opacity: goldIconOpacity }}>
+              <Ionicons name="bookmark-outline" size={17} color="#2B1B12" />
+            </Animated.View>
+            <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 12, opacity: greenOpacity }}>
+              <Ionicons name="checkmark" size={17} color="#F0FDF4" />
+            </Animated.View>
+          </Animated.View>
+
+          <Animated.View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              left: rx + 10,
+              top: ribbonY + 100,
+              opacity: arrowOpacity,
+              transform: [{ translateY: map([0, 0.7, 0.82, 1], [0, 2, 2, 0]) }],
+            }}
+          >
+            <Ionicons name="chevron-down" size={17} color="rgba(255,255,255,0.65)" />
+          </Animated.View>
+
+          <Animated.View
+            style={{
+              position: 'absolute',
+              left: 18,
+              top: 82,
+              width: SCENE_W - 144,
+              height: 58,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: rgba(tone, 0.75),
+              backgroundColor: C.card,
+              opacity: promptOpacity,
+              paddingHorizontal: 10,
+              paddingTop: 7,
+            }}
+          >
+            <Text style={{ color: rgba(tone, 1), fontSize: 9, fontWeight: '800' }}>
+              Did you discover this species?
+            </Text>
+            <View style={{ height: 3, marginTop: 7, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' }}>
+              <Animated.View style={{ height: 3, width: progressWidth, borderRadius: 2, backgroundColor: rgba(tone, 1) }} />
+            </View>
+            <Text style={{ color: C.body, fontSize: 8, marginTop: 5 }}>
+              Keep pulling to confirm
+            </Text>
+          </Animated.View>
+
+          {finger(rx + 19, ribbonY + 24, map([0, 0.2, 0.72, 0.84, 1], [0, 0, 74, 74, 0]), 0, map([0, 0.2, 0.3, 0.72, 0.84, 1], [1, 1, 0.82, 0.82, 1, 1]))}
         </>
       );
       break;
