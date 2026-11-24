@@ -21,6 +21,10 @@ export function getAuthErrorMessage(error: unknown, fallback: string): string {
     return 'Email or password is incorrect.';
   }
 
+  if (/email not confirmed|email.*not.*verified/.test(normalized)) {
+    return 'Please verify your email using the link we sent before signing in.';
+  }
+
   if (/already registered|user already exists/.test(normalized)) {
     return 'An account with this email already exists. Try signing in instead.';
   }
