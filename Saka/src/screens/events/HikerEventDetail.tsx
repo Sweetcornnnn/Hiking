@@ -68,12 +68,20 @@ import {
   parseISO,
   formatTime,
   type IconName,
+  SheetShell,
 } from '../../components/events/TrailKit';
 import { HikerEventDetailSkeleton } from '../../components/events/HikersSkeletons';
 
 
 // ── SAKA logo for the permit stamp ─────────────────────────
 const sakaLogo = require('../../../assets/images/SakaLogo.png');
+
+type RsvpNotice = {
+  kind: 'pending' | 'waitlist' | 'details' | 'cancelled';
+  title: string;
+  heading: string;
+  message: string;
+};
 
 function PaperPanel({
   eventId,
@@ -134,11 +142,15 @@ const formatDate = (iso: string) =>
   });
 
 const isEventPast = (event: PublicEvent) => {
+  if (event.status === 'completed') return true;
+  if (event.has_started) return !event.is_ongoing;
   const plannedFinishAt = eventPlannedFinish(event);
   return plannedFinishAt
     ? plannedFinishAt.getTime() <= Date.now()
     : (event.end_date ?? event.event_date) < todayISO();
 };
+
+const hasEventStarted = (event: PublicEvent) => event.has_started;
 
 const daysUntil = (isoDate: string): number => {
   const today = parseISO(todayISO());
@@ -593,6 +605,7 @@ export default function HikerEventDetail() {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [offlineAction, setOfflineAction] = useState<'load' | 'rsvp' | 'cancel' | null>(null);
+  const [rsvpNotice, setRsvpNotice] = useState<RsvpNotice | null>(null);
 
   const [weatherState, setWeatherState] = useState<WeatherState>({ mode: 'hidden' });
 
@@ -613,18 +626,31 @@ export default function HikerEventDetail() {
     }
     setError(null);
     try {
-      const [evt, rsvp, attendeeList] = await Promise.all([
+      const [evt, rsvp] = await Promise.all([
         eventService.getEventById(eventId),
         eventService.getMyRsvpForEventWithCheck(eventId),
-        eventService.getEventAttendees(eventId),
       ]);
       if (!evt) {
         setError('Event not found');
         return;
       }
+
+      let attendeeList: EventAttendee[] = [];
+      let eventCounts: Record<string, EventRsvpCounts> = {};
+      if (
+        isEventPast(evt) ||
+        (rsvp?.status === 'confirmed' && Boolean(rsvp.confirmed_by))
+      ) {
+        [attendeeList, eventCounts] = await Promise.all([
+          eventService.getEventAttendees(eventId),
+          eventService.getRsvpCounts([evt.id]),
+        ]);
+      }
+
       setEvent(evt);
       setMyRsvp(rsvp);
       setAttendees(attendeeList);
+      setCounts(eventCounts[evt.id] ?? { confirmed: 0, waitlist: 0, total: 0 });
       setOfflineAction(null);
 
       const cached = mountainService.getCachedMountainById(evt.mountain_id);
@@ -634,8 +660,6 @@ export default function HikerEventDetail() {
         mountainService.fetchMountainById(evt.mountain_id).then(setMountain);
       }
 
-      const c = await eventService.getRsvpCounts([evt.id]);
-      setCounts(c[evt.id] ?? { confirmed: 0, waitlist: 0, total: 0 });
     } catch (e: any) {
       if (isConnectionError(e)) {
         setOfflineAction('load');
@@ -652,6 +676,13 @@ export default function HikerEventDetail() {
   useEffect(() => {
     fetchAll();
   }, [fetchAll]);
+
+  const isConfirmedParticipant =
+    myRsvp?.status === 'confirmed' &&
+    (Boolean(myRsvp.confirmed_by) || (!!event && isEventPast(event)));
+  const isPastEvent = !!event && isEventPast(event);
+  const isOngoingEvent = !!event && event.is_ongoing;
+  const canViewEventHistory = isConfirmedParticipant || isPastEvent;
 
   // Weather: branch on how far out the event is.
   useEffect(() => {
@@ -684,7 +715,13 @@ export default function HikerEventDetail() {
           mountain.latitude,
           mountain.longitude,
           event.event_date,
-          event.start_time
+          event.start_time ??
+            ({
+              'Morning hike': '09:00:00',
+              'Afternoon hike': '14:00:00',
+              'Evening hike': '18:00:00',
+              'Night hike': '22:00:00',
+            }[event.time_window] ?? '12:00:00')
         );
 
         if (cancelled) return;
@@ -692,7 +729,14 @@ export default function HikerEventDetail() {
         if (!w) {
           setWeatherState({ mode: 'forecast-soon' });
         } else {
-          const eventHour = Number(event.start_time.split(':')[0]) || 0;
+          const eventHour = event.start_time
+            ? Number(event.start_time.split(':')[0]) || 0
+            : ({
+                'Morning hike': 9,
+                'Afternoon hike': 14,
+                'Evening hike': 18,
+                'Night hike': 22,
+              }[event.time_window] ?? 12);
           const slotHour = Math.round(eventHour / 3) * 3;
           const approximate = Math.abs(eventHour - slotHour) > 1;
           setWeatherState({ mode: 'forecast', weather: w, approximate });
@@ -710,21 +754,24 @@ export default function HikerEventDetail() {
   }, [event, mountain]);
 
   const isFull =
-    event?.capacity !== null && event?.capacity !== undefined
-      ? counts.confirmed >= (event.capacity as number)
-      : false;
+    event?.status === 'full' ||
+    (isConfirmedParticipant &&
+      event?.capacity !== null &&
+      event?.capacity !== undefined &&
+      counts.confirmed >= (event.capacity as number));
 
   const hasActiveRsvp =
     myRsvp && ['confirmed', 'pending', 'waitlist'].includes(myRsvp.status);
 
   const buildPermitForEvent = useCallback(
-    (evt: PublicEvent, mountainName?: string | null): PermitDetails => {
+    (evt: PublicEvent, mountainName?: string | null): PermitDetails | null => {
+      if (!evt.start_time) return null;
       const hikeLike: SavedHikeLike = {
         date: evt.event_date,
         end_date: evt.end_date ?? null,
         start_time: evt.start_time,
         end_time: evt.end_time ?? evt.start_time,
-        tagalongs: (evt as any).capacity ?? undefined,
+        tagalongs: evt.capacity ?? undefined,
       };
       return buildPermitDetails(hikeLike, mountainName ?? mountain?.name ?? null);
     },
@@ -737,13 +784,20 @@ export default function HikerEventDetail() {
       Alert.alert('Hike already finished', 'RSVPs are closed for this event.');
       return;
     }
+    if (hasEventStarted(event)) {
+      Alert.alert('Hike already started', 'New RSVPs are closed while this hike is underway.');
+      return;
+    }
 
     setWorking(true);
     try {
       const { status, error: e } = await eventService.rsvpToEvent(event.id, 1);
 
       if (e) {
-        if (isConnectionError(e)) {
+        if (e.includes('EVENT_ALREADY_STARTED')) {
+          Alert.alert('Hike already started', 'New RSVPs are closed while this hike is underway.');
+          await fetchAll();
+        } else if (isConnectionError(e)) {
           setOfflineAction('rsvp');
         } else {
           setOfflineAction(null);
@@ -753,11 +807,50 @@ export default function HikerEventDetail() {
       }
 
       setOfflineAction(null);
-      const details = buildPermitForEvent(event);
-      permit.show('approved', details);
+      let rsvpEvent = event;
+      if (status === 'confirmed') {
+        try {
+          rsvpEvent = (await eventService.getEventById(event.id)) ?? event;
+        } catch (detailsError) {
+          console.warn('[HikerEventDetail] Could not load confirmed event details:', detailsError);
+        }
+        const permitDetails = buildPermitForEvent(rsvpEvent);
+        if (permitDetails) {
+          permit.show('approved', permitDetails);
+        } else {
+          setRsvpNotice({
+            kind: 'details',
+            title: 'Spot confirmed',
+            heading: 'Your place is confirmed',
+            message: 'We couldn’t load the meetup details. Refresh the event to try again.',
+          });
+        }
+      } else if (status === 'waitlist') {
+        setRsvpNotice({
+          kind: 'waitlist',
+          title: 'Waitlist update',
+          heading: 'You’re on the waitlist',
+          message: 'The organizer can confirm your RSVP if a spot becomes available. Meetup details appear after confirmation.',
+        });
+      } else if (status === 'pending') {
+        setRsvpNotice({
+          kind: 'pending',
+          title: 'RSVP request sent',
+          heading: 'Waiting for organizer approval',
+          message: 'Your request is with the event organizer. Meetup details and attendee information will appear after they confirm your spot.',
+        });
+      } else {
+        Alert.alert(
+          'RSVP status unavailable',
+          'We could not confirm your place. Refresh the event to check your RSVP.'
+        );
+      }
 
-      const plannedFinishAt = eventPlannedFinish(event);
-      if (plannedFinishAt && plannedFinishAt.getTime() > Date.now()) {
+      const plannedFinishAt =
+        status === 'confirmed' && rsvpEvent.start_time
+          ? eventPlannedFinish(rsvpEvent)
+          : null;
+      if (status === 'confirmed' && plannedFinishAt && plannedFinishAt.getTime() > Date.now()) {
         try {
           const [rsvp, { data: { user } }] = await Promise.all([
             eventService.getMyRsvpForEventWithCheck(event.id),
@@ -795,7 +888,10 @@ export default function HikerEventDetail() {
 
       await fetchAll();
     } catch (err: any) {
-      if (isConnectionError(err)) {
+      if (err?.message?.includes('EVENT_ALREADY_STARTED')) {
+        Alert.alert('Hike already started', 'New RSVPs are closed while this hike is underway.');
+        await fetchAll();
+      } else if (isConnectionError(err)) {
         setOfflineAction('rsvp');
       } else {
         setOfflineAction(null);
@@ -822,8 +918,26 @@ export default function HikerEventDetail() {
       }
 
       setOfflineAction(null);
-      const details = buildPermitForEvent(event);
-      permit.show('cancelled', details);
+      if (isConfirmedParticipant) {
+        const permitDetails = buildPermitForEvent(event);
+        if (permitDetails) {
+          permit.show('cancelled', permitDetails);
+        } else {
+          setRsvpNotice({
+            kind: 'cancelled',
+            title: 'RSVP cancelled',
+            heading: 'Your RSVP was cancelled',
+            message: 'You are no longer on the attendee list for this event.',
+          });
+        }
+      } else {
+        setRsvpNotice({
+          kind: 'cancelled',
+          title: 'RSVP cancelled',
+          heading: 'Your RSVP was cancelled',
+          message: 'You are no longer on the attendee list for this event.',
+        });
+      }
 
       if (myRsvp.safety_check_id) {
         await cancelCheck(myRsvp.safety_check_id);
@@ -841,7 +955,7 @@ export default function HikerEventDetail() {
     } finally {
       setWorking(false);
     }
-  }, [myRsvp, event, buildPermitForEvent, permit]);
+  }, [myRsvp, event, isConfirmedParticipant, buildPermitForEvent, permit]);
 
   const handleCancel = () => {
     if (!myRsvp) return;
@@ -876,7 +990,6 @@ export default function HikerEventDetail() {
   const hasCapacity = event.capacity !== null && event.capacity !== undefined;
   const isWaitlisted = myRsvp?.status === 'waitlist';
   const verified = !!event.organizations?.is_verified;
-  const isPastEvent = isEventPast(event);
   const multiDay = !!event.end_date && event.end_date !== event.event_date;
   const capacity = hasCapacity ? (event.capacity as number) : 0;
   const pct = hasCapacity && capacity > 0 ? (counts.confirmed / capacity) * 100 : 0;
@@ -890,32 +1003,55 @@ export default function HikerEventDetail() {
   const dateText = multiDay
     ? `${formatDate(event.event_date)} to ${formatDate(event.end_date as string)}`
     : formatDate(event.event_date);
-  const timeText = event.end_time
-    ? `${formatTime(event.start_time)} to ${formatTime(event.end_time)}`
-    : `Starts ${formatTime(event.start_time)}${event.duration_hours ? `, about ${event.duration_hours} hours` : ''}`;
+  const timeText = canViewEventHistory
+    ? event.start_time
+      ? event.end_time
+        ? `${formatTime(event.start_time)} to ${formatTime(event.end_time)}`
+        : `Starts ${formatTime(event.start_time)}${event.duration_hours ? `, about ${event.duration_hours} hours` : ''}`
+      : 'Meetup details unavailable'
+    : event.time_window;
+  const meetingPointText = canViewEventHistory
+    ? event.meeting_point ?? 'Meetup details unavailable'
+    : 'Available after RSVP confirmation';
 
-  const spotsHeadline = hasCapacity
-    ? isFull
-      ? 'This hike is full'
-      : `${spotsLeft} ${spotsLeft === 1 ? 'spot' : 'spots'} left`
-    : `${counts.confirmed} going`;
-  const spotsSub = hasCapacity
-    ? `${counts.confirmed} of ${capacity} taken${counts.waitlist > 0 ? `, ${counts.waitlist} waiting` : ''}`
-    : counts.waitlist > 0
-    ? `${counts.waitlist} waiting`
-    : 'No limit on spots';
+  const spotsHeadline = isPastEvent
+    ? 'Event completed'
+    : isOngoingEvent && !isConfirmedParticipant
+    ? 'Hike is ongoing'
+    : isConfirmedParticipant
+    ? hasCapacity
+      ? isFull
+        ? 'This hike is full'
+        : `${spotsLeft} ${spotsLeft === 1 ? 'spot' : 'spots'} left`
+      : `${counts.confirmed} going`
+    : 'Group details are private';
+  const spotsSub = isPastEvent
+    ? `${counts.confirmed} attended${counts.waitlist > 0 ? `, ${counts.waitlist} waitlisted` : ''}`
+    : isOngoingEvent && !isConfirmedParticipant
+    ? 'New RSVPs are closed.'
+    : isConfirmedParticipant
+    ? hasCapacity
+      ? `${counts.confirmed} of ${capacity} taken${counts.waitlist > 0 ? `, ${counts.waitlist} waiting` : ''}`
+      : counts.waitlist > 0
+      ? `${counts.waitlist} waiting`
+      : 'No limit on spots'
+    : 'Availability is shown after RSVP confirmation.';
 
   // The one thing a hiker came here to do.
   const action = hasActiveRsvp ? (
     <View style={{ gap: 8 }}>
       <View style={styles.rsvpState}>
         <Ionicons
-          name={isWaitlisted ? 'hourglass-outline' : 'checkmark-circle'}
+          name={isConfirmedParticipant ? 'checkmark-circle' : 'hourglass-outline'}
           size={18}
-          color={isWaitlisted ? T.gold : T.green}
+          color={isConfirmedParticipant ? T.green : T.gold}
         />
         <Text style={styles.rsvpStateText}>
-          {isWaitlisted ? "You're on the waitlist." : "You're going. See you on the trail."}
+          {isWaitlisted
+            ? "You're on the waitlist."
+            : isConfirmedParticipant
+            ? "You're going. See you on the trail."
+            : 'Your RSVP is awaiting confirmation.'}
         </Text>
       </View>
       <Button
@@ -925,6 +1061,11 @@ export default function HikerEventDetail() {
         disabled={working}
         onPress={handleCancel}
       />
+    </View>
+  ) : isOngoingEvent ? (
+    <View style={styles.rsvpState}>
+      <Ionicons name="walk-outline" size={18} color={T.gold} />
+      <Text style={styles.rsvpStateText}>This hike is underway. New RSVPs are closed.</Text>
     </View>
   ) : (
     <Button
@@ -937,15 +1078,36 @@ export default function HikerEventDetail() {
   );
 
   const hasWaitlisted = attendees.some((a) => a.status === 'waitlist');
-  const spotsBig = hasCapacity ? String(spotsLeft ?? 0) : String(counts.confirmed);
-  const spotsLabel = hasCapacity ? (spotsLeft === 1 ? 'spot left' : 'spots left') : 'going';
+  const spotsBig = canViewEventHistory
+    ? isPastEvent
+      ? String(counts.confirmed)
+      : hasCapacity
+      ? String(spotsLeft ?? 0)
+      : String(counts.confirmed)
+    : '—';
+  const spotsLabel = canViewEventHistory
+    ? isPastEvent
+      ? 'attended'
+      : hasCapacity
+      ? spotsLeft === 1
+        ? 'spot left'
+        : 'spots left'
+      : 'going'
+    : 'availability';
 
   const daysToGo = daysUntil(event.event_date);
-  const countdown =
-    daysToGo > 1 ? `In ${daysToGo} days` : daysToGo === 1 ? 'Tomorrow' : daysToGo === 0 ? 'Hike day' : 'Happening now';
+  const countdown = isOngoingEvent
+    ? 'Happening now'
+    : daysToGo > 1
+      ? `In ${daysToGo} days`
+      : daysToGo === 1
+        ? 'Tomorrow'
+        : daysToGo === 0
+          ? 'Hike day'
+          : 'Happening now';
   const shortDate = parseISO(event.event_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
-  const groupText = hasCapacity ? String(capacity) : 'Open';
+  const groupText = canViewEventHistory ? (hasCapacity ? String(capacity) : 'Open') : 'Private';
   const durationText = multiDay
     ? `${Math.round((parseISO(event.end_date as string).getTime() - parseISO(event.event_date).getTime()) / 86_400_000) + 1} days`
     : event.duration_hours
@@ -1115,7 +1277,7 @@ export default function HikerEventDetail() {
           <InfoCell
             icon="location-outline"
             label="Where to meet"
-            text={event.meeting_point}
+            text={meetingPointText}
             paper={isPastEvent}
             style={{ flex: 1.3 }}
           />
@@ -1257,7 +1419,7 @@ export default function HikerEventDetail() {
                             <Text style={styles.spotsSub}>{spotsSub}</Text>
                           </View>
                         </View>
-                        {hasCapacity && capacity > 0 ? (
+                        {isConfirmedParticipant && hasCapacity && capacity > 0 ? (
                           <Meter value={pct} color={isFull ? T.orange : T.green} />
                         ) : null}
                         {action}
@@ -1275,7 +1437,9 @@ export default function HikerEventDetail() {
                       />
                     </View>
 
-                    {sideGoing}
+                    {canViewEventHistory ? sideGoing : (
+                      <Text style={styles.goingHint}>Attendee details are available after RSVP confirmation.</Text>
+                    )}
                   </>
                 )}
                 </ScrollView>
@@ -1315,12 +1479,75 @@ export default function HikerEventDetail() {
         onClose={() => setProfileUserId(null)}
         onMessagePress={(id) => {
           setProfileUserId(null);
-          // router.push(`/chat/${id}`);
+          router.push({
+            pathname: '/chat/Conversation',
+            params: { userId: id },
+          } as any);
         }}
       />
 
       {/* Hike permit animation — the "assurance" instead of a dialog. */}
       {permit.element}
+      <SheetShell
+        visible={rsvpNotice !== null}
+        title={rsvpNotice?.title ?? 'RSVP update'}
+        onClose={() => setRsvpNotice(null)}
+        showCloseButton={false}
+      >
+        {rsvpNotice ? (
+          <View style={styles.rsvpNoticeBody}>
+            <View
+              style={[
+                styles.rsvpNoticeIcon,
+                rsvpNotice.kind === 'details' && styles.rsvpNoticeIconSuccess,
+                rsvpNotice.kind === 'cancelled' && styles.rsvpNoticeIconCancelled,
+              ]}
+            >
+              <Ionicons
+                name={
+                  rsvpNotice.kind === 'pending'
+                    ? 'time-outline'
+                    : rsvpNotice.kind === 'waitlist'
+                    ? 'hourglass-outline'
+                    : rsvpNotice.kind === 'cancelled'
+                    ? 'close-circle-outline'
+                    : 'checkmark-circle-outline'
+                }
+                size={27}
+                color={
+                  rsvpNotice.kind === 'details'
+                    ? T.green
+                    : rsvpNotice.kind === 'cancelled'
+                    ? T.red
+                    : T.gold
+                }
+              />
+            </View>
+            <Text style={styles.rsvpNoticeHeading} accessibilityRole="header">
+              {rsvpNotice.heading}
+            </Text>
+            <Text style={styles.rsvpNoticeMessage}>{rsvpNotice.message}</Text>
+            {rsvpNotice.kind === 'pending' || rsvpNotice.kind === 'waitlist' ? (
+              <View style={styles.rsvpNoticePrivacy}>
+                <Ionicons name="lock-closed-outline" size={15} color={T.gold} />
+                <Text style={styles.rsvpNoticePrivacyText}>
+                  Private meetup details are shared only after confirmation.
+                </Text>
+              </View>
+            ) : null}
+            <Pressable
+              onPress={() => setRsvpNotice(null)}
+              style={({ pressed }) => [
+                styles.rsvpNoticeButton,
+                pressed && styles.rsvpNoticeButtonPressed,
+              ]}
+              accessibilityRole="button"
+            >
+              <Text style={styles.rsvpNoticeButtonText}>Got it</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </SheetShell>
       <OfflineActionModal
         visible={offlineAction !== null}
         message={offlineAction === 'load'
@@ -1376,6 +1603,60 @@ const styles = StyleSheet.create({
   },
   paperDetailMainPanel: { gap: 10, padding: 14 },
   main: { gap: 10 },
+  rsvpNoticeBody: { alignItems: 'center', gap: 10, padding: 18 },
+  rsvpNoticeIcon: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: T.goldSoft,
+    borderWidth: 1,
+    borderColor: T.goldLine,
+  },
+  rsvpNoticeIconSuccess: {
+    backgroundColor: 'rgba(97,168,122,0.12)',
+    borderColor: 'rgba(97,168,122,0.3)',
+  },
+  rsvpNoticeIconCancelled: {
+    backgroundColor: 'rgba(224,112,112,0.12)',
+    borderColor: 'rgba(224,112,112,0.3)',
+  },
+  rsvpNoticeHeading: {
+    color: T.text,
+    fontFamily: SERIF,
+    fontSize: 18,
+    textAlign: 'center',
+  },
+  rsvpNoticeMessage: {
+    color: T.body,
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+  },
+  rsvpNoticePrivacy: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: T.goldSoft,
+    borderWidth: 1,
+    borderColor: T.goldLine,
+  },
+  rsvpNoticePrivacyText: { flex: 1, color: T.body, fontSize: 11, lineHeight: 15 },
+  rsvpNoticeButton: {
+    width: '100%',
+    minHeight: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 0,
+    borderRadius: 12,
+    backgroundColor: T.gold,
+  },
+  rsvpNoticeButtonPressed: { opacity: 0.8, transform: [{ scale: 0.985 }] },
+  rsvpNoticeButtonText: { color: '#101923', fontSize: 14, fontWeight: '800' },
 
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
