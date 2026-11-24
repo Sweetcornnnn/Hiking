@@ -377,8 +377,6 @@ function Hiker({ pose, height, flip, k = 0, k2 = 0, air = 0, lean = 0 }: HikerPr
 const LOGO_TRIM = 70 / 290;
 const BRAND_EXTRA = 116;
 const BUBBLE_W = 164;
-const SPLASH_RIGHT = 0.02;  // fraction of logo size from the right edge
-const SPLASH_BOTTOM = 0.04; // fraction of logo size above the logo's visible bottom
 
 const STARS = Array.from({ length: 40 }, (_, i) => {
   const r1 = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
@@ -1365,8 +1363,6 @@ export default function IntroScreen() {
   const ridgeFade  = useRef(new Animated.Value(0)).current;
   const starFade   = useRef(new Animated.Value(0)).current;
   const twinkle    = useRef(new Animated.Value(0)).current;
-  const hintFade   = useRef(new Animated.Value(0)).current;
-  const hintPulse  = useRef(new Animated.Value(0)).current;
   // Opening: a spark of light blooms, the logo emerges from it, then the rest draws in.
   const bloom      = useRef(new Animated.Value(0)).current;
   const ring       = useRef(new Animated.Value(0)).current;
@@ -1475,22 +1471,6 @@ export default function IntroScreen() {
     navigating.current = true;
     router.replace(isAuthenticated ? '/Loading' : '/Login');
   }, [authRestored, isAuthenticated, router]);
-
-  // Show the prompt when the intro is ready, even if there is no saved session.
-  // Taps are queued while the local saved session is being restored.
-  const canShowHint = ready;
-  useEffect(() => {
-    if (!canShowHint) return;
-    Animated.timing(hintFade, { toValue: 1, duration: 700, easing: Easing.out(Easing.ease), useNativeDriver: true }).start();
-    const pulse = Animated.loop(
-      Animated.sequence([
-        Animated.timing(hintPulse, { toValue: 1, duration: 520, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(hintPulse, { toValue: 0, duration: 520, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ])
-    );
-    pulse.start();
-    return () => pulse.stop();
-  }, [canShowHint]);
 
   const handleStart = () => {
     if (!ready || navigating.current) return;
@@ -1639,16 +1619,7 @@ export default function IntroScreen() {
 
         <View style={styles.brand} onLayout={(e) => setBrandH(e.nativeEvent.layout.height)}>
           
-          {/* SAKA LOGO IS NOW A PRESSABLE BUTTON */}
-          <Pressable
-            onPress={handleStart}
-            disabled={!ready}
-            accessibilityRole="button"
-            accessibilityLabel="Start the hike"
-            style={({ pressed }) => [
-              pressed && { opacity: 0.7, transform: [{ scale: 0.96 }] }
-            ]}
-          >
+          <View>
             {/* Opening light: sits behind the logo and never blocks touches */}
             <View
               pointerEvents="none"
@@ -1877,30 +1848,8 @@ export default function IntroScreen() {
                 style={{ width: logoSize, height: logoSize }}
                 resizeMode="contain"
               />
-              {/* Minecraft-style splash text. Nudge SPLASH_RIGHT / SPLASH_BOTTOM to sit it where you like on the logo */}
-              <Animated.View
-                pointerEvents="none"
-                style={[
-                  styles.splashWrap,
-                  { right: logoSize * SPLASH_RIGHT, bottom: logoSize * (LOGO_TRIM + SPLASH_BOTTOM), opacity: hintFade },
-                ]}
-              >
-                <Animated.Text
-                  style={[
-                    styles.splashText,
-                    {
-                      transform: [
-                        { rotate: '-14deg' },
-                        { scale: hintPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.1] }) },
-                      ],
-                    },
-                  ]}
-                >
-                  Tap Me or Scroll?!
-                </Animated.Text>
-              </Animated.View>
             </Animated.View>
-          </Pressable>
+          </View>
 
           <View style={[styles.nameWrap, { marginTop: -logoSize * LOGO_TRIM }]}>
             <View style={styles.dividerRow}>
@@ -1986,6 +1935,7 @@ export default function IntroScreen() {
               Climb it until the mountain looks up at you.{'\u201D'}
             </Text>
           </Animated.View>
+
         </View>
 
         <View style={[styles.scene, { height: sceneH }]} onLayout={(e) => setSceneY(e.nativeEvent.layout.y)}>
@@ -2024,6 +1974,20 @@ export default function IntroScreen() {
               onPress={() => setCreditsOpen(true)}
             />
           </Animated.View>
+          <Pressable
+            onPress={handleStart}
+            disabled={!ready}
+            accessibilityRole="button"
+            accessibilityLabel="Continue to Saka"
+            style={({ pressed }) => [
+              styles.startButton,
+              styles.startButtonBottom,
+              !ready && styles.startButtonDisabled,
+              pressed && { transform: [{ scale: 0.97 }] },
+            ]}
+          >
+            <Text style={styles.startButtonText}>Get Started</Text>
+          </Pressable>
         </View>
 
       </ScrollView>
@@ -2094,24 +2058,34 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontStyle: 'italic',
   },
-  scene: {
-    width: '100%',
-  },
-  splashWrap: {
-    position: 'absolute',
+  startButton: {
+    minWidth: 180,
+    minHeight: 48,
+    paddingHorizontal: 28,
+    borderRadius: 24,
+    backgroundColor: GOLD,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  splashText: {
-    color: '#E9CD94',
-    fontFamily: SERIF,
-    fontStyle: 'italic',
-    fontWeight: '700',
-    fontSize: 15,
-    letterSpacing: 0.4,
-    textShadowColor: 'rgba(8, 13, 20, 0.95)',
-    textShadowOffset: { width: 1.5, height: 1.5 },
-    textShadowRadius: 0,
+  startButtonBottom: {
+    position: 'absolute',
+    alignSelf: 'center',
+    bottom: 8,
+    zIndex: 10,
+    elevation: 10,
+  },
+  startButtonDisabled: {
+    opacity: 0.6,
+  },
+  startButtonText: {
+    color: INK,
+    fontSize: 14,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+  },
+  scene: {
+    width: '100%',
+    position: 'relative',
   },
   anchor: {
     position: 'absolute',
