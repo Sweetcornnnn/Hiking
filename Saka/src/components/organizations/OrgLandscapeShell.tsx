@@ -1035,8 +1035,8 @@ export function PickerModal({
 
 // ── Styles ──────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: PC.bgScreen },
-  shell: { flex: 1, flexDirection: 'row', marginHorizontal: 16, backgroundColor: PC.bgScreen },
+  screen: { flex: 1, paddingHorizontal: 36, backgroundColor: PC.bgScreen },
+  shell: { flex: 1, flexDirection: 'row', backgroundColor: PC.bgScreen },
 
   // Sidebar (navigation only, same rail as Manager)
   sidebar: { width: SIDEBAR_W, borderRightWidth: 1, borderRightColor: CHAT_BORDER, backgroundColor: CHAT_BG },

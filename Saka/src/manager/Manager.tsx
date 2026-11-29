@@ -1728,8 +1728,8 @@ function parseAlerts(value: string): Alert[] {
 /* ─────────── Styles (shared look with Admin) ─────────── */
 const ss = StyleSheet.create({
   // Shell
-  screen: { flex: 1, backgroundColor: CHAT_BG },
-  shell: { flex: 1, flexDirection: 'row', marginHorizontal: 16, backgroundColor: CHAT_BG },
+  screen: { flex: 1, paddingHorizontal: 36, backgroundColor: CHAT_BG },
+  shell: { flex: 1, flexDirection: 'row', backgroundColor: CHAT_BG },
 
   // Sidebar (icon rail)
   sidebar: { width: SIDEBAR_W, borderRightWidth: 1, borderRightColor: CHAT_BORDER, backgroundColor: CHAT_BG },
