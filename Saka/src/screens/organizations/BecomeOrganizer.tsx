@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Text, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
 import { organizationService } from '../../services/organizationService';
@@ -291,20 +292,29 @@ export default function BecomeOrganizer() {
           editable={!submitting}
         />
       </Field>
-      {reviewApplicationId ? (
-        <Text style={styles.footnote}>
-          Your original safety agreement remains attached to this application.
-        </Text>
-      ) : (
-        <Text
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: safetyAgreed }}
-          onPress={() => setSafetyAgreed((agreed) => !agreed)}
-          style={styles.footnote}
-        >
-          [{safetyAgreed ? 'x' : ' '}] I agree to follow Saka&apos;s organizer safety requirements, provide accurate information, and cooperate with reports or safety reviews.
-        </Text>
-      )}
+      <View style={styles.agreementContainer}>
+        {reviewApplicationId ? (
+          <Text style={styles.footnote}>
+            Your original safety agreement remains attached to this application.
+          </Text>
+        ) : (
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: safetyAgreed }}
+            onPress={() => setSafetyAgreed((agreed) => !agreed)}
+            style={styles.agreementRow}
+          >
+            <Ionicons
+              name={safetyAgreed ? 'checkbox' : 'square-outline'}
+              size={20}
+              color={safetyAgreed ? '#C9A96E' : 'rgba(255,255,255,0.5)'}
+            />
+            <Text style={styles.agreementText}>
+              I agree to follow Saka&apos;s organizer safety requirements, provide accurate information, and cooperate with reports or safety reviews.
+            </Text>
+          </Pressable>
+        )}
+      </View>
       <Text style={styles.footnote}>
         {reviewApplicationId
           ? 'Changes are available only while the application is pending.'
@@ -318,4 +328,18 @@ export default function BecomeOrganizer() {
 const styles = StyleSheet.create({
   footnote: { color: 'rgba(255,255,255,0.4)', fontSize: FS.micro + 1, lineHeight: 15 },
   error: { color: '#E07070', fontSize: FS.small, textAlign: 'center', lineHeight: 15 },
+  agreementContainer: {
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderColor: 'rgba(201,169,110,0.3)',
+    borderRadius: 10,
+    borderWidth: 1,
+    padding: 12,
+  },
+  agreementRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  agreementText: {
+    flex: 1,
+    color: 'rgba(255,255,255,0.78)',
+    fontSize: FS.small + 1,
+    lineHeight: 16,
+  },
 });
