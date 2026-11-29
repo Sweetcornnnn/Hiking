@@ -117,6 +117,10 @@ export interface AdminSosRow {
   timestamp: string;
   user_id?: string | null;
   user_name?: string | null;
+  user_email?: string | null;
+  contact_number?: string | null;
+  resolved_at?: string | null;
+  resolved_by?: string | null;
 }
 
 export interface AdminEmergencyContactRow {
@@ -402,14 +406,31 @@ export async function fetchAdminSos(): Promise<AdminSosRow[]> {
     let profilesMap = new Map();
     
     if (userIds.length > 0) {
-      const { data: profiles } = await supabase.from('profiles').select('id, full_name, email').in('id', userIds);
+      const { data: profiles, error } = await supabase
+        .from('profiles')
+        .select('id, full_name, email, contact_number')
+        .in('id', userIds);
+      if (error) throw new Error(error.message || 'Failed to fetch SOS user details');
       if (profiles) profiles.forEach(p => profilesMap.set(p.id, p));
     }
 
-    return rows.map((r: any, i: number) => ({
-      id: r.id ?? `sos-${i}`, latitude: r.latitude, longitude: r.longitude, accuracy: r.accuracy, altitude: r.altitude ?? null,
-      timestamp: r.timestamp, user_id: r.user_id ?? null, user_name: r.user_id ? (profilesMap.get(r.user_id)?.full_name || profilesMap.get(r.user_id)?.email || null) : null,
-    }));
+    return rows.map((r: any, i: number) => {
+      const profile = r.user_id ? profilesMap.get(r.user_id) : null;
+      return {
+        id: r.id ?? `sos-${i}`,
+        latitude: r.latitude,
+        longitude: r.longitude,
+        accuracy: r.accuracy,
+        altitude: r.altitude ?? null,
+        timestamp: r.timestamp,
+        user_id: r.user_id ?? null,
+        user_name: profile?.full_name ?? null,
+        user_email: profile?.email ?? null,
+        contact_number: profile?.contact_number ?? null,
+        resolved_at: r.resolved_at ?? null,
+        resolved_by: r.resolved_by ?? null,
+      };
+    });
   } catch (e: any) {
     throw new Error(e?.message || 'Failed to fetch SOS alerts');
   }

@@ -240,6 +240,7 @@ export default function AdminRoute() {
   const [sosRows, setSosRows] = useState<AdminSosRow[]>([]);
   const [sosLoading, setSosLoading] = useState(false);
   const [sosError, setSosError] = useState<string | null>(null);
+  const [selectedSos, setSelectedSos] = useState<AdminSosRow | null>(null);
   const [emergencyContacts, setEmergencyContacts] = useState<AdminEmergencyContactRow[]>([]);
   const [emergencyContactsLoading, setEmergencyContactsLoading] = useState(false);
   const [emergencyContactsError, setEmergencyContactsError] = useState<string | null>(null);
@@ -598,7 +599,15 @@ export default function AdminRoute() {
         if (activeTab === 'safety') loadAdminSafety();
       }).subscribe();
 
-    return () => { void supabase.removeChannel(managerChannel); void supabase.removeChannel(alertsChannel); };
+    const sosChannel = supabase.channel(`admin-sos-${user.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'hiker_locations', filter: 'is_sos=eq.true' }, () => {
+        if (activeTab === 'emergencies') void fetchSos();
+      }).subscribe();
+
+    return () => {
+      void supabase.removeChannel(managerChannel);
+      void supabase.removeChannel(alertsChannel);
+      void supabase.removeChannel(sosChannel);
+    };
   }, [profile?.is_admin, user?.id, activeTab]);
 
   useEffect(() => {
@@ -937,12 +946,16 @@ export default function AdminRoute() {
   };
 
   // ── Modals ──
-  const renderModalShell = (visible: boolean, onClose: () => void, title: string, icon: keyof typeof Ionicons.glyphMap, children: React.ReactNode, footer?: React.ReactNode) => (
+  const renderModalShell = (visible: boolean, onClose: () => void, title: string, icon: keyof typeof Ionicons.glyphMap, children: React.ReactNode, footer?: React.ReactNode, showCloseButton = true) => (
     <AdminModal visible={visible} onClose={onClose}>
       <View style={ss.modalCard}>
         <View style={ss.modalHeader}>
           <View style={ss.modalTitleRow}><View style={ss.modalIconWrap}><Ionicons name={icon} size={13} color={ACCENT_GOLD} /></View><Text style={ss.modalTitle} numberOfLines={1}>{title}</Text></View>
-          <TouchableOpacity onPress={onClose} style={ss.modalClose}><Ionicons name="close" size={13} color={TEXT_MUTED} /></TouchableOpacity>
+          {showCloseButton && (
+            <TouchableOpacity onPress={onClose} style={ss.modalClose}>
+              <Ionicons name="close" size={13} color={TEXT_MUTED} />
+            </TouchableOpacity>
+          )}
         </View>
         <ScrollView style={ss.modalBodyScroll} contentContainerStyle={ss.modalBody} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView>
         {footer ? <View style={ss.modalFooter}>{footer}</View> : null}
@@ -967,10 +980,99 @@ export default function AdminRoute() {
   const selectedManagerChangeDiffs = selectedManagerChange
     ? getManagerChangeDiffs(selectedManagerChange.details)
     : [];
+  const selectedSosContacts = selectedSos?.user_id
+    ? emergencyContacts.find((row) => row.user_id === selectedSos.user_id)?.contacts ?? []
+    : [];
 
   return (
     <>
       <UserLocationModal visible={locationModalVisible} user={locationModalUser ? { id: locationModalUser.id, name: locationModalUser.name, email: locationModalUser.email } : null} onClose={() => setLocationModalVisible(false)} />
+      {selectedSos && renderModalShell(
+        true,
+        () => setSelectedSos(null),
+        'SOS Hiker Details',
+        'person-circle-outline',
+        <View style={ss.sosModalContent}>
+          <View style={ss.sosModalSection}>
+            <View style={ss.sosProfileHeader}>
+              <View style={ss.sosAvatar}>
+                <Ionicons name="person" size={18} color={ACCENT_GOLD} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={ss.sosPersonName} numberOfLines={2}>{selectedSos.user_name || 'Name unavailable'}</Text>
+                <Text style={ss.sosPhoneNumber} numberOfLines={1}>
+                  Phone · {selectedSos.contact_number || 'Not provided'}
+                </Text>
+              </View>
+            </View>
+            {selectedSos.user_email && (
+              <View style={ss.sosContactRow}>
+                <Ionicons name="mail-outline" size={14} color={TEXT_MUTED} />
+                <Text style={ss.sosContactValue}>{selectedSos.user_email}</Text>
+              </View>
+            )}
+          </View>
+
+          <View style={ss.sosModalSection}>
+            <View style={ss.sosSectionHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={ss.sosSectionTitle}>SOS LOCATION</Text>
+                <Text style={ss.sosReportedAt}>{new Date(selectedSos.timestamp).toLocaleString()}</Text>
+              </View>
+              <View style={[ss.statusBadge, selectedSos.resolved_at ? ss.statusApproved : ss.statusRejected]}>
+                <Text style={selectedSos.resolved_at ? ss.statusTextApproved : ss.statusTextRejected}>
+                  {selectedSos.resolved_at ? 'Resolved' : 'Active'}
+                </Text>
+              </View>
+            </View>
+            <View style={ss.sosCoordinateBox}>
+              <Ionicons name="location" size={15} color="#E07070" />
+              <Text style={ss.sosCoordinateValue}>
+                {selectedSos.latitude.toFixed(5)}, {selectedSos.longitude.toFixed(5)}
+              </Text>
+            </View>
+            <View style={ss.sosMetrics}>
+              <View style={ss.sosMetricCard}>
+                <Text style={ss.sosMetricLabel}>ACCURACY</Text>
+                <Text style={ss.sosMetricValue}>±{selectedSos.accuracy?.toFixed(0) ?? '?'} m</Text>
+              </View>
+              {selectedSos.altitude != null && (
+                <View style={ss.sosMetricCard}>
+                  <Text style={ss.sosMetricLabel}>ALTITUDE</Text>
+                  <Text style={ss.sosMetricValue}>{selectedSos.altitude.toFixed(0)} m</Text>
+                </View>
+              )}
+            </View>
+          </View>
+
+          <View style={ss.sosModalSection}>
+            <Text style={ss.sosSectionTitle}>SAVED EMERGENCY CONTACTS</Text>
+            {emergencyContactsLoading ? (
+              <Text style={ss.sosEmptyText}>Loading saved contacts…</Text>
+            ) : emergencyContactsError ? (
+              <Text style={[ss.sosEmptyText, { color: '#E07070' }]}>{emergencyContactsError}</Text>
+            ) : selectedSosContacts.length === 0 ? (
+              <Text style={ss.sosEmptyText}>No saved emergency contacts for this hiker.</Text>
+            ) : (
+              selectedSosContacts.map((contact) => (
+                <View key={contact.id} style={ss.sosContactItem}>
+                  <View style={ss.sosContactAvatar}>
+                    <Ionicons name="person-outline" size={13} color={TEXT_MUTED} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={ss.sosContactName}>{contact.name}</Text>
+                    <Text style={ss.sosContactSub}>
+                      {[contact.relationship, contact.phone].filter(Boolean).join(' · ') || 'No contact details'}
+                    </Text>
+                  </View>
+                </View>
+              ))
+            )}
+          </View>
+        </View>,
+        undefined,
+        false,
+      )}
       {chatReportToRemove && renderModalShell(
         true,
         () => {
@@ -1386,26 +1488,47 @@ export default function AdminRoute() {
 
             {activeTab === 'emergencies' && (
               <ScrollView contentContainerStyle={ss.mainContent} showsVerticalScrollIndicator={false}>
-                <View style={ss.alertBanner}><Ionicons name="alert-circle" size={16} color="#E07070" /><Text style={ss.alertBannerText}>{sosRows.length} recent SOS ping{sosRows.length === 1 ? '' : 's'}. Contact hikers and authorities if any are live.</Text></View>
+                <View style={ss.alertBanner}><Ionicons name="alert-circle" size={16} color="#E07070" /><Text style={ss.alertBannerText}>{sosRows.filter((row) => !row.resolved_at).length} active SOS alert{sosRows.filter((row) => !row.resolved_at).length === 1 ? '' : 's'} · {sosRows.length} recent total</Text></View>
                 {sosLoading ? <AdminListSkeleton rows={6} /> : sosError ? <View style={ss.emptyState}><Text style={[ss.emptyStateText, { color: '#E07070' }]}>{sosError}</Text></View> : sosRows.length === 0 ? renderEmpty('shield-checkmark-outline', 'No SOS pings', 'Recent SOS locations will appear here.') : (
                   sosRows.map((row) => (
                     <View key={String(row.id)} style={[ss.card, { borderColor: 'rgba(224,112,112,0.35)' }]}>
-                      <View style={ss.cardHeader}>
-                        <View style={{ flex: 1, minWidth: 0 }}>
-                          <Text style={ss.rowTitle} numberOfLines={1}>SOS · {new Date(row.timestamp).toLocaleString()}</Text>
-                          <Text style={ss.rowSub} numberOfLines={1}>{row.latitude.toFixed(5)}, {row.longitude.toFixed(5)} · ±{row.accuracy?.toFixed(0) ?? '?'}m</Text>
+                      <TouchableOpacity
+                        activeOpacity={0.75}
+                        onPress={() => setSelectedSos(row)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`View hiker details for ${row.user_name || row.user_email || 'SOS alert'}`}
+                        style={{ gap: 4 }}
+                      >
+                        <View style={ss.cardHeader}>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={ss.rowTitle} numberOfLines={1}>SOS · {new Date(row.timestamp).toLocaleString()}</Text>
+                            <Text style={ss.rowSub} numberOfLines={1}>{row.latitude.toFixed(5)}, {row.longitude.toFixed(5)} · ±{row.accuracy?.toFixed(0) ?? '?'}m</Text>
+                          </View>
+                          <View style={[ss.statusBadge, row.resolved_at ? ss.statusApproved : ss.statusRejected]}>
+                            <Text style={row.resolved_at ? ss.statusTextApproved : ss.statusTextRejected}>
+                              {row.resolved_at ? 'Resolved' : 'Active SOS'}
+                            </Text>
+                          </View>
                         </View>
-                        <View style={[ss.statusBadge, ss.statusRejected]}><Text style={ss.statusTextRejected}>SOS</Text></View>
-                      </View>
-                      {row.altitude != null && <Text style={ss.rowMeta}>Altitude {row.altitude.toFixed(0)}m</Text>}
-                      {row.user_name && <Text style={ss.rowMeta}>User: {row.user_name}</Text>}
-                      {!row.user_name && row.user_id && <Text style={ss.rowMeta}>User ID: {row.user_id}</Text>}
-                      <View style={ss.cardActions}>
-                        <TouchableOpacity style={[ss.smallBtn, ss.smallBtnSuccess]} onPress={() => resolveSos(String(row.id))}>
-                          <Ionicons name="checkmark-circle-outline" size={12} color="#6FAF8A" />
-                          <Text style={ss.smallBtnSuccessText}>Mark Resolved</Text>
-                        </TouchableOpacity>
-                      </View>
+                        {row.altitude != null && <Text style={ss.rowMeta}>Altitude {row.altitude.toFixed(0)}m</Text>}
+                        {row.user_name && <Text style={ss.rowMeta}>User: {row.user_name}</Text>}
+                        {row.user_email && <Text style={ss.rowMeta}>Email: {row.user_email}</Text>}
+                        {row.contact_number && <Text style={ss.rowMeta}>Phone: {row.contact_number}</Text>}
+                        {!row.user_name && !row.user_email && !row.contact_number && row.user_id && (
+                          <Text style={ss.rowMeta}>User ID: {row.user_id}</Text>
+                        )}
+                        <Text style={ss.rowMeta}>Tap to view hiker details</Text>
+                      </TouchableOpacity>
+                      {row.resolved_at ? (
+                        <Text style={ss.rowMeta}>Marked resolved {new Date(row.resolved_at).toLocaleString()}</Text>
+                      ) : (
+                        <View style={ss.cardActions}>
+                          <TouchableOpacity style={[ss.smallBtn, ss.smallBtnSuccess]} onPress={() => resolveSos(String(row.id))}>
+                            <Ionicons name="checkmark-circle-outline" size={12} color="#6FAF8A" />
+                            <Text style={ss.smallBtnSuccessText}>Mark Resolved</Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
                     </View>
                   ))
                 )}
@@ -1742,6 +1865,28 @@ const ss = StyleSheet.create({
   modalBodyScroll: { flexShrink: 1 }, modalBody: { paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
   modalFooter: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)' },
   modalDesc: { fontSize: 12, color: TEXT_MUTED, lineHeight: 18 },
+  sosModalContent: { gap: 10 },
+  sosModalSection: { padding: 12, gap: 9, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)', backgroundColor: 'rgba(255,255,255,0.025)' },
+  sosProfileHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  sosAvatar: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(201,169,110,0.1)', borderWidth: 1, borderColor: 'rgba(201,169,110,0.2)' },
+  sosPersonName: { color: TEXT_PRIMARY, fontSize: 14, fontWeight: '700' },
+  sosPhoneNumber: { color: TEXT_MUTED, fontSize: 9, marginTop: 2 },
+  sosContactRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sosContactValue: { flex: 1, color: TEXT_MUTED, fontSize: 11 },
+  sosSectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sosSectionTitle: { color: TEXT_MUTED, fontSize: 9, fontWeight: '800', letterSpacing: 0.6 },
+  sosReportedAt: { color: TEXT_PRIMARY, fontSize: 11, marginTop: 3 },
+  sosCoordinateBox: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 9, backgroundColor: 'rgba(224,112,112,0.07)', borderWidth: 1, borderColor: 'rgba(224,112,112,0.15)' },
+  sosCoordinateValue: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  sosMetrics: { flexDirection: 'row', gap: 8 },
+  sosMetricCard: { flex: 1, padding: 8, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.03)' },
+  sosMetricLabel: { color: TEXT_MUTED, fontSize: 8, fontWeight: '700', letterSpacing: 0.5 },
+  sosMetricValue: { color: TEXT_PRIMARY, fontSize: 11, fontWeight: '600', marginTop: 3 },
+  sosEmptyText: { color: TEXT_MUTED, fontSize: 10.5, lineHeight: 15 },
+  sosContactItem: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 7, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)' },
+  sosContactAvatar: { width: 26, height: 26, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.04)' },
+  sosContactName: { color: TEXT_PRIMARY, fontSize: 10.5, fontWeight: '600' },
+  sosContactSub: { color: TEXT_MUTED, fontSize: 9.5, marginTop: 1 },
   mgrRoleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingLeft: 10, paddingRight: 4, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', backgroundColor: 'rgba(255,255,255,0.03)' },
   mgrRoleRowOn: { borderColor: 'rgba(111,175,138,0.35)', backgroundColor: 'rgba(111,175,138,0.07)' },
   mgrRoleTitle: { color: TEXT_PRIMARY, fontSize: 12, fontWeight: '700' }, mgrRoleSub: { color: TEXT_MUTED, fontSize: 10.5, lineHeight: 14, marginTop: 1 },
