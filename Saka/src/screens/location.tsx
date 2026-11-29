@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useLocationTracking, LocationData } from '../hooks/useLocationTracking';
 import locationService from '../services/locationService';
+import {
+  clearPendingSosAlert,
+  createSosAlert,
+  getPendingSosAlert,
+  savePendingSosAlert,
+  sendSosAlert,
+} from '../services/sosService';
+import type { PendingSosAlert } from '../services/sosService';
 import { useProfileCardStore } from '../store/profileCardStore';
 
 export default function LocationScreen() {
@@ -33,17 +41,42 @@ export default function LocationScreen() {
   const [history, setHistory] = useState<LocationData[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [sosResult, setSosResult] = useState<LocationData | null>(null);
+  const [pendingSos, setPendingSos] = useState<PendingSosAlert | null>(null);
+  const [sosSending, setSosSending] = useState(false);
+  const [pendingSosLoaded, setPendingSosLoaded] = useState(false);
+  const [pendingSosPersisted, setPendingSosPersisted] = useState(false);
+  const sosSendingRef = useRef(false);
+
+  const loadHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    try {
+      const data = await getLocationHistory();
+      setHistory(data.slice(-8).reverse()); // Show latest 8
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [getLocationHistory]);
 
   useEffect(() => {
-    loadHistory();
+    void loadHistory();
+  }, [loadHistory]);
+
+  useEffect(() => {
+    getPendingSosAlert()
+      .then((alert) => {
+        setPendingSos(alert);
+        setPendingSosPersisted(Boolean(alert));
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : 'Unable to load the saved SOS retry.';
+        Alert.alert('SOS retry unavailable', message);
+      })
+      .finally(() => setPendingSosLoaded(true));
   }, []);
 
-  const loadHistory = async () => {
-    setHistoryLoading(true);
-    const data = await getLocationHistory();
-    setHistory(data.slice(-8).reverse()); // Show latest 8
-    setHistoryLoading(false);
-  };
+  useEffect(() => {
+    if (lastLocation) void loadHistory();
+  }, [lastLocation?.timestamp, loadHistory]);
 
   const handleToggleTracking = async () => {
     if (trackingStatus.isForegroundActive) {
@@ -67,9 +100,97 @@ export default function LocationScreen() {
     }
   };
 
-  const handleSOS = async () => {
-    const loc = await getSOS();
-    if (loc) setSosResult(loc);
+  const sendSOS = async (retryAlert?: PendingSosAlert) => {
+    if (sosSendingRef.current) return;
+
+    sosSendingRef.current = true;
+    setSosSending(true);
+    let alertToSend = retryAlert;
+    let retrySaved = Boolean(retryAlert) && pendingSosPersisted;
+    let storageError: string | null = null;
+
+    try {
+      if (!alertToSend) {
+        const location = await getSOS();
+        if (!location) {
+          Alert.alert(
+            'SOS not sent',
+            'SAKA could not get a GPS location. The emergency alert was not sent. Check location permission and GPS, then try again.',
+          );
+          return;
+        }
+
+        setSosResult(location);
+        alertToSend = await createSosAlert(location);
+        setPendingSos(alertToSend);
+      }
+
+      if (!retrySaved) {
+        try {
+          await savePendingSosAlert(alertToSend);
+          retrySaved = true;
+          setPendingSosPersisted(true);
+        } catch (error) {
+          storageError = error instanceof Error ? error.message : String(error);
+          console.error('Unable to persist SOS retry:', error);
+          setPendingSosPersisted(false);
+        }
+      }
+
+      try {
+        await sendSosAlert(alertToSend);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        const retryMessage = retrySaved
+          ? 'The alert is saved on this device. Check your connection, then tap Retry Unsent SOS to retry the same alert safely.'
+          : `A retry copy could not be saved (${storageError ?? 'storage unavailable'}). Keep this screen open and retry; the alert may not survive closing the app.`;
+        Alert.alert(
+          'SOS delivery not confirmed',
+          `SAKA could not confirm that the alert reached the admin system. ${retryMessage}\n\nDetails: ${detail}`,
+        );
+        return;
+      }
+
+      try {
+        if (retrySaved) await clearPendingSosAlert(alertToSend.id);
+        setPendingSos(null);
+        setPendingSosPersisted(false);
+        Alert.alert(
+          'SOS alert sent',
+          'Your location and account were sent to the SAKA admin Emergencies view. Emergency contacts and public authorities were not automatically contacted.',
+        );
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        Alert.alert(
+          'SOS alert sent',
+          `The admin system received your alert, but SAKA could not clear its saved retry copy. Retrying is safe and will not create a duplicate alert.\n\nDetails: ${detail}`,
+        );
+      }
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      Alert.alert('SOS not sent', `SAKA could not prepare the alert. ${detail}`);
+    } finally {
+      sosSendingRef.current = false;
+      setSosSending(false);
+    }
+  };
+
+  const handleSOS = () => {
+    if (!pendingSosLoaded || sosSendingRef.current) return;
+
+    const alertToRetry = pendingSos;
+    const message = alertToRetry
+      ? `Retry the same SOS alert from ${new Date(alertToRetry.timestamp).toLocaleString()}? This will not create a duplicate.`
+      : 'Send your current GPS location to the SAKA admin Emergencies view? This will not automatically contact your emergency contacts or public authorities.';
+
+    Alert.alert('Confirm SOS alert', message, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: alertToRetry ? 'Retry SOS' : 'Send SOS',
+        style: 'destructive',
+        onPress: () => { void sendSOS(alertToRetry ?? undefined); },
+      },
+    ]);
   };
 
   const handleRetryUploads = async () => {
@@ -263,11 +384,27 @@ export default function LocationScreen() {
             <TouchableOpacity
               style={styles.sosBtn}
               onPress={handleSOS}
-              disabled={isLoading}
+              disabled={isLoading || sosSending || !pendingSosLoaded}
             >
-              <Ionicons name="alert-circle-outline" size={11} color="#E07070" />
-              <Text style={styles.sosBtnText}>Get SOS Location</Text>
+              {sosSending
+                ? <ActivityIndicator size="small" color="#E07070" />
+                : <Ionicons name="alert-circle-outline" size={11} color="#E07070" />}
+              <Text style={styles.sosBtnText}>
+                {sosSending
+                  ? 'Sending SOS…'
+                  : !pendingSosLoaded
+                    ? 'Checking SOS status…'
+                    : pendingSos
+                      ? 'Retry Unsent SOS'
+                      : 'Send SOS Alert'}
+              </Text>
             </TouchableOpacity>
+
+            {pendingSos && (
+              <Text style={styles.sosPendingText}>
+                Delivery is not confirmed. Saved location: {formatCoord(pendingSos.latitude)}, {formatCoord(pendingSos.longitude)} · {formatTime(pendingSos.timestamp)}
+              </Text>
+            )}
 
             {sosResult && (
               <View style={styles.sosResult}>
@@ -573,6 +710,12 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.35)',
     fontSize: 10,
     marginTop: 2,
+  },
+  sosPendingText: {
+    color: '#E07070',
+    fontSize: 9,
+    lineHeight: 13,
+    marginTop: 4,
   },
 
   // History
