@@ -4,6 +4,7 @@ import {
   View,
   Text,
   Modal,
+  Pressable,
   TouchableOpacity,
   StyleSheet,
   Platform,
@@ -32,6 +33,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../store/authStore';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { getAvatarColor, getInitials } from '../../utils/colors';
+import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../../components/ModalScrim';
 
 type Conversation = {
   id: string;
@@ -77,6 +79,7 @@ export default function PrivateChatScreen({
     useState<Conversation | null>(null);
   const [showActionSheet, setShowActionSheet] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [filter, setFilter] = useState<'all' | 'unread' | 'groups'>('all');
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
   const user = useAuthStore((state) => state.user);
 
@@ -151,7 +154,11 @@ export default function PrivateChatScreen({
 
             const name =
               profileData?.full_name || profileData?.username || 'Unknown User';
-            const preview = latestMessage?.content || 'No messages yet';
+            const preview = latestMessage?.content
+              ? latestMessage.sender_id === user.id
+                ? `You: ${latestMessage.content}`
+                : latestMessage.content
+              : 'No messages yet';
             const effectiveTimestamp =
               latestMessage?.created_at || conv.last_message_at;
             const time = effectiveTimestamp ? formatTime(effectiveTimestamp) : '';
@@ -214,7 +221,11 @@ export default function PrivateChatScreen({
               messageMetadata.actor_id === user.id &&
               messageMetadata.target_name
                 ? `You added ${messageMetadata.target_name} to the group.`
-                : latestMessage?.content || 'No messages yet';
+                : latestMessage?.content
+                ? latestMessage.type !== 'system' && latestMessage.sender_id === user.id
+                  ? `You: ${latestMessage.content}`
+                  : latestMessage.content
+                : 'No messages yet';
 
             const { data: receipt } = await supabase
               .from('group_read_receipts')
@@ -440,7 +451,6 @@ export default function PrivateChatScreen({
       <TouchableOpacity
         style={[
           styles.conversationItem,
-          hasUnread && styles.conversationItemUnread,
           isActive && styles.conversationItemActive,
           maxWidth ? { maxWidth, alignSelf: 'center', width: '100%' } : undefined,
         ]}
@@ -513,15 +523,26 @@ export default function PrivateChatScreen({
   };
 
   if (loading && conversations.length === 0) {
-    return <ChatLoadingSkeleton variant="conversations" />;
+    return <ChatLoadingSkeleton variant="conversations" embedded={embedded} />;
   }
 
   const isSelectedGroup = selectedConversation?.type === 'group';
 
+  const unreadChats = conversations.filter((c) => (c.unread || 0) > 0).length;
+  const visibleConversations = conversations.filter((c) =>
+    filter === 'unread' ? (c.unread || 0) > 0 : filter === 'groups' ? c.type === 'group' : true
+  );
+  const FILTERS: { id: 'all' | 'unread' | 'groups'; label: string }[] = [
+    { id: 'all', label: 'All' },
+    { id: 'unread', label: unreadChats > 0 ? `Unread · ${unreadChats}` : 'Unread' },
+    { id: 'groups', label: 'Groups' },
+  ];
+
   return (
     <View style={styles.container}>
       <FlatList
-        data={conversations}
+        data={visibleConversations}
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
         keyExtractor={(item) => item.id}
         renderItem={renderConversation}
         ListHeaderComponent={
@@ -552,6 +573,26 @@ export default function PrivateChatScreen({
               <UserSearch onSelect={handleUserSelect} buttonLabel="Message" />
             </View>
 
+            <View style={styles.filterRow}>
+              {FILTERS.map((f) => {
+                const selected = filter === f.id;
+                return (
+                  <TouchableOpacity
+                    key={f.id}
+                    onPress={() => setFilter(f.id)}
+                    activeOpacity={0.8}
+                    style={[styles.filterChip, selected && styles.filterChipActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                  >
+                    <Text style={[styles.filterText, selected && styles.filterTextActive]}>
+                      {f.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
             {error && (
               <View style={styles.errorBanner}>
                 <Text style={styles.errorText}>{error}</Text>
@@ -567,8 +608,18 @@ export default function PrivateChatScreen({
               color={TEXT_MUTED}
               style={{ opacity: 0.35 }}
             />
-            <Text style={styles.emptyText}>No conversations yet</Text>
-            <Text style={styles.emptySubtext}>Start a new chat or create a group</Text>
+            <Text style={styles.emptyText}>
+              {filter === 'unread'
+                ? "You're all caught up"
+                : filter === 'groups'
+                ? 'No groups yet'
+                : 'No conversations yet'}
+            </Text>
+            <Text style={styles.emptySubtext}>
+              {filter === 'all'
+                ? 'Search for a hiker to message, or create a group'
+                : 'Switch to All to see every chat'}
+            </Text>
           </View>
         }
         contentContainerStyle={styles.listContent}
@@ -591,17 +642,22 @@ export default function PrivateChatScreen({
       )}
 
       <Modal
+        {...FULLSCREEN_MODAL_PROPS}
         visible={showActionSheet}
-        transparent
         animationType="fade"
         onRequestClose={() => setShowActionSheet(false)}
       >
-        <TouchableOpacity
+        <Pressable
           style={styles.actionBackdrop}
-          activeOpacity={1}
           onPress={() => setShowActionSheet(false)}
+          accessibilityRole="button"
+          accessibilityLabel="Close conversation actions"
         >
-          <View style={styles.actionSheet}>
+          <ModalScrim color="rgba(4,8,13,0.62)" />
+          <Pressable
+            style={styles.actionSheet}
+            onPress={(event) => event.stopPropagation()}
+          >
             <View style={styles.actionHeader}>
               <View
                 style={[
@@ -650,8 +706,8 @@ export default function PrivateChatScreen({
                 Cancel
               </Text>
             </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
+          </Pressable>
+        </Pressable>
       </Modal>
       <Modal
         visible={notice !== null}
@@ -715,41 +771,55 @@ const styles = StyleSheet.create({
   },
   createButtonText: { fontWeight: '700', fontSize: 11, color: CHAT_BG },
 
-  searchWrapper: { paddingHorizontal: 14, marginBottom: 6 },
+  searchWrapper: { paddingHorizontal: 12, marginBottom: 8 },
 
-  listContent: { paddingHorizontal: 10, paddingTop: 4, paddingBottom: 100 },
+  filterRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 12, paddingBottom: 8 },
+  filterChip: {
+    height: 28,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.07)',
+  },
+  filterChipActive: {
+    backgroundColor: 'rgba(201,169,110,0.12)',
+    borderColor: 'rgba(201,169,110,0.35)',
+  },
+  filterText: { fontSize: 11.5, fontWeight: '600', color: TEXT_MUTED },
+  filterTextActive: { color: ACCENT_GOLD, fontWeight: '700' },
 
+  listContent: { paddingTop: 2, paddingBottom: 24 },
+  separator: { height: StyleSheet.hairlineWidth, backgroundColor: CHAT_BORDER, marginLeft: 69 },
+
+  // Flat rows: no card chrome. The active chat gets a gold marker on its edge.
   conversationItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    marginHorizontal: 4,
-    marginVertical: 3,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.02)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
-  },
-  conversationItemUnread: {
-    backgroundColor: 'rgba(201,169,110,0.08)',
-    borderColor: 'rgba(201,169,110,0.22)',
+    paddingVertical: 9,
+    paddingLeft: 11,
+    paddingRight: 14,
+    borderLeftWidth: 3,
+    borderLeftColor: 'transparent',
   },
   conversationItemActive: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: 'rgba(201,169,110,0.10)',
+    borderLeftColor: ACCENT_GOLD,
   },
-  avatarWrap: { position: 'relative', marginRight: 10 },
+  avatarWrap: { position: 'relative', marginRight: 11 },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   avatarText: {
     color: '#fff',
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
     letterSpacing: 0.2,
   },
@@ -787,13 +857,13 @@ const styles = StyleSheet.create({
   },
   conversationTitle: {
     flex: 1,
-    fontSize: 12.5,
+    fontSize: 13.5,
     fontWeight: '600',
     color: TEXT_PRIMARY,
   },
   conversationTitleUnread: { fontWeight: '700' },
   conversationTime: {
-    fontSize: 10,
+    fontSize: 10.5,
     color: TEXT_MUTED,
     opacity: 0.7,
     fontWeight: '500',
@@ -809,7 +879,7 @@ const styles = StyleSheet.create({
   },
   conversationPreview: {
     flex: 1,
-    fontSize: 11,
+    fontSize: 12,
     color: TEXT_MUTED,
     opacity: 0.8,
   },
@@ -885,7 +955,6 @@ const styles = StyleSheet.create({
 
   actionBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
     justifyContent: 'flex-end',
   },
   actionSheet: {
