@@ -15,11 +15,9 @@ import {
   TEXT_MUTED,
   ACCENT_GOLD,
   BG_CARD,
-  CHAT_SUBTLE,
   CHAT_BORDER,
   CHAT_RADIUS_BTN,
   CHAT_RADIUS_CARD,
-  CHAT_FS_BODY,
   CHAT_BG,
 } from '../../theme/designTokens';
 import { supabase } from '../../lib/supabase';
@@ -48,7 +46,7 @@ export default function UserSearch({
     try {
       const { data, error } = await supabase
         .from('profiles')
-        .select('id, full_name, username, email, avatar_url')
+        .select('id, full_name, username, avatar_url')
         .ilike('full_name', `%${text}%`)
         .limit(10);
 
@@ -85,9 +83,9 @@ export default function UserSearch({
   return (
     <View style={styles.container}>
       <View style={[styles.searchBar, focused && styles.searchBarFocused]}>
-        <Ionicons name="search-outline" size={14} color={TEXT_MUTED} />
+        <Ionicons name="search-outline" size={16} color={TEXT_MUTED} />
         <TextInput
-          placeholder="Search users…"
+          placeholder="Search by name…"
           placeholderTextColor="rgba(255,255,255,0.28)"
           value={q}
           onChangeText={setQ}
@@ -137,9 +135,11 @@ export default function UserSearch({
                     <Text style={styles.name} numberOfLines={1}>
                       {item.name}
                     </Text>
-                    <Text style={styles.email} numberOfLines={1}>
-                      {item.email}
-                    </Text>
+                    {item.username ? (
+                      <Text style={styles.handle} numberOfLines={1}>
+                        @{item.username}
+                      </Text>
+                    ) : null}
                   </View>
                 </TouchableOpacity>
 
@@ -148,7 +148,7 @@ export default function UserSearch({
                   onPress={() => handleSelect(item)}
                   activeOpacity={0.85}
                 >
-                  <Ionicons name={buttonIcon} size={11} color={CHAT_BG} />
+                  <Ionicons name={buttonIcon} size={13} color={CHAT_BG} />
                   <Text style={styles.addText}>{buttonLabel}</Text>
                 </TouchableOpacity>
               </View>
@@ -169,8 +169,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: 'rgba(255,255,255,0.04)',
     borderRadius: CHAT_RADIUS_BTN,
-    paddingHorizontal: 10,
-    height: 36,
+    paddingHorizontal: 12,
+    height: 40,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
     gap: 8,
@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
   searchBarFocused: {
     borderColor: 'rgba(201,169,110,0.45)',
   },
-  input: { flex: 1, paddingVertical: 6, fontSize: 12 },
+  input: { flex: 1, paddingVertical: 6, fontSize: 13.5 },
   resultsCard: {
     marginTop: 8,
     backgroundColor: BG_CARD,
@@ -186,13 +186,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: CHAT_BORDER,
     overflow: 'hidden',
-    maxHeight: 320,
+    maxHeight: 200,
   },
-  resultsList: { maxHeight: 320 },
+  resultsList: { maxHeight: 200 },
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: CHAT_BORDER,
-    marginLeft: 56,
+    marginLeft: 60,
   },
   row: {
     flexDirection: 'row',
@@ -200,27 +200,28 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 10,
     gap: 8,
+    minHeight: 52,
   },
   rowLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { color: '#fff', fontWeight: '700', fontSize: 12 },
+  avatarText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   userInfo: { flex: 1, minWidth: 0 },
-  name: { fontSize: 12.5, fontWeight: '600', color: TEXT_PRIMARY },
-  email: { fontSize: 10, color: TEXT_MUTED, opacity: 0.75, marginTop: 1 },
+  name: { fontSize: 13.5, fontWeight: '600', color: TEXT_PRIMARY },
+  handle: { fontSize: 11.5, color: TEXT_MUTED, marginTop: 1 },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
     backgroundColor: ACCENT_GOLD,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    height: 32,
     borderRadius: CHAT_RADIUS_BTN,
   },
-  addText: { color: CHAT_BG, fontSize: 11, fontWeight: '700' },
+  addText: { color: CHAT_BG, fontSize: 12, fontWeight: '700' },
 });

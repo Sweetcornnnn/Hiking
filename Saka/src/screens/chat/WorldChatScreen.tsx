@@ -8,8 +8,8 @@ import {
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
-  Alert,
   TouchableOpacity,
+  Pressable,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { supabase } from '../../lib/supabase';
@@ -21,11 +21,12 @@ import ChatReportModal from '../../components/chat/ChatReportModal';
 import MessageInput from '../../components/chat/MessageInput';
 import ProfileCard from '../../components/chat/ProfileCard';
 import OnlineUsersList from '../../components/chat/OnlineUsersList';
+import ChatPaneHeader from '../../components/chat/ChatPaneHeader';
+import { ChatDialog } from '../../components/chat/ChatPanels';
 import {
   ACCENT_GOLD,
   TEXT_PRIMARY,
   TEXT_MUTED,
-  CHAT_BG,
   CHAT_PANEL,
   CHAT_SUBTLE,
   CHAT_BORDER,
@@ -39,6 +40,15 @@ import {
   subscribeToQueuedMessages,
 } from '../../services/offlineMessageQueue';
 
+// Messages from the same person within this window read as one run.
+const RUN_GAP_MS = 5 * 60 * 1000;
+const isSameRun = (a?: any, b?: any): boolean =>
+  !!a &&
+  !!b &&
+  !!a.user_id &&
+  a.user_id === b.user_id &&
+  Math.abs(new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) < RUN_GAP_MS;
+
 export default function WorldChatScreen({
   embedded = false,
   onSelectUser,
@@ -51,11 +61,14 @@ export default function WorldChatScreen({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [onlineCount, setOnlineCount] = useState(0);
+  const [, setOnlineCount] = useState(0); // fetchOnlineCount also runs cleanup_stale_users
+  const [showOnline, setShowOnline] = useState(false);
+  const [onlineNow, setOnlineNow] = useState(0);
 
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
   const [showProfile, setShowProfile] = useState(false);
   const [reportTarget, setReportTarget] = useState<any | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<number | null>(null);
 
   const listRef = useRef<FlatList>(null);
   const user = useAuthStore((state) => state.user);
@@ -83,19 +96,15 @@ export default function WorldChatScreen({
     return () => { active = false; };
   }, [isManager, user]);
 
-  const removeMessage = (messageId: number) => {
-    Alert.alert('Remove mountain message?', 'This message will be removed and administrators will be notified.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () => {
-          void managerService.removeMountainChatMessage(messageId)
-            .then(() => setMessages((current) => current.filter((message) => message.id !== messageId)))
-            .catch((removeError: unknown) => setError(removeError instanceof Error ? removeError.message : 'Unable to remove message.'));
-        },
-      },
-    ]);
+  const removeMessage = (messageId: number) => setRemoveTarget(messageId);
+
+  const confirmRemoveMessage = () => {
+    const messageId = removeTarget;
+    setRemoveTarget(null);
+    if (messageId === null) return;
+    void managerService.removeMountainChatMessage(messageId)
+      .then(() => setMessages((current) => current.filter((message) => message.id !== messageId)))
+      .catch((removeError: unknown) => setError(removeError instanceof Error ? removeError.message : 'Unable to remove message.'));
   };
 
   const reportMessage = (item: any) => {
@@ -387,33 +396,41 @@ export default function WorldChatScreen({
     return <ChatLoadingSkeleton variant="messages" />;
   }
 
-  if (!loading && messages.length === 0 && !error) {
-    return (
-      <View style={[styles.container, styles.center]}>
-        <View style={styles.emptyIcon}>
-          <Ionicons name="chatbubbles-outline" size={28} color={TEXT_MUTED} />
-        </View>
-        <Text style={styles.emptyText}>No messages yet</Text>
-        <Text style={styles.emptySubtext}>Be the first to say hello 👋</Text>
-      </View>
-    );
-  }
+  const displayMessages = [...messages].reverse(); // list is inverted: index 0 is the newest
 
-  const sectionBar = embedded ? (
-    <View style={styles.embeddedHeader}>
-      <Text style={styles.embeddedTitle}>World Chat</Text>
-      <Text style={styles.embeddedSubtitle}>Chat with all registered users</Text>
-    </View>
-  ) : (
-    <View style={styles.sectionHeader}>
-      <View style={styles.sectionLeft}>
-        <Ionicons name="earth-outline" size={12} color={ACCENT_GOLD} />
-        <Text style={styles.sectionTitle}>WORLD CHAT</Text>
+  const onlineChip = (
+    <TouchableOpacity
+      onPress={() => setShowOnline((open) => !open)}
+      style={[styles.onlineChip, showOnline && styles.onlineChipActive]}
+      activeOpacity={0.8}
+      accessibilityRole="button"
+      accessibilityLabel={`${onlineNow} people online`}
+      accessibilityState={{ expanded: showOnline }}
+    >
+      <View style={styles.onlineDot} />
+      <Text style={styles.onlineChipText}>{onlineNow} online</Text>
+      <Ionicons name={showOnline ? 'chevron-up' : 'chevron-down'} size={12} color={TEXT_MUTED} />
+    </TouchableOpacity>
+  );
+
+  const sectionBar = (
+    <ChatPaneHeader
+      title="World chat"
+      subtitle="Everyone on SAKA"
+      avatar={{ icon: 'earth-outline' }}
+      right={onlineChip}
+    />
+  );
+
+  // Shown inside the pane, so the header, composer and online list stay
+  // available when the room is empty and the first message can be sent.
+  const emptyView = (
+    <View style={styles.center}>
+      <View style={styles.emptyIcon}>
+        <Ionicons name="chatbubbles-outline" size={28} color={TEXT_MUTED} />
       </View>
-      <View style={styles.onlinePill}>
-        <View style={styles.onlineDot} />
-        <Text style={styles.onlineText}>{onlineCount} online</Text>
-      </View>
+      <Text style={styles.emptyText}>No messages yet</Text>
+      <Text style={styles.emptySubtext}>Be the first to say hello.</Text>
     </View>
   );
 
@@ -431,88 +448,127 @@ export default function WorldChatScreen({
         </View>
       )}
 
-      <FlatList
-        ref={listRef}
-        data={[...messages].reverse()}
-        inverted
-        keyExtractor={(item) => String(item.id)}
-        renderItem={({ item }) => {
-          const isMe = item.user_id === user?.id;
-          const profile = item.profiles || item.users || {};
-          const senderName = profile.full_name || profile.username || 'Anonymous';
-          const senderAvatar = profile.avatar_url || null;
-          const time = item.created_at
-            ? new Date(item.created_at).toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit',
-              })
-            : '';
-          const canOpenProfile = !isMe && !!item.user_id;
+      {messages.length === 0 ? (
+        emptyView
+      ) : (
+        <FlatList
+          ref={listRef}
+          data={displayMessages}
+          inverted
+          keyExtractor={(item) => String(item.id)}
+          renderItem={({ item, index }) => {
+            const isMe = item.user_id === user?.id;
+            const profile = item.profiles || item.users || {};
+            const senderName = profile.full_name || profile.username || 'Anonymous';
+            const senderAvatar = profile.avatar_url || null;
+            const time = item.created_at
+              ? new Date(item.created_at).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : '';
+            const canOpenProfile = !isMe && !!item.user_id;
+            const older = displayMessages[index + 1];
+            const newer = index > 0 ? displayMessages[index - 1] : undefined;
+            const isFirstInGroup = !isSameRun(older, item);
+            const isLastInGroup = !isSameRun(item, newer);
 
-          return (
-            <View style={styles.messageItem}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <View style={{ flex: 1 }}>
-                  <MessageBubble
-                    content={item.content}
-                    time={time}
-                    isMe={isMe}
-                    deliveryStatus={item.sync_status}
-                    showReadReceipt={false}
-                    showAvatar={true}
-                    avatarOffsetY={4}
-                    showSenderHeader={true}
-                    senderName={senderName}
-                    senderColorSeed={item.user_id}
-                    senderAvatarUrl={senderAvatar}
-                    avatarUri={senderAvatar}
-                    avatarLabel={senderName}
-                    disableAvatarLift={false}
-                    onPressSender={canOpenProfile ? () => openProfile(item.user_id) : undefined}
-                    onPressBubble={canOpenProfile ? () => openProfile(item.user_id) : undefined}
-                    onLongPressBubble={!isMe ? () => reportMessage(item) : undefined}
-                  />
+            return (
+              <View style={styles.messageItem}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={{ flex: 1 }}>
+                    <MessageBubble
+                      content={item.content}
+                      time={time}
+                      isMe={isMe}
+                      deliveryStatus={item.sync_status}
+                      showReadReceipt={false}
+                      isFirstInGroup={isFirstInGroup}
+                      isLastInGroup={isLastInGroup}
+                      showAvatar={isLastInGroup}
+                      reserveAvatarSpace
+                      showSenderHeader
+                      senderName={senderName}
+                      senderColorSeed={item.user_id}
+                      senderAvatarUrl={senderAvatar}
+                      avatarUri={senderAvatar}
+                      avatarLabel={senderName}
+                      onPressSender={canOpenProfile ? () => openProfile(item.user_id) : undefined}
+                      onPressBubble={canOpenProfile ? () => openProfile(item.user_id) : undefined}
+                      onLongPressBubble={!isMe ? () => reportMessage(item) : undefined}
+                    />
+                  </View>
+                  {isManager && item.mountain_id && managedMountainIds.has(item.mountain_id) && (
+                    <TouchableOpacity
+                      onPress={() => removeMessage(Number(item.id))}
+                      style={styles.removeMessageButton}
+                      accessibilityRole="button"
+                      accessibilityLabel="Remove message from assigned mountain chat"
+                    >
+                      <Ionicons name="trash-outline" size={14} color="#E07070" />
+                    </TouchableOpacity>
+                  )}
                 </View>
-                {isManager && item.mountain_id && managedMountainIds.has(item.mountain_id) && (
-                  <TouchableOpacity
-                    onPress={() => removeMessage(Number(item.id))}
-                    style={styles.removeMessageButton}
-                    accessibilityRole="button"
-                    accessibilityLabel="Remove message from assigned mountain chat"
-                  >
-                    <Ionicons name="trash-outline" size={14} color="#E07070" />
-                  </TouchableOpacity>
-                )}
               </View>
-            </View>
-          );
-        }}
-        style={styles.list}
-        contentContainerStyle={styles.messageList}
-        showsVerticalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={ACCENT_GOLD}
-            colors={[ACCENT_GOLD]}
-          />
-        }
-        onContentSizeChange={handleContentSizeChange}
-        onLayout={handleLayout}
-        onScrollToIndexFailed={() => {
-          listRef.current?.scrollToOffset({ offset: 0, animated: false });
-        }}
-        initialNumToRender={20}
-        maxToRenderPerBatch={10}
-        windowSize={10}
-      />
+            );
+          }}
+          style={styles.list}
+          contentContainerStyle={styles.messageList}
+          showsVerticalScrollIndicator={false}
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={ACCENT_GOLD}
+              colors={[ACCENT_GOLD]}
+            />
+          }
+          onContentSizeChange={handleContentSizeChange}
+          onLayout={handleLayout}
+          onScrollToIndexFailed={() => {
+            listRef.current?.scrollToOffset({ offset: 0, animated: false });
+          }}
+          initialNumToRender={20}
+          maxToRenderPerBatch={10}
+          windowSize={10}
+        />
+      )}
 
-      <View style={styles.inputWrapper}>
-        <MessageInput onSend={handleSend} allowSend={!!user} />
+      <MessageInput onSend={handleSend} allowSend={!!user} />
+
+      <View
+        style={[styles.onlineOverlay, !showOnline && { display: 'none' }]}
+        pointerEvents={showOnline ? 'auto' : 'none'}
+      >
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => setShowOnline(false)}
+          accessibilityLabel="Close online list"
+        />
+        <View style={styles.onlinePanel}>
+          <OnlineUsersList
+            onCountChange={setOnlineNow}
+            onSelectUser={(uid) => {
+              setShowOnline(false);
+              openProfile(uid);
+            }}
+          />
+        </View>
       </View>
+
+      <ChatDialog
+        visible={removeTarget !== null}
+        onClose={() => setRemoveTarget(null)}
+        tone="danger"
+        icon="trash-outline"
+        title="Remove mountain message?"
+        message="This message will be removed and administrators will be notified."
+        confirmLabel="Remove"
+        cancelLabel="Cancel"
+        onConfirm={confirmRemoveMessage}
+      />
 
       <ChatReportModal
         visible={!!reportTarget}
@@ -530,81 +586,13 @@ export default function WorldChatScreen({
     </KeyboardAvoidingView>
   );
 
-  if (embedded) {
-    return (
-      <View style={{ flex: 1, flexDirection: 'row' }}>
-        <View style={{ flex: 1 }}>{chatContent}</View>
-        <OnlineUsersList />
-      </View>
-    );
-  }
-
   return chatContent;
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: CHAT_PANEL },
 
-  embeddedHeader: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: CHAT_BORDER,
-  },
-  embeddedTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: TEXT_PRIMARY,
-    letterSpacing: -0.2,
-  },
-  embeddedSubtitle: {
-    fontSize: 11,
-    color: TEXT_MUTED,
-    opacity: 0.75,
-    marginTop: 2,
-  },
 
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 5,
-    borderBottomWidth: 0.8,
-    borderBottomColor: CHAT_BORDER,
-  },
-  sectionLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  sectionTitle: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: TEXT_PRIMARY,
-    letterSpacing: 0.9,
-    textTransform: 'uppercase',
-  },
-  onlinePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
-    backgroundColor: CHAT_SUBTLE,
-    borderWidth: 1,
-    borderColor: CHAT_BORDER,
-  },
-  onlineDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: CHAT_ONLINE,
-  },
-  onlineText: {
-    fontSize: 10,
-    color: TEXT_MUTED,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-    letterSpacing: 0.2,
-  },
 
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
   loadingText: { fontSize: 11, color: TEXT_MUTED, marginTop: 4 },
@@ -622,6 +610,41 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 13, fontWeight: '600', color: TEXT_PRIMARY },
   emptySubtext: { fontSize: 11, color: TEXT_MUTED, opacity: 0.7 },
 
+  onlineChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 28,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: CHAT_SUBTLE,
+    borderWidth: 1,
+    borderColor: CHAT_BORDER,
+  },
+  onlineChipActive: {
+    backgroundColor: 'rgba(111,175,138,0.10)',
+    borderColor: 'rgba(111,175,138,0.35)',
+  },
+  onlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: CHAT_ONLINE },
+  onlineChipText: { fontSize: 11, fontWeight: '600', color: TEXT_PRIMARY, fontVariant: ['tabular-nums'] },
+  // Slide-over below the 52px header; tapping outside closes it.
+  onlineOverlay: { position: 'absolute', top: 52, left: 0, right: 0, bottom: 0 },
+  onlinePanel: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    width: 220,
+    backgroundColor: CHAT_PANEL,
+    borderLeftWidth: 1,
+    borderLeftColor: CHAT_BORDER,
+    shadowColor: '#000',
+    shadowOffset: { width: -6, height: 0 },
+    shadowOpacity: 0.35,
+    shadowRadius: 14,
+    elevation: 12,
+  },
+
   list: { flex: 1 },
   messageList: {
     paddingHorizontal: 12,
@@ -629,17 +652,9 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     flexGrow: 1,
   },
-  messageItem: { marginVertical: 4 },
+  messageItem: { marginVertical: 0 },
   removeMessageButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(224,112,112,0.12)' },
 
-  inputWrapper: {
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: Platform.OS === 'ios' ? 8 : 10,
-    borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
-    backgroundColor: CHAT_BG,
-  },
   errorBanner: {
     backgroundColor: 'rgba(224,112,112,0.10)',
     paddingVertical: 6,

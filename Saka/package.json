@@ -24,7 +24,7 @@
     "@supabase/supabase-js": "^2.112.4",
     "base64-arraybuffer": "^1.0.2",
     "dotenv": "^17.4.2",
-    "expo": "~57.0.33",
+    "expo": "~57.0.34",
     "expo-blob": "^57.0.1",
     "expo-blur": "^57.0.3",
     "expo-constants": "~57.0.25",

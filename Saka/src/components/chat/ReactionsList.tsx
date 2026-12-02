@@ -1,34 +1,27 @@
 // components/chat/ReactionsList.tsx
-import React from 'react';
+// "Who reacted" panel. Tabs filter by reaction (All, then one per emoji).
+import React, { useEffect, useMemo, useState } from 'react';
+import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import {
-  View,
-  Text,
-  Modal,
-  Pressable,
-  StyleSheet,
-  FlatList,
-  TouchableOpacity,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import {
-  CHAT_PANEL,
+  ACCENT_GOLD,
   CHAT_BORDER,
-  CHAT_RADIUS_MODAL,
-  TEXT_PRIMARY,
   TEXT_MUTED,
+  TEXT_PRIMARY,
 } from '../../theme/designTokens';
 import { REACTION_EMOJI } from '../../utils/reactionTypes';
 import type { ReactionType } from '../../utils/reactionTypes';
 import type { ReactionSummary } from '../../utils/reactions';
-import { getAvatarColor, getInitials } from '../../utils/colors';
-import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../ModalScrim';
+import { ChatPanel, PersonRow } from './ChatPanels';
 
 type Row = {
   key: string;
   userId: string;
   name: string;
+  avatarUri: string | null;
   reaction: ReactionType;
 };
+
+type Filter = 'all' | ReactionType;
 
 export default function ReactionsList({
   visible,
@@ -41,139 +34,112 @@ export default function ReactionsList({
   summaries: ReactionSummary[];
   currentUserId: string | null | undefined;
 }) {
-  // Flat list of reactors, one row per person.
-  const rows: Row[] = [];
-  for (const s of summaries) {
-    for (const r of s.users) {
-      rows.push({
-        key: `${s.emoji}:${r.user_id}`,
-        userId: r.user_id,
-        name: r.profiles?.full_name || r.profiles?.username || 'Anonymous',
-        reaction: s.emoji,
-      });
+  const [filter, setFilter] = useState<Filter>('all');
+
+  useEffect(() => {
+    if (visible) setFilter('all');
+  }, [visible]);
+
+  // One row per person per reaction.
+  const rows = useMemo<Row[]>(() => {
+    const out: Row[] = [];
+    for (const s of summaries) {
+      for (const r of s.users) {
+        out.push({
+          key: `${s.emoji}:${r.user_id}`,
+          userId: r.user_id,
+          name: r.profiles?.full_name || r.profiles?.username || 'Anonymous',
+          avatarUri: r.profiles?.avatar_url ?? null,
+          reaction: s.emoji,
+        });
+      }
     }
-  }
+    return out;
+  }, [summaries]);
+
+  const shown = filter === 'all' ? rows : rows.filter((r) => r.reaction === filter);
+  const tabs: { id: Filter; label: string }[] = [
+    { id: 'all', label: `All ${rows.length}` },
+    ...summaries.map((s) => ({ id: s.emoji as Filter, label: `${REACTION_EMOJI[s.emoji]} ${s.count}` })),
+  ];
 
   return (
-    <Modal
-      {...FULLSCREEN_MODAL_PROPS}
+    <ChatPanel
       visible={visible}
-      animationType="fade"
-      onRequestClose={onClose}
+      onClose={onClose}
+      title="Reactions"
+      subtitle={rows.length === 1 ? '1 person' : `${rows.length} people`}
+      maxWidth={380}
     >
-      <View style={styles.modalRoot}>
-        <ModalScrim color="rgba(0,0,0,0.6)" />
-        <Pressable style={styles.backdrop} onPress={onClose}>
-          <Pressable style={styles.card} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.header}>
-              <Text style={styles.title}>
-                Reactions{rows.length ? ` · ${rows.length}` : ''}
-              </Text>
+      {summaries.length > 1 ? (
+        <View style={styles.tabs}>
+          {tabs.map((t) => {
+            const selected = filter === t.id;
+            return (
               <TouchableOpacity
-                onPress={onClose}
-                style={styles.closeBtn}
-                hitSlop={8}
+                key={t.id}
+                onPress={() => setFilter(t.id)}
+                activeOpacity={0.8}
+                style={[styles.tab, selected && styles.tabActive]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
               >
-                <Ionicons name="close" size={14} color={TEXT_MUTED} />
+                <Text style={[styles.tabText, selected && styles.tabTextActive]}>{t.label}</Text>
               </TouchableOpacity>
-            </View>
+            );
+          })}
+        </View>
+      ) : null}
 
-            <FlatList
-              data={rows}
-              keyExtractor={(r) => r.key}
-              contentContainerStyle={styles.list}
-              showsVerticalScrollIndicator={false}
-              ListEmptyComponent={
-                <View style={styles.empty}>
-                  <Text style={styles.emptyText}>No reactions yet</Text>
-                </View>
-              }
-              renderItem={({ item }) => {
-                const isMe = item.userId === currentUserId;
-                return (
-                  <View style={styles.row}>
-                    <View
-                      style={[
-                        styles.avatar,
-                        { backgroundColor: getAvatarColor(item.userId) },
-                      ]}
-                    >
-                      <Text style={styles.avatarText}>
-                        {getInitials(item.name)}
-                      </Text>
-                    </View>
-                    <Text style={styles.name} numberOfLines={1}>
-                      {isMe ? 'You' : item.name}
-                    </Text>
-                    <Text style={styles.emoji}>
-                      {REACTION_EMOJI[item.reaction]}
-                    </Text>
-                  </View>
-                );
-              }}
-            />
-          </Pressable>
-        </Pressable>
-      </View>
-    </Modal>
+      <FlatList
+        data={shown}
+        keyExtractor={(r) => r.key}
+        contentContainerStyle={styles.list}
+        showsVerticalScrollIndicator={false}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Text style={styles.emptyText}>No reactions yet</Text>
+          </View>
+        }
+        renderItem={({ item }) => (
+          <PersonRow
+            id={item.userId}
+            name={item.userId === currentUserId ? 'You' : item.name}
+            avatarUri={item.avatarUri}
+            trailing={<Text style={styles.emoji}>{REACTION_EMOJI[item.reaction]}</Text>}
+          />
+        )}
+      />
+    </ChatPanel>
   );
 }
 
 const styles = StyleSheet.create({
-  modalRoot: { flex: 1 },
-  backdrop: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 32,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 380,
-    maxHeight: '70%',
-    backgroundColor: CHAT_PANEL,
-    borderRadius: CHAT_RADIUS_MODAL,
-    borderWidth: 1,
-    borderColor: CHAT_BORDER,
-    overflow: 'hidden',
-  },
-  header: {
+  tabs: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: CHAT_BORDER,
   },
-  title: { fontSize: 13, fontWeight: '800', color: TEXT_PRIMARY },
-  closeBtn: {
-    width: 26,
-    height: 26,
+  tab: {
+    height: 28,
+    paddingHorizontal: 11,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 9,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: 'rgba(255,255,255,0.04)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(255,255,255,0.07)',
   },
-  list: { paddingHorizontal: 12, paddingVertical: 8 },
-  empty: { paddingVertical: 20, alignItems: 'center' },
-  emptyText: { fontSize: 11, color: TEXT_MUTED, opacity: 0.7 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 8,
-    gap: 10,
-  },
-  avatar: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: { color: '#fff', fontSize: 11, fontWeight: '700' },
-  name: { flex: 1, fontSize: 12.5, fontWeight: '600', color: TEXT_PRIMARY },
-  emoji: { fontSize: 18 },
+  tabActive: { backgroundColor: 'rgba(201,169,110,0.12)', borderColor: 'rgba(201,169,110,0.35)' },
+  tabText: { color: TEXT_MUTED, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  tabTextActive: { color: ACCENT_GOLD, fontWeight: '700' },
+
+  list: { padding: 6 },
+  empty: { paddingVertical: 24, alignItems: 'center' },
+  emptyText: { color: TEXT_MUTED, fontSize: 12.5 },
+  emoji: { color: TEXT_PRIMARY, fontSize: 20 },
 });

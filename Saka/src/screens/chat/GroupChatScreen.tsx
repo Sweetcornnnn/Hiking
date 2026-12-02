@@ -4,20 +4,15 @@ import {
   View,
   Text,
   FlatList,
-  TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-  ActivityIndicator,
   RefreshControl,
-  Alert,
   TextInput,
-  Modal,
   Pressable,
   Animated,
   PanResponder,
   Clipboard,
-  Image,
 } from 'react-native';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -31,23 +26,17 @@ import MessageActionSheet from '../../components/chat/MessageActionSheet';
 import ChatReportModal from '../../components/chat/ChatReportModal';
 import ReactionsList from '../../components/chat/ReactionsList';
 import ProfileCard from '../../components/chat/ProfileCard';
+import ChatPaneHeader, { ChatHeaderButton } from '../../components/chat/ChatPaneHeader';
+import MessageInput from '../../components/chat/MessageInput';
+import { ChatPanel, ChatDialog, MenuRow, PersonRow, ChatPanelButton } from '../../components/chat/ChatPanels';
 import {
   ACCENT_GOLD,
-  TEXT_PRIMARY,
   TEXT_MUTED,
-  CHAT_BG,
   CHAT_PANEL,
-  CHAT_SUBTLE,
   CHAT_BORDER,
-  CHAT_ONLINE,
   CHAT_DANGER,
   CHAT_RADIUS_BTN,
-  CHAT_RADIUS_CARD,
-  CHAT_RADIUS_MODAL,
-  CHAT_FS_BODY,
-  CHAT_FS_META,
 } from '../../theme/designTokens';
-import { getAvatarColor, getInitials } from '../../utils/colors';
 import UserSearch from '../../components/chat/UserSearch';
 import {
   ReactionRow,
@@ -58,7 +47,6 @@ import {
   queueTextMessage,
   subscribeToQueuedMessages,
 } from '../../services/offlineMessageQueue';
-import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../../components/ModalScrim';
 
 type ProfileData = {
   full_name: string | null;
@@ -202,6 +190,22 @@ const REACTIONS_SELECT = `
 const REPLY_THRESHOLD = 56;
 const REPLY_MAX = 76;
 
+// Messages from the same sender within this window read as one run: the name
+// shows on the first bubble, the avatar on the last, and the gap between is tight.
+const RUN_GAP_MS = 5 * 60 * 1000;
+const isSameRun = (
+  a: { sender_id?: string | null; created_at: string; type?: string | null } | null | undefined,
+  b: { sender_id?: string | null; created_at: string; type?: string | null } | null | undefined
+): boolean =>
+  !!a &&
+  !!b &&
+  a.type !== 'system' &&
+  b.type !== 'system' &&
+  !!a.sender_id &&
+  a.sender_id === b.sender_id &&
+  isSameDay(a.created_at, b.created_at) &&
+  Math.abs(new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) < RUN_GAP_MS;
+
 function SwipeableRow({
   onReply,
   disabled,
@@ -317,6 +321,7 @@ export default function GroupChatScreen({
   const [actionTarget, setActionTarget] = useState<Message | null>(null);
   const [reportTarget, setReportTarget] = useState<Message | null>(null);
   const [pendingUnsend, setPendingUnsend] = useState<Message | null>(null);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   const [reactionsByMessage, setReactionsByMessage] = useState<
     Record<number, ReactionRow[]>
@@ -705,10 +710,7 @@ export default function GroupChatScreen({
         )));
       } catch (queueError) {
         setMessages((prev) => prev.filter((msg) => msg.id !== tempId));
-        Alert.alert(
-          'Message not saved',
-          queueError instanceof Error ? queueError.message : 'Unable to save message on this device.',
-        );
+        setNotice({ title: 'Message not saved', message: queueError instanceof Error ? queueError.message : 'Unable to save message on this device.' });
       }
     } finally {
       setSending(false);
@@ -770,7 +772,7 @@ export default function GroupChatScreen({
       setInputText('');
     } catch {
       setMessages(backup);
-      Alert.alert('Error', 'Failed to edit message. Please try again.');
+      setNotice({ title: 'Something went wrong', message: 'Failed to edit message. Please try again.' });
     } finally {
       setSending(false);
     }
@@ -861,7 +863,7 @@ export default function GroupChatScreen({
     } catch (err: any) {
       console.warn('[reaction] failed:', err);
       setReactionsByMessage(backup);
-      Alert.alert('Error', err?.message || 'Failed to react. Please try again.');
+      setNotice({ title: 'Something went wrong', message: err?.message || 'Failed to react. Please try again.' });
     }
   };
 
@@ -891,7 +893,7 @@ export default function GroupChatScreen({
     } catch (err) {
       console.error('[unsend] caught:', err);
       setMessages(backup);
-      Alert.alert('Error', 'Failed to unsend. Please try again.');
+      setNotice({ title: 'Something went wrong', message: 'Failed to unsend. Please try again.' });
     }
   };
 
@@ -1135,6 +1137,7 @@ export default function GroupChatScreen({
         .eq('user_id', user.id);
 
       setShowMenu(false);
+      setShowLeaveConfirm(false);
       setLeaving(false);
       if (embedded && onClose) {
         onClose();
@@ -1143,19 +1146,14 @@ export default function GroupChatScreen({
       }
     } catch {
       setLeaving(false);
-      Alert.alert('Error', 'Failed to leave group. Please try again.');
+      setShowLeaveConfirm(false);
+      setNotice({ title: 'Couldn’t leave the group', message: 'Please try again.' });
     }
   };
 
   const confirmLeaveGroup = () => {
-    Alert.alert(
-      'Leave Group',
-      `Are you sure you want to leave "${group?.name || 'this group'}"?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Leave', style: 'destructive', onPress: handleLeaveGroup },
-      ]
-    );
+    setShowMenu(false);
+    setShowLeaveConfirm(true);
   };
 
   const handleAddMember = async (selectedUser: any) => {
@@ -1213,7 +1211,7 @@ export default function GroupChatScreen({
         message: `${addedName} has been added to the group.`,
       });
     } catch {
-      Alert.alert('Error', 'Failed to add member. Please try again.');
+      setNotice({ title: 'Something went wrong', message: 'Failed to add member. Please try again.' });
     }
   };
 
@@ -1274,6 +1272,10 @@ export default function GroupChatScreen({
       const replyPreview =
         repliedMessage?.content ?? item.reply_to_content ?? 'Original message unavailable';
 
+      const nextMessage = index < messages.length - 1 ? messages[index + 1] : null;
+      const isFirstInGroup = showDateDivider || !isSameRun(previousMessage, item);
+      const isLastInGroup = !isSameRun(item, nextMessage);
+
       const rows = reactionsByMessage[item.id] || [];
       const summaries = summarizeReactions(rows, user?.id);
 
@@ -1300,8 +1302,11 @@ export default function GroupChatScreen({
                   summaries.length > 0 ? () => setReactionsTarget(item.id) : undefined
                 }
                 showReadReceipt={false}
-                showAvatar={true} // <-- CHANGED TO TRUE
-                showSenderHeader={false} // <-- CHANGED TO FALSE
+                isFirstInGroup={isFirstInGroup}
+                isLastInGroup={isLastInGroup}
+                showAvatar={isLastInGroup}
+                reserveAvatarSpace
+                showSenderHeader
                 senderName={senderName}
                 senderColorSeed={item.sender_id}
                 senderAvatarUrl={senderAvatar}
@@ -1326,39 +1331,17 @@ export default function GroupChatScreen({
   const renderMember = ({ item }: { item: GroupMember }) => {
     const profile = normalizeProfile(item.profiles);
     const name = profile?.full_name || profile?.username || 'Unknown';
-
     return (
-      <TouchableOpacity 
-        style={styles.memberItem}
+      <PersonRow
+        id={item.user_id}
+        name={item.user_id === user?.id ? `${name} (you)` : name}
+        avatarUri={profile?.avatar_url}
+        badge={item.role === 'admin' ? 'Admin' : item.role === 'moderator' ? 'Moderator' : undefined}
         onPress={() => {
           setShowMembers(false);
           setProfileUserId(item.user_id);
         }}
-        activeOpacity={0.7}
-      >
-        <View
-          style={[
-            styles.memberAvatar,
-            { backgroundColor: getAvatarColor(item.user_id) },
-          ]}
-        >
-          {profile?.avatar_url ? (
-            <Image source={{ uri: profile.avatar_url }} style={styles.memberAvatarImage} />
-          ) : (
-            <Text style={styles.memberAvatarText}>{getInitials(name)}</Text>
-          )}
-        </View>
-        <View style={styles.memberInfo}>
-          <Text style={styles.memberName}>{name}</Text>
-          <Text style={styles.memberRole}>
-            {item.role === 'admin'
-              ? '👑 Admin'
-              : item.role === 'moderator'
-              ? '🛡️ Moderator'
-              : 'Member'}
-          </Text>
-        </View>
-      </TouchableOpacity>
+      />
     );
   };
 
@@ -1366,7 +1349,6 @@ export default function GroupChatScreen({
     return <ChatLoadingSkeleton variant="messages" />;
   }
 
-  const canSave = inputText.trim().length > 0 && !sending;
   const replyingSenderLabel = replyingTo ? getSenderLabel(replyingTo) : '';
   const isActionTargetMine = !!actionTarget && actionTarget.sender_id === user?.id;
 
@@ -1387,41 +1369,22 @@ export default function GroupChatScreen({
 
   return (
     <Wrapper {...wrapperProps}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={goBack} style={styles.backBtn}>
-          <Ionicons name={embedded ? "close" : "arrow-back"} size={18} color={TEXT_PRIMARY} />
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.headerGroup}
-          onPress={() => setShowMembers(true)}
-        >
-          <View
-            style={[
-              styles.headerAvatar,
-              { backgroundColor: getAvatarColor(groupId || '') },
-            ]}
-          >
-            {group?.avatar_url ? (
-              <Image source={{ uri: group.avatar_url }} style={styles.headerAvatarImage} />
-            ) : (
-              <Ionicons name="people" size={16} color="#fff" />
-            )}
-          </View>
-          <View style={styles.headerGroupInfo}>
-            <Text style={styles.headerName} numberOfLines={1}>
-              {group?.name || 'Group Chat'}
-            </Text>
-            <Text style={styles.headerStatus}>
-              {members.length} member{members.length !== 1 ? 's' : ''}
-            </Text>
-          </View>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.backBtn} onPress={() => setShowMenu(true)}>
-          <Ionicons name="ellipsis-vertical" size={16} color={TEXT_PRIMARY} />
-        </TouchableOpacity>
-      </View>
+      <ChatPaneHeader
+        title={group?.name || 'Group chat'}
+        subtitle={`${members.length} member${members.length !== 1 ? 's' : ''}`}
+        avatar={{ uri: group?.avatar_url, icon: 'people', seed: groupId || '' }}
+        leadingIcon={embedded ? 'close' : 'arrow-back'}
+        leadingLabel={embedded ? 'Close group chat' : 'Back'}
+        onPressLeading={goBack}
+        onPressTitle={() => setShowMembers(true)}
+        right={
+          <ChatHeaderButton
+            icon="ellipsis-vertical"
+            label="Group options"
+            onPress={() => setShowMenu(true)}
+          />
+        }
+      />
 
       {error && (
         <View style={styles.errorBanner}>
@@ -1479,252 +1442,111 @@ export default function GroupChatScreen({
           />
         )}
 
-        {replyingTo && (
-          <View style={styles.replyBar}>
-            <View style={styles.replyBarAccent} />
-            <View style={styles.replyBarText}>
-              <Text style={styles.replyBarLabel}>
-                REPLYING TO {replyingSenderLabel.toUpperCase()}
-              </Text>
-              <Text style={styles.replyBarPreview} numberOfLines={1}>
-                {replyingTo.content}
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={cancelReply}
-              hitSlop={8}
-              style={styles.replyBarClose}
-            >
-              <Ionicons name="close" size={15} color={TEXT_MUTED} />
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {editingMessage && (
-          <View style={styles.editingBar}>
-            <Ionicons name="create-outline" size={13} color={ACCENT_GOLD} />
-            <View style={styles.editingBarText}>
-              <Text style={styles.editingBarLabel}>EDITING MESSAGE</Text>
-              <Text style={styles.editingBarPreview} numberOfLines={1}>
-                {editingMessage.content}
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={cancelEdit}
-              hitSlop={8}
-              style={styles.editingBarClose}
-            >
-              <Ionicons name="close" size={15} color={TEXT_MUTED} />
-            </TouchableOpacity>
-          </View>
-        )}
-
-        <View style={styles.inputContainer}>
-          <View style={styles.inputWrapper}>
-            <TextInput
-              ref={inputRef}
-              value={inputText}
-              onChangeText={setInputText}
-              placeholder={
-                editingMessage
-                  ? 'Edit message...'
-                  : replyingTo
-                  ? 'Reply...'
-                  : 'Type a message...'
-              }
-              placeholderTextColor="rgba(255,255,255,0.28)"
-              style={[styles.input, { color: TEXT_PRIMARY }]}
-              multiline
-              maxLength={1000}
-              editable={!sending}
-            />
-            {inputText.length > 0 && (
-              <TouchableOpacity onPress={() => setInputText('')} style={styles.clearButton}>
-                <Ionicons name="close-circle" size={15} color="rgba(255,255,255,0.3)" />
-              </TouchableOpacity>
-            )}
-          </View>
-
-          <TouchableOpacity
-            onPress={handleSendOrSave}
-            style={[
-              styles.sendButton,
-              { backgroundColor: canSave ? ACCENT_GOLD : 'rgba(255,255,255,0.06)' },
-            ]}
-            disabled={!canSave}
-            activeOpacity={0.85}
-          >
-            {sending ? (
-              <ActivityIndicator size="small" color={CHAT_BG} />
-            ) : (
-              <Ionicons
-                name={editingMessage ? 'checkmark' : 'send'}
-                size={14}
-                color={canSave ? CHAT_BG : 'rgba(255,255,255,0.3)'}
-              />
-            )}
-          </TouchableOpacity>
-        </View>
+        <MessageInput
+          value={inputText}
+          onChangeText={setInputText}
+          onSubmit={handleSendOrSave}
+          sending={sending}
+          inputRef={inputRef}
+          mode={editingMessage ? 'edit' : 'send'}
+          placeholder={
+            editingMessage ? 'Edit message…' : replyingTo ? 'Reply…' : 'Type a message…'
+          }
+          reply={
+            replyingTo
+              ? {
+                  label: replyingSenderLabel === 'You' ? 'yourself' : replyingSenderLabel,
+                  preview: replyingTo.content,
+                  onCancel: cancelReply,
+                }
+              : null
+          }
+          edit={
+            editingMessage
+              ? { preview: editingMessage.content, onCancel: cancelEdit }
+              : null
+          }
+        />
       </KeyboardAvoidingView>
 
-      {/* Members Modal */}
-      <Modal
-        {...FULLSCREEN_MODAL_PROPS}
+      {/* Members */}
+      <ChatPanel
         visible={showMembers}
-        animationType="fade"
-        onRequestClose={() => setShowMembers(false)}
+        onClose={() => setShowMembers(false)}
+        title="Members"
+        subtitle={`${members.length} in this group`}
+        headerRight={
+          <ChatPanelButton
+            icon="person-add-outline"
+            label="Add members"
+            tone="gold"
+            onPress={() => {
+              setShowMembers(false);
+              setShowAddMembers(true);
+            }}
+          />
+        }
       >
-        <View style={styles.modalRoot}>
-          <ModalScrim color="rgba(0,0,0,0.6)" />
-          <Pressable style={styles.modalBackdrop} onPress={() => setShowMembers(false)}>
-            <Pressable style={styles.membersModal} onPress={(e) => e.stopPropagation()}>
-              <View style={styles.modalHeader}>
-                <TouchableOpacity
-                  onPress={() => setShowMembers(false)}
-                  style={styles.modalCloseBtn}
-                >
-                  <Ionicons name="close" size={16} color={TEXT_PRIMARY} />
-                </TouchableOpacity>
-                <Text style={styles.modalTitle}>Members ({members.length})</Text>
-                <TouchableOpacity
-                  onPress={() => {
-                    setShowMembers(false);
-                    setShowAddMembers(true);
-                  }}
-                  style={styles.modalCloseBtn}
-                >
-                  <Ionicons name="person-add" size={14} color={ACCENT_GOLD} />
-                </TouchableOpacity>
-              </View>
+        <FlatList
+          data={members}
+          keyExtractor={(item) => String(item.id)}
+          renderItem={renderMember}
+          contentContainerStyle={{ padding: 6 }}
+          showsVerticalScrollIndicator={false}
+        />
+      </ChatPanel>
 
-              <FlatList
-                data={members}
-                keyExtractor={(item) => String(item.id)}
-                renderItem={renderMember}
-                contentContainerStyle={styles.membersList}
-              />
-            </Pressable>
-          </Pressable>
-        </View>
-      </Modal>
-
-      {/* Menu Modal */}
-      <Modal
-        {...FULLSCREEN_MODAL_PROPS}
+      {/* Group options */}
+      <ChatPanel
         visible={showMenu}
-        animationType="fade"
-        onRequestClose={() => setShowMenu(false)}
+        onClose={() => setShowMenu(false)}
+        title={group?.name || 'Group chat'}
+        subtitle={`${members.length} member${members.length !== 1 ? 's' : ''}`}
+        avatar={{ uri: group?.avatar_url, icon: 'people', seed: groupId || '' }}
+        maxWidth={340}
       >
-        <View style={styles.modalRoot}>
-          <ModalScrim color="rgba(0,0,0,0.6)" />
-          <TouchableOpacity
-            style={styles.menuBackdrop}
-            activeOpacity={1}
-            onPress={() => setShowMenu(false)}
-          >
-            <View style={styles.menuContainer}>
-              <View style={styles.menuHeader}>
-                <View
-                  style={[
-                    styles.menuAvatar,
-                    { backgroundColor: getAvatarColor(groupId || '') },
-                  ]}
-                >
-                  {group?.avatar_url ? (
-                    <Image source={{ uri: group.avatar_url }} style={styles.menuAvatarImage} />
-                  ) : (
-                    <Ionicons name="people" size={18} color="#fff" />
-                  )}
-                </View>
-                <View style={styles.menuHeaderInfo}>
-                  <Text style={styles.menuTitle} numberOfLines={1}>
-                    {group?.name || 'Group Chat'}
-                  </Text>
-                  <Text style={styles.menuSubtitle}>
-                    {members.length} member{members.length !== 1 ? 's' : ''}
-                  </Text>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                style={styles.menuOption}
-                onPress={() => {
-                  setShowMenu(false);
-                  setShowMembers(true);
-                }}
-              >
-                <Ionicons name="people-outline" size={16} color={TEXT_PRIMARY} />
-                <Text style={styles.menuOptionText}>View Members</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.menuOption}
-                onPress={() => {
-                  setShowMenu(false);
-                  setShowAddMembers(true);
-                }}
-              >
-                <Ionicons name="person-add-outline" size={16} color={ACCENT_GOLD} />
-                <Text style={[styles.menuOptionText, { color: ACCENT_GOLD }]}>
-                  Add Members
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.menuOption}
-                onPress={confirmLeaveGroup}
-                disabled={leaving}
-              >
-                {leaving ? (
-                  <ActivityIndicator size="small" color={CHAT_DANGER} />
-                ) : (
-                  <Ionicons name="exit-outline" size={16} color={CHAT_DANGER} />
-                )}
-                <Text style={[styles.menuOptionText, { color: CHAT_DANGER }]}>
-                  Leave Group
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.menuOption, styles.menuCancel]}
-                onPress={() => setShowMenu(false)}
-              >
-                <Text style={[styles.menuOptionText, { color: TEXT_MUTED }]}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          </TouchableOpacity>
+        <View style={{ padding: 8 }}>
+          <MenuRow
+            icon="people-outline"
+            label="View members"
+            onPress={() => {
+              setShowMenu(false);
+              setShowMembers(true);
+            }}
+          />
+          <MenuRow
+            icon="person-add-outline"
+            label="Add members"
+            tone="gold"
+            onPress={() => {
+              setShowMenu(false);
+              setShowAddMembers(true);
+            }}
+          />
+          <MenuRow icon="exit-outline" label="Leave group" tone="danger" onPress={confirmLeaveGroup} />
         </View>
-      </Modal>
+      </ChatPanel>
 
-      {/* Add Members Modal */}
-      <Modal
+      {/* Add members */}
+      <ChatPanel
         visible={showAddMembers}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowAddMembers(false)}
+        onClose={() => setShowAddMembers(false)}
+        title="Add members"
+        subtitle="Search by name, then tap Add"
+        maxWidth={400}
       >
-        <Pressable style={styles.modalBackdrop} onPress={() => setShowAddMembers(false)}>
-          <Pressable style={styles.addMembersModal} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.modalHeader}>
-              <TouchableOpacity
-                onPress={() => setShowAddMembers(false)}
-                style={styles.modalCloseBtn}
-              >
-                <Ionicons name="close" size={16} color={TEXT_PRIMARY} />
-              </TouchableOpacity>
-              <Text style={styles.modalTitle}>Add Members</Text>
-              <View style={{ width: 32 }} />
-            </View>
-
-            <View style={styles.addMembersBody}>
-              <Text style={styles.addMembersHint}>
-                Search and tap a user to add them
-              </Text>
-              <UserSearch onSelect={handleAddMember} />
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        {/* FlatList (not ScrollView) so the results list inside UserSearch doesn't nest in a plain ScrollView */}
+        <FlatList
+          data={[]}
+          keyExtractor={() => 'x'}
+          renderItem={null as any}
+          ListHeaderComponent={<UserSearch onSelect={handleAddMember} />}
+          contentContainerStyle={{ padding: 12 }}
+          keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled
+          showsVerticalScrollIndicator={false}
+        />
+      </ChatPanel>
 
       {/* Unified action sheet */}
       <MessageActionSheet
@@ -1769,57 +1591,36 @@ export default function GroupChatScreen({
         onClose={() => setProfileUserId(null)}
       />
 
-      <Modal
+      <ChatDialog
         visible={notice !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setNotice(null)}
-      >
-        <View style={styles.noticeBackdrop}>
-          <View style={styles.noticeCard} accessibilityLiveRegion="polite">
-            <Text style={styles.noticeTitle}>{notice?.title}</Text>
-            <Text style={styles.noticeText}>{notice?.message}</Text>
-            <TouchableOpacity
-              style={styles.noticeButton}
-              onPress={() => setNotice(null)}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.noticeButtonText}>OK</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-      <Modal
+        onClose={() => setNotice(null)}
+        title={notice?.title ?? ''}
+        message={notice?.message ?? ''}
+        icon="checkmark-circle-outline"
+      />
+      <ChatDialog
         visible={pendingUnsend !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPendingUnsend(null)}
-      >
-        <View style={styles.noticeBackdrop}>
-          <View style={styles.noticeCard} accessibilityLiveRegion="polite">
-            <Text style={styles.noticeTitle}>Unsend this message?</Text>
-            <Text style={styles.noticeText}>
-              This will remove it for everyone in the group.
-            </Text>
-            <View style={styles.confirmActions}>
-              <TouchableOpacity
-                style={styles.cancelNoticeButton}
-                onPress={() => setPendingUnsend(null)}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.cancelNoticeButtonText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.destructiveNoticeButton}
-                onPress={unsendMessage}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.destructiveNoticeButtonText}>Unsend</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+        onClose={() => setPendingUnsend(null)}
+        tone="danger"
+        icon="trash-outline"
+        title="Unsend this message?"
+        message="This will remove it for everyone in the group."
+        confirmLabel="Unsend"
+        cancelLabel="Cancel"
+        onConfirm={unsendMessage}
+      />
+      <ChatDialog
+        visible={showLeaveConfirm}
+        onClose={() => setShowLeaveConfirm(false)}
+        tone="danger"
+        icon="exit-outline"
+        title="Leave this group?"
+        message={`You'll stop receiving messages from "${group?.name || 'this group'}".`}
+        confirmLabel="Leave"
+        cancelLabel="Cancel"
+        loading={leaving}
+        onConfirm={handleLeaveGroup}
+      />
     </Wrapper>
   );
 }
@@ -1829,47 +1630,6 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   loadingText: { fontSize: 11, color: TEXT_MUTED, marginTop: 6 },
 
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: CHAT_BORDER,
-    backgroundColor: CHAT_BG,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  headerGroup: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginLeft: 8,
-    paddingVertical: 4,
-  },
-  headerAvatar: {
-    width: 35,
-    height: 35,
-    borderRadius: 17.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  headerAvatarImage: {
-    width: '100%',
-    height: '100%',
-  },
-  headerGroupInfo: { marginLeft: 9, flex: 1, minWidth: 0 },
-  headerName: { fontSize: 13, fontWeight: '700', color: TEXT_PRIMARY },
-  headerStatus: { fontSize: 10, opacity: 0.75, color: TEXT_MUTED, marginTop: 1 },
 
   errorBanner: {
     backgroundColor: 'rgba(224,112,112,0.10)',
@@ -1881,55 +1641,6 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(224,112,112,0.22)',
   },
   errorText: { color: CHAT_DANGER, fontSize: 11, textAlign: 'center' },
-  noticeBackdrop: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 28,
-    backgroundColor: 'rgba(0,0,0,0.62)',
-  },
-  noticeCard: {
-    width: '100%',
-    maxWidth: 340,
-    padding: 20,
-    borderRadius: CHAT_RADIUS_MODAL,
-    borderWidth: 1,
-    borderColor: CHAT_BORDER,
-    backgroundColor: CHAT_PANEL,
-  },
-  noticeTitle: { color: TEXT_PRIMARY, fontSize: 16, fontWeight: '700', textAlign: 'center' },
-  noticeText: { color: TEXT_MUTED, fontSize: 12, textAlign: 'center', lineHeight: 18, marginTop: 8 },
-  noticeButton: {
-    alignItems: 'center',
-    marginTop: 18,
-    paddingVertical: 10,
-    borderRadius: CHAT_RADIUS_BTN,
-    backgroundColor: ACCENT_GOLD,
-  },
-  noticeButtonText: { color: CHAT_BG, fontSize: 12, fontWeight: '800' },
-  confirmActions: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 18,
-  },
-  cancelNoticeButton: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderRadius: CHAT_RADIUS_BTN,
-    borderWidth: 1,
-    borderColor: CHAT_BORDER,
-    backgroundColor: CHAT_SUBTLE,
-  },
-  cancelNoticeButtonText: { color: TEXT_PRIMARY, fontSize: 12, fontWeight: '700' },
-  destructiveNoticeButton: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderRadius: CHAT_RADIUS_BTN,
-    backgroundColor: CHAT_DANGER,
-  },
-  destructiveNoticeButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
 
   keyboardContainer: { flex: 1 },
   emptyContainer: {
@@ -1991,11 +1702,9 @@ const styles = StyleSheet.create({
     borderColor: CHAT_BORDER,
   },
   datePillText: {
-    fontSize: 9,
-    fontWeight: '800',
+    fontSize: 10.5,
+    fontWeight: '600',
     color: TEXT_MUTED,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
   },
 
   systemMessageContainer: {
@@ -2013,249 +1722,8 @@ const styles = StyleSheet.create({
     opacity: 0.75,
   },
 
-  replyBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
-    backgroundColor: 'rgba(201,169,110,0.06)',
-  },
-  replyBarAccent: {
-    width: 2,
-    alignSelf: 'stretch',
-    borderRadius: 1,
-    backgroundColor: ACCENT_GOLD,
-  },
-  replyBarText: { flex: 1, minWidth: 0 },
-  replyBarLabel: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.9,
-    color: ACCENT_GOLD,
-  },
-  replyBarPreview: {
-    fontSize: 11,
-    color: TEXT_MUTED,
-    marginTop: 1,
-  },
-  replyBarClose: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
 
-  editingBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
-    backgroundColor: 'rgba(201,169,110,0.06)',
-  },
-  editingBarText: { flex: 1, minWidth: 0 },
-  editingBarLabel: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.9,
-    color: ACCENT_GOLD,
-  },
-  editingBarPreview: {
-    fontSize: 11,
-    color: TEXT_MUTED,
-    marginTop: 1,
-  },
-  editingBarClose: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
 
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
-    backgroundColor: CHAT_BG,
-    gap: 8,
-  },
-  inputWrapper: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderRadius: CHAT_RADIUS_BTN,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    paddingLeft: 4,
-    paddingRight: 6,
-    minHeight: 36,
-  },
-  input: {
-    flex: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    fontSize: CHAT_FS_BODY,
-    lineHeight: 16,
-    maxHeight: 96,
-    minHeight: 34,
-  },
-  clearButton: { padding: 4 },
-  sendButton: {
-    width: 34,
-    height: 34,
-    borderRadius: CHAT_RADIUS_BTN,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
 
-  modalBackdrop: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  modalRoot: { flex: 1 },
-  membersModal: {
-    width: '100%',
-    maxWidth: 400,
-    maxHeight: '75%',
-    backgroundColor: CHAT_PANEL,
-    borderRadius: CHAT_RADIUS_CARD,
-    borderWidth: 1,
-    borderColor: CHAT_BORDER,
-    overflow: 'hidden',
-  },
-  addMembersModal: {
-    width: '100%',
-    maxWidth: 400,
-    maxHeight: '75%',
-    backgroundColor: CHAT_PANEL,
-    borderRadius: CHAT_RADIUS_CARD,
-    borderWidth: 1,
-    borderColor: CHAT_BORDER,
-    overflow: 'hidden',
-  },
-  addMembersBody: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 16,
-  },
-  addMembersHint: {
-    fontSize: 11,
-    marginBottom: 10,
-    opacity: 0.7,
-    color: TEXT_MUTED,
-    textAlign: 'center',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: CHAT_BORDER,
-  },
-  modalCloseBtn: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 11,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  modalTitle: { fontSize: 13, fontWeight: '700', color: TEXT_PRIMARY },
-  membersList: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 12 },
-  memberItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 8,
-    gap: 10,
-  },
-  memberAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  memberAvatarImage: {
-    width: '100%',
-    height: '100%',
-  },
-  memberAvatarText: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  memberInfo: { flex: 1 },
-  memberName: { fontSize: 12.5, fontWeight: '600', color: TEXT_PRIMARY },
-  memberRole: { fontSize: 10, marginTop: 1, opacity: 0.7, color: TEXT_MUTED },
 
-  menuBackdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  menuContainer: {
-    backgroundColor: CHAT_PANEL,
-    borderTopLeftRadius: CHAT_RADIUS_MODAL,
-    borderTopRightRadius: CHAT_RADIUS_MODAL,
-    paddingBottom: 26,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
-  },
-  menuHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: CHAT_BORDER,
-    gap: 10,
-  },
-  menuAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  menuAvatarImage: {
-    width: '100%',
-    height: '100%',
-  },
-  menuHeaderInfo: { flex: 1, minWidth: 0 },
-  menuTitle: { fontSize: 13, fontWeight: '700', color: TEXT_PRIMARY },
-  menuSubtitle: { fontSize: 10, marginTop: 1, opacity: 0.7, color: TEXT_MUTED },
-  menuOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 13,
-    gap: 12,
-  },
-  menuOptionText: { fontSize: 13, fontWeight: '600', color: TEXT_PRIMARY },
-  menuCancel: {
-    marginTop: 4,
-    borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
-  },
 });

@@ -1,4 +1,9 @@
 // components/chat/MessageActionSheet.tsx
+//
+// Long-press menu for a message. The old sheet stacked six reactions and up to
+// five 46px rows (about 330px) which doesn't fit a landscape phone. This one is
+// a reaction pill with a row of action tiles under it, around 140px tall, and
+// stays centered on screen. Tap outside, or the back button, to dismiss.
 import React, { useEffect, useRef } from 'react';
 import {
   View,
@@ -12,25 +17,20 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  CHAT_BG,
   CHAT_BORDER,
+  CHAT_BORDER_STRONG,
   CHAT_DANGER,
+  CHAT_PANEL,
   TEXT_PRIMARY,
-  TEXT_MUTED,
 } from '../../theme/designTokens';
 import { REACTION_EMOJI } from '../../utils/reactionTypes';
 import type { ReactionType } from '../../utils/reactionTypes';
-import { FULLSCREEN_MODAL_PROPS } from '../ModalScrim';
+import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../ModalScrim';
+
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 // Order matches Meta's picker: heart, like, haha, wow, sad, angry.
-const REACTIONS: ReactionType[] = [
-  'heart',
-  'like',
-  'haha',
-  'wow',
-  'sad',
-  'angry',
-];
+const REACTIONS: ReactionType[] = ['heart', 'like', 'haha', 'wow', 'sad', 'angry'];
 
 export type MessageActionSheetProps = {
   visible: boolean;
@@ -45,6 +45,8 @@ export type MessageActionSheetProps = {
   onReport?: () => void;
 };
 
+type Action = { key: string; icon: IconName; label: string; onPress: () => void; danger?: boolean };
+
 export default function MessageActionSheet({
   visible,
   isMe,
@@ -57,236 +59,98 @@ export default function MessageActionSheet({
   onCopy,
   onReport,
 }: MessageActionSheetProps) {
-  // Card slide-up + fade
-  const cardAnim = useRef(new Animated.Value(0)).current;
-  // Backdrop fade
-  const backdropAnim = useRef(new Animated.Value(0)).current;
-  // Emoji scale-in animations — one per reaction
-  const emojiAnims = useRef(
-    REACTIONS.map(() => new Animated.Value(0))
-  ).current;
+  const enter = useRef(new Animated.Value(0)).current;
+  const emojiAnims = useRef(REACTIONS.map(() => new Animated.Value(0))).current;
 
   useEffect(() => {
     if (visible) {
-      // Reset
-      cardAnim.setValue(0);
-      backdropAnim.setValue(0);
+      enter.setValue(0);
       emojiAnims.forEach((v) => v.setValue(0));
-
-      // Backdrop fades in fast
-      Animated.timing(backdropAnim, {
+      Animated.timing(enter, {
         toValue: 1,
-        duration: 160,
-        easing: Easing.out(Easing.quad),
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }).start();
-
-      // Card slides up + fades in together
-      Animated.spring(cardAnim, {
-        toValue: 1,
-        speed: 18,
-        bounciness: 6,
-        useNativeDriver: true,
-      }).start();
-
-      // Emoji pop-in, staggered ~35ms apart, all starting slightly after
-      // the card begins moving so the card is visible first.
       Animated.stagger(
-        35,
+        30,
         emojiAnims.map((v) =>
-          Animated.spring(v, {
-            toValue: 1,
-            speed: 16,
-            bounciness: 10,
-            useNativeDriver: true,
-          })
+          Animated.spring(v, { toValue: 1, speed: 18, bounciness: 9, useNativeDriver: true })
         )
       ).start();
     } else {
-      // Fade out on close
-      Animated.parallel([
-        Animated.timing(backdropAnim, {
-          toValue: 0,
-          duration: 120,
-          useNativeDriver: true,
-        }),
-        Animated.timing(cardAnim, {
-          toValue: 0,
-          duration: 140,
-          useNativeDriver: true,
-        }),
-      ]).start();
+      Animated.timing(enter, { toValue: 0, duration: 120, useNativeDriver: true }).start();
     }
-  }, [visible, cardAnim, backdropAnim, emojiAnims]);
+  }, [visible, enter, emojiAnims]);
 
-  const showReply = !!onReply;
-  const showEdit = isMe && !!onEdit;
-  const showCopy = !!onCopy;
-  const showUnsend = isMe && !!onUnsend;
-  const showReport = !isMe && !!onReport;
+  const actions: Action[] = [];
+  if (onReply) actions.push({ key: 'reply', icon: 'arrow-undo-outline', label: 'Reply', onPress: onReply });
+  if (onCopy) actions.push({ key: 'copy', icon: 'copy-outline', label: 'Copy', onPress: onCopy });
+  if (isMe && onEdit) actions.push({ key: 'edit', icon: 'create-outline', label: 'Edit', onPress: onEdit });
+  if (isMe && onUnsend)
+    actions.push({ key: 'unsend', icon: 'trash-outline', label: 'Unsend', onPress: onUnsend, danger: true });
+  if (!isMe && onReport)
+    actions.push({ key: 'report', icon: 'flag-outline', label: 'Report', onPress: onReport, danger: true });
 
-  // Card slide-up: 0 → 1 maps to translateY 40 → 0
-  const cardTranslateY = cardAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [40, 0],
-  });
+  const translateY = enter.interpolate({ inputRange: [0, 1], outputRange: [14, 0] });
 
   return (
-    <Modal
-      {...FULLSCREEN_MODAL_PROPS}
-      visible={visible}
-      animationType="none"
-      onRequestClose={onClose}
-    >
-      {/* Backdrop — own animated fade so it dims in sync with the card */}
-      <Animated.View
-        pointerEvents="box-none"
-        style={[
-          StyleSheet.absoluteFill,
-          { opacity: backdropAnim },
-        ]}
-      >
-        <Pressable style={styles.backdropTap} onPress={onClose} />
-      </Animated.View>
+    <Modal {...FULLSCREEN_MODAL_PROPS} visible={visible} animationType="none" onRequestClose={onClose}>
+      <ModalScrim color="rgba(4,8,13,0.6)" />
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close message options" />
 
-      <View style={styles.backdropLayout} pointerEvents="box-none">
-        <Animated.View
-          style={[
-            styles.card,
-            {
-              opacity: cardAnim,
-              transform: [{ translateY: cardTranslateY }],
-            },
-          ]}
-        >
-          {/* ── Reaction row ── */}
-          <View style={styles.reactionsRow}>
+      <View style={styles.layout} pointerEvents="box-none">
+        <Animated.View style={{ opacity: enter, transform: [{ translateY }], alignItems: 'center', gap: 8 }}>
+          {/* Reactions */}
+          <View style={styles.reactionPill}>
             {REACTIONS.map((r, i) => {
               const active = currentReaction === r;
-              const emojiScale = emojiAnims[i].interpolate({
-                inputRange: [0, 1],
-                outputRange: [0.4, 1],
-              });
               return (
                 <Animated.View
                   key={r}
                   style={{
                     opacity: emojiAnims[i],
-                    transform: [{ scale: emojiScale }],
+                    transform: [
+                      { scale: emojiAnims[i].interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) },
+                    ],
                   }}
                 >
                   <TouchableOpacity
                     onPress={() => onReact(r)}
-                    style={[
-                      styles.reactionBtn,
-                      active && styles.reactionBtnActive,
-                    ]}
+                    style={[styles.reactionBtn, active && styles.reactionBtnActive]}
                     activeOpacity={0.75}
-                    hitSlop={4}
+                    hitSlop={3}
+                    accessibilityRole="button"
+                    accessibilityLabel={`React with ${r}`}
+                    accessibilityState={{ selected: active }}
                   >
-                    <Text style={styles.reactionEmoji}>
-                      {REACTION_EMOJI[r]}
-                    </Text>
+                    <Text style={styles.reactionEmoji}>{REACTION_EMOJI[r]}</Text>
                   </TouchableOpacity>
                 </Animated.View>
               );
             })}
           </View>
 
-          <View style={styles.divider} />
-
-          {/* ── Reply (others' messages) ── */}
-          {showReply && (
-            <TouchableOpacity
-              style={styles.actionRow}
-              onPress={onReply}
-              activeOpacity={0.75}
-            >
-              <Ionicons
-                name="arrow-undo-outline"
-                size={18}
-                color={TEXT_PRIMARY}
-              />
-              <Text style={styles.actionText}>Reply</Text>
-            </TouchableOpacity>
-          )}
-
-          {/* ── Edit (own messages) ── */}
-          {showEdit && (
-            <TouchableOpacity
-              style={styles.actionRow}
-              onPress={onEdit}
-              activeOpacity={0.75}
-            >
-              <Ionicons
-                name="create-outline"
-                size={18}
-                color={TEXT_PRIMARY}
-              />
-              <Text style={styles.actionText}>Edit</Text>
-            </TouchableOpacity>
-          )}
-
-          {/* ── Copy (always) ── */}
-          {showCopy && (
-            <TouchableOpacity
-              style={styles.actionRow}
-              onPress={onCopy}
-              activeOpacity={0.75}
-            >
-              <Ionicons
-                name="copy-outline"
-                size={18}
-                color={TEXT_PRIMARY}
-              />
-              <Text style={styles.actionText}>Copy</Text>
-            </TouchableOpacity>
-          )}
-
-          {/* ── Unsend (own messages) ── */}
-          {showUnsend && (
-            <TouchableOpacity
-              style={styles.actionRow}
-              onPress={onUnsend}
-              activeOpacity={0.75}
-            >
-              <Ionicons
-                name="trash-outline"
-                size={18}
-                color={CHAT_DANGER}
-              />
-              <Text style={[styles.actionText, { color: CHAT_DANGER }]}>
-                Unsend
-              </Text>
-            </TouchableOpacity>
-          )}
-
-          {showReport && (
-            <TouchableOpacity
-              style={styles.actionRow}
-              onPress={onReport}
-              activeOpacity={0.75}
-            >
-              <Ionicons
-                name="flag-outline"
-                size={18}
-                color={CHAT_DANGER}
-              />
-              <Text style={[styles.actionText, { color: CHAT_DANGER }]}>
-                Report
-              </Text>
-            </TouchableOpacity>
-          )}
-
-          <TouchableOpacity
-            style={[styles.actionRow, styles.cancelRow]}
-            onPress={onClose}
-            activeOpacity={0.75}
-          >
-            <Text style={[styles.actionText, { color: TEXT_MUTED }]}>
-              Cancel
-            </Text>
-          </TouchableOpacity>
+          {/* Actions */}
+          {actions.length > 0 ? (
+            <View style={styles.actionCard}>
+              {actions.map((a) => (
+                <TouchableOpacity
+                  key={a.key}
+                  onPress={a.onPress}
+                  style={styles.tile}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={a.label}
+                >
+                  <View style={[styles.tileIcon, a.danger && styles.tileIconDanger]}>
+                    <Ionicons name={a.icon} size={19} color={a.danger ? CHAT_DANGER : TEXT_PRIMARY} />
+                  </View>
+                  <Text style={[styles.tileLabel, a.danger && { color: CHAT_DANGER }]}>{a.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : null}
         </Animated.View>
       </View>
     </Modal>
@@ -294,81 +158,70 @@ export default function MessageActionSheet({
 }
 
 const styles = StyleSheet.create({
-  backdropTap: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-  },
-  backdropLayout: {
-    flex: 1,
+  layout: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+
+  reactionPill: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
-    paddingBottom: 32,
-    paddingHorizontal: 24,
-    backgroundColor: 'transparent',
-  },
-  card: {
-    width: '100%',
-    maxWidth: 340,
-    backgroundColor: CHAT_BG,
-    borderRadius: 16,
+    gap: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: CHAT_PANEL,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
-    borderTopColor: 'rgba(255,255,255,0.10)',
-    borderBottomColor: 'rgba(255,255,255,0.03)',
-    overflow: 'hidden',
+    borderColor: CHAT_BORDER_STRONG,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.4,
-    shadowRadius: 20,
+    shadowRadius: 18,
     elevation: 14,
   },
-
-  // ── Reaction row — 6 emoji, tighter packing ──
-  reactionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
   reactionBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
   },
   reactionBtnActive: {
     backgroundColor: 'rgba(201,169,110,0.18)',
     borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.42)',
+    borderColor: 'rgba(201,169,110,0.45)',
   },
-  reactionEmoji: {
-    fontSize: 22,
-    lineHeight: 26,
-  },
+  reactionEmoji: { fontSize: 24, lineHeight: 28 },
 
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: CHAT_BORDER,
-  },
-
-  actionRow: {
+  actionCard: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-  },
-  actionText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: TEXT_PRIMARY,
-  },
-  cancelRow: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: CHAT_BORDER,
+    flexWrap: 'wrap',
     justifyContent: 'center',
-    paddingVertical: 12,
+    gap: 4,
+    padding: 6,
+    borderRadius: 16,
+    backgroundColor: CHAT_PANEL,
+    borderWidth: 1,
+    borderColor: CHAT_BORDER,
+    borderTopColor: CHAT_BORDER_STRONG,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+    elevation: 12,
   },
+  tile: {
+    width: 78,
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  tileIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+  },
+  tileIconDanger: { backgroundColor: 'rgba(224,112,112,0.12)' },
+  tileLabel: { color: TEXT_PRIMARY, fontSize: 12, fontWeight: '600' },
 });

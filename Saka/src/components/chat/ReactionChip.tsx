@@ -72,8 +72,9 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
     elevation: 2,
   },
-  chipMe: { left: 4 },
-  chipOther: { right: 4 },
+  // Both sit bottom-left, clear of the time shown at the bubble's bottom-right.
+  chipMe: { left: 6 },
+  chipOther: { left: 6 },
   chipMine: {
     borderColor: ACCENT_GOLD,
     backgroundColor: 'rgba(201,169,110,0.12)',

@@ -10,6 +10,8 @@ import { CHAT_BG, CHAT_BORDER, CHAT_PANEL, CHAT_SUBTLE } from '../../theme/desig
 
 type ChatLoadingSkeletonProps = {
   variant: 'messages' | 'conversations';
+  /** In the split view the pane header is drawn by the screen, so the list skeleton skips its own heading. */
+  embedded?: boolean;
 };
 
 const MESSAGE_ROWS = [
@@ -30,7 +32,7 @@ function SkeletonBone({
   return <Animated.View style={[styles.bone, { opacity }, style]} />;
 }
 
-export default function ChatLoadingSkeleton({ variant }: ChatLoadingSkeletonProps) {
+export default function ChatLoadingSkeleton({ variant, embedded = false }: ChatLoadingSkeletonProps) {
   const opacity = useRef(new Animated.Value(0.45)).current;
 
   useEffect(() => {
@@ -47,13 +49,15 @@ export default function ChatLoadingSkeleton({ variant }: ChatLoadingSkeletonProp
   if (variant === 'conversations') {
     return (
       <View style={styles.conversationsContainer} accessibilityLabel="Loading chats">
-        <View style={styles.conversationsHeading}>
-          <View style={styles.headingText}>
-            <SkeletonBone opacity={opacity} style={styles.titleBone} />
-            <SkeletonBone opacity={opacity} style={styles.subtitleBone} />
+        {!embedded && (
+          <View style={styles.conversationsHeading}>
+            <View style={styles.headingText}>
+              <SkeletonBone opacity={opacity} style={styles.titleBone} />
+              <SkeletonBone opacity={opacity} style={styles.subtitleBone} />
+            </View>
+            <SkeletonBone opacity={opacity} style={styles.actionBone} />
           </View>
-          <SkeletonBone opacity={opacity} style={styles.actionBone} />
-        </View>
+        )}
         <SkeletonBone opacity={opacity} style={styles.searchBone} />
         {Array.from({ length: 6 }, (_, index) => (
           <View key={index} style={styles.conversationRow}>
@@ -153,23 +157,21 @@ const styles = StyleSheet.create({
   messagesContainer: {
     flex: 1,
     backgroundColor: CHAT_BG,
-    paddingHorizontal: 12,
-    paddingTop: 10,
   },
   messageHeader: {
-    minHeight: 48,
+    height: 52,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    paddingHorizontal: 12,
     borderBottomWidth: 1,
     borderBottomColor: CHAT_BORDER,
-    paddingBottom: 10,
   },
-  headerAvatar: { width: 34, height: 34, borderRadius: 17 },
+  headerAvatar: { width: 32, height: 32, borderRadius: 16 },
   messageTitleBone: { width: 112, height: 10 },
   messageSubtitleBone: { width: 72, height: 8 },
-  headerActionBone: { width: 28, height: 28, borderRadius: 8 },
-  messageList: { flex: 1, justifyContent: 'flex-end', gap: 12, paddingVertical: 14 },
+  headerActionBone: { width: 30, height: 30, borderRadius: 9 },
+  messageList: { flex: 1, justifyContent: 'flex-end', gap: 12, paddingHorizontal: 12, paddingVertical: 14 },
   messageRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   ownMessageRow: { justifyContent: 'flex-end' },
   messageAvatar: { width: 27, height: 27, borderRadius: 14 },
@@ -196,6 +198,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    paddingHorizontal: 12,
     paddingVertical: 10,
     borderTopWidth: 1,
     borderTopColor: CHAT_BORDER,

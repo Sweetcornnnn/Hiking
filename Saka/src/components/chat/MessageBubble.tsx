@@ -1,25 +1,27 @@
 // components/chat/MessageBubble.tsx
-import React, { memo } from 'react';
-import {
-  View,
-  Text,
-  Image,
-  StyleSheet,
-  TouchableOpacity,
-  useWindowDimensions,
-} from 'react-native';
+//
+// Built for a phone in landscape, where height is the scarce thing:
+//  - Messages from the same person within a few minutes form a "run". Only the
+//    first bubble of a run shows the sender name, only the last shows the avatar,
+//    and the gap inside a run is tight.
+//  - The time sits inside the bubble (bottom right) instead of on its own line,
+//    so a one-line message is one short row, not two.
+//  - Width is a share of the pane (not the window), so bubbles never overflow
+//    the split view.
+//  - Your messages are a soft gold tint, other people's a neutral tint. Text is
+//    always white for contrast.
+import React, { memo, useEffect, useState } from 'react';
+import { View, Text, Image, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   ACCENT_GOLD,
   TEXT_PRIMARY,
   TEXT_MUTED,
   CHAT_BG,
-  CHAT_SUBTLE,
   CHAT_BORDER,
+  CHAT_DANGER,
   CHAT_ONLINE,
-  CHAT_RADIUS_BUBBLE,
   CHAT_FS_BODY,
-  CHAT_FS_META,
 } from '../../theme/designTokens';
 import { getAvatarColor, getInitials } from '../../utils/colors';
 import ReactionChip from './ReactionChip';
@@ -31,6 +33,10 @@ export type MessageBubbleProps = {
   content: string;
   time: string;
   isMe: boolean;
+
+  /** Position inside a run of messages from the same sender. Both default to true (a lone message). */
+  isFirstInGroup?: boolean;
+  isLastInGroup?: boolean;
 
   isRead?: boolean;
   showReadReceipt?: boolean;
@@ -48,12 +54,17 @@ export type MessageBubbleProps = {
   avatarUri?: string | null;
   avatarLabel?: string;
   avatarColorSeed?: string;
+  /** Draw the avatar next to this bubble (other people only). */
   showAvatar?: boolean;
+  /** Keep the avatar's space empty when it is not drawn, so a run stays aligned. */
+  reserveAvatarSpace?: boolean;
+  /** Kept so existing call sites compile; no longer used. */
   avatarOffsetY?: number;
-  disableAvatarLift?: boolean; // kept for API compatibility, no longer used
+  disableAvatarLift?: boolean;
 
   senderName?: string;
   senderColorSeed?: string;
+  /** Show the sender's name above this bubble (other people only). */
   showSenderHeader?: boolean;
   senderAvatarUrl?: string | null;
 
@@ -62,10 +73,40 @@ export type MessageBubbleProps = {
   onLongPressBubble?: () => void;
 };
 
+const AVATAR = 28;
+const R = 16; // outer corner radius
+const R_TIGHT = 5; // corner next to a neighbouring bubble in the same run
+
+function BubbleAvatar({
+  uri,
+  label,
+  seed,
+}: {
+  uri?: string | null;
+  label: string;
+  seed: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const clean = uri?.trim();
+  useEffect(() => setFailed(false), [clean]);
+
+  return (
+    <View style={[styles.avatar, { backgroundColor: getAvatarColor(seed) }]}>
+      {clean && !failed ? (
+        <Image source={{ uri: clean }} style={styles.avatarImage} onError={() => setFailed(true)} />
+      ) : (
+        <Text style={styles.avatarText}>{getInitials(label)}</Text>
+      )}
+    </View>
+  );
+}
+
 function MessageBubbleBase({
   content,
   time,
   isMe,
+  isFirstInGroup = true,
+  isLastInGroup = true,
   isRead = false,
   showReadReceipt = true,
   edited = false,
@@ -80,113 +121,82 @@ function MessageBubbleBase({
   avatarLabel = '?',
   avatarColorSeed = '',
   showAvatar = true,
-  avatarOffsetY = 0,
-  // disableAvatarLift is accepted but unused — avatar sits at bubble bottom
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  disableAvatarLift: _disableAvatarLift = false,
+  reserveAvatarSpace = false,
   senderName = '',
   senderColorSeed = '',
   showSenderHeader = false,
-  senderAvatarUrl: _senderAvatarUrl,
   onPressSender,
   onPressBubble,
   onLongPressBubble,
 }: MessageBubbleProps) {
-  const { width } = useWindowDimensions();
-
-  const reserved = isMe ? 24 : showAvatar ? 40 : 24;
-  const rowAvailableWidth = width - reserved;
-  const bubbleMaxWidth = Math.max(
-    0,
-    Math.min(width * 0.75, rowAvailableWidth)
-  );
-  const replyMaxWidth = width * 0.68;
-
   const hasChip = !!reactionSummaries && reactionSummaries.length > 0;
   const hasLegacyReaction = !hasChip && !!reaction;
   const anyReaction = hasChip || hasLegacyReaction;
 
+  // Corners on the side facing the avatar / edge tighten inside a run.
+  const innerTop = isFirstInGroup ? R : R_TIGHT;
+  const innerBottom = isLastInGroup ? R : R_TIGHT;
+  const cornerStyle = isMe
+    ? { borderTopRightRadius: innerTop, borderBottomRightRadius: innerBottom }
+    : { borderTopLeftRadius: innerTop, borderBottomLeftRadius: innerBottom };
+
+  const nameColor = getAvatarColor(senderColorSeed || avatarColorSeed || senderName);
+  const showName = showSenderHeader && !isMe && !!senderName && isFirstInGroup;
+  const drawAvatar = !isMe && showAvatar;
+  const reserveSpace = !isMe && !showAvatar && reserveAvatarSpace;
+
+  // Reserve room for the time at the end of the last line of text. The time
+  // itself is absolutely positioned, so this invisible run keeps text from
+  // sliding underneath it.
+  const metaChars =
+    time.length +
+    (edited ? 7 : 0) +
+    (isMe && showReadReceipt ? 3 : 0) +
+    (deliveryStatus ? 3 : 0) +
+    2;
+  const spacer = '\u00A0'.repeat(Math.ceil(metaChars * 1.6));
+
   return (
-    <View style={[styles.row, isMe ? styles.rowMe : styles.rowOther]}>
-      {/* Avatar — left column, bottom aligned with bubble */}
-      {!isMe && showAvatar && (
+    <View
+      style={[
+        styles.row,
+        isMe ? styles.rowMe : styles.rowOther,
+        { marginTop: isFirstInGroup ? 6 : 0 },
+      ]}
+    >
+      {drawAvatar ? (
         <TouchableOpacity
           disabled={!onPressSender}
           onPress={onPressSender}
           activeOpacity={0.7}
-          style={[styles.avatarColumn, { transform: [{ translateY: avatarOffsetY }] }]}
+          accessibilityRole="button"
+          accessibilityLabel={`${avatarLabel}'s profile`}
         >
-          <View
-            style={[
-              styles.avatar,
-              { backgroundColor: getAvatarColor(avatarColorSeed) },
-            ]}
-          >
-            {avatarUri ? (
-              <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
-            ) : (
-              <Text style={styles.avatarText}>{getInitials(avatarLabel)}</Text>
-            )}
-          </View>
+          <BubbleAvatar uri={avatarUri} label={avatarLabel} seed={avatarColorSeed || senderColorSeed} />
         </TouchableOpacity>
-      )}
+      ) : reserveSpace ? (
+        <View style={styles.avatarSpacer} />
+      ) : null}
 
-      {/* Message stack: name on top, bubble below */}
       <View
         style={[
           styles.stack,
           isMe ? styles.stackMe : styles.stackOther,
-          { maxWidth: bubbleMaxWidth },
+          anyReaction && styles.stackWithReaction,
         ]}
       >
-        {/* Sender name — top of bubble, text only (no mini avatar) */}
-        {showSenderHeader && !isMe && senderName ? (
+        {showName ? (
           <TouchableOpacity
-            style={styles.senderRow}
             onPress={onPressSender}
             disabled={!onPressSender}
             activeOpacity={0.7}
+            style={styles.nameRow}
           >
-            <Text style={styles.senderName} numberOfLines={1}>
+            <Text style={[styles.senderName, { color: nameColor }]} numberOfLines={1}>
               {senderName}
             </Text>
           </TouchableOpacity>
         ) : null}
-
-        {hasReply && (
-          <>
-            <View
-              style={[
-                styles.replyCaptionRow,
-                { alignSelf: isMe ? 'flex-end' : 'flex-start' },
-              ]}
-            >
-              <Ionicons name="arrow-undo" size={10} color={TEXT_MUTED} />
-              <Text style={styles.replyCaption} numberOfLines={1}>
-                {replyCaption}
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.replyPreview,
-                {
-                  maxWidth: replyMaxWidth,
-                  alignSelf: isMe ? 'flex-end' : 'flex-start',
-                },
-              ]}
-            >
-              <View style={styles.replyPreviewAccent} />
-              <Text
-                style={styles.replyPreviewText}
-                numberOfLines={2}
-                ellipsizeMode="tail"
-              >
-                {replyPreview}
-              </Text>
-            </View>
-          </>
-        )}
 
         <View style={styles.bubbleWrap}>
           <TouchableOpacity
@@ -200,19 +210,45 @@ function MessageBubbleBase({
               style={[
                 styles.bubble,
                 isMe ? styles.bubbleMe : styles.bubbleOther,
-                { maxWidth: bubbleMaxWidth },
-                anyReaction && styles.bubbleWithReaction,
+                cornerStyle,
               ]}
             >
-              <Text
-                style={[
-                  styles.text,
-                  { color: isMe ? CHAT_BG : TEXT_PRIMARY },
-                  isMe && styles.textMe,
-                ]}
-              >
+              {hasReply ? (
+                <View style={styles.quote}>
+                  <View style={styles.quoteBar} />
+                  <View style={styles.quoteText}>
+                    {replyCaption ? (
+                      <Text style={styles.quoteCaption} numberOfLines={1}>
+                        {replyCaption}
+                      </Text>
+                    ) : null}
+                    <Text style={styles.quotePreview} numberOfLines={2}>
+                      {replyPreview}
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
+
+              <Text style={styles.text}>
                 {content}
+                <Text style={styles.spacer}>{spacer}</Text>
               </Text>
+
+              <View style={styles.meta} pointerEvents="none">
+                {edited ? <Text style={styles.metaText}>edited</Text> : null}
+                <Text style={styles.metaText}>{time}</Text>
+                {deliveryStatus === 'pending' ? (
+                  <Ionicons name="time-outline" size={11} color={ACCENT_GOLD} />
+                ) : deliveryStatus === 'failed' ? (
+                  <Ionicons name="alert-circle" size={12} color={CHAT_DANGER} />
+                ) : isMe && showReadReceipt ? (
+                  <Ionicons
+                    name={isRead ? 'checkmark-done' : 'checkmark'}
+                    size={12}
+                    color={isRead ? CHAT_ONLINE : 'rgba(255,255,255,0.45)'}
+                  />
+                ) : null}
+              </View>
             </View>
           </TouchableOpacity>
 
@@ -223,45 +259,10 @@ function MessageBubbleBase({
               isMe={isMe}
             />
           ) : hasLegacyReaction ? (
-            <View
-              style={[
-                styles.reactionBadge,
-                isMe ? styles.reactionBadgeMe : styles.reactionBadgeOther,
-              ]}
-              pointerEvents="none"
-            >
-              <Text style={styles.reactionEmoji}>
-                {REACTION_EMOJI[reaction!]}
-              </Text>
+            <View style={styles.reactionBadge} pointerEvents="none">
+              <Text style={styles.reactionEmoji}>{REACTION_EMOJI[reaction!]}</Text>
             </View>
           ) : null}
-        </View>
-
-        <View
-          style={[
-            styles.footer,
-            { alignSelf: isMe ? 'flex-end' : 'flex-start' },
-          ]}
-          pointerEvents="none"
-        >
-          <Text style={styles.time}>
-            {time}
-            {edited ? ' · edited' : ''}
-          </Text>
-          {deliveryStatus ? (
-            <Text style={styles.deliveryStatus}>
-              {deliveryStatus === 'failed' ? '· retry' : '· queued'}
-            </Text>
-          ) : null}
-          {isMe && showReadReceipt && (
-            <View style={styles.readSlot}>
-              <Ionicons
-                name={isRead ? 'checkmark-done' : 'checkmark'}
-                size={11}
-                color={isRead ? CHAT_ONLINE : 'rgba(255,255,255,0.35)'}
-              />
-            </View>
-          )}
         </View>
       </View>
     </View>
@@ -273,153 +274,103 @@ export const MessageBubble = memo(MessageBubbleBase);
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    alignItems: 'flex-end', // avatar sits at the bottom
+    alignItems: 'flex-end',
     gap: 8,
     alignSelf: 'stretch',
   },
   rowMe: { justifyContent: 'flex-end' },
   rowOther: { justifyContent: 'flex-start' },
 
-  // Avatar column — bottom aligned with the bubble, not the footer
-  avatarColumn: {
-    alignSelf: 'flex-end',
-    marginBottom: 16, // offset so avatar bottom aligns with bubble bottom (footer is ~20px)
-  },
-
   avatar: {
-    width: 25,
-    height: 25,
-    borderRadius: 15,
+    width: AVATAR,
+    height: AVATAR,
+    borderRadius: AVATAR / 2,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarImage: { width: '100%', height: '100%' },
-  avatarText: { color: '#fff', fontSize: 10, fontWeight: '700' },
+  avatarText: { color: '#fff', fontSize: 10.5, fontWeight: '700' },
+  avatarSpacer: { width: AVATAR },
 
-  stack: { flexShrink: 1, minWidth: 0 },
+  // Share of the row, not of the window, so it holds in the split view.
+  stack: { flexShrink: 1, minWidth: 0, maxWidth: '86%' },
   stackMe: { alignItems: 'flex-end' },
-  stackOther: { alignItems: 'flex-start', flexGrow: 1 },
+  stackOther: { alignItems: 'flex-start' },
+  stackWithReaction: { marginBottom: 12 },
 
-  // Sender name — top of bubble, no mini avatar
-  senderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-    marginLeft: 2,
-  },
-  senderName: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: TEXT_PRIMARY,
-    letterSpacing: 0.1,
-    maxWidth: 220,
-  },
-
-  replyCaptionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    marginTop: 4,
-    marginBottom: 2,
-    paddingHorizontal: 2,
-    opacity: 0.55,
-    transform: [{ translateY: 3 }],
-  },
-  replyCaption: { fontSize: 9, fontWeight: '600', color: TEXT_MUTED },
-
-  replyPreview: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    gap: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 5,
-    marginTop: 4,
-    marginBottom: -8,
-    borderRadius: 6,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: CHAT_BORDER,
-  },
-  replyPreviewAccent: {
-    width: 2,
-    borderRadius: 1,
-    backgroundColor: ACCENT_GOLD,
-  },
-  replyPreviewText: {
-    fontSize: 11,
-    marginTop: 2,
-    flexShrink: 1,
-    color: TEXT_MUTED,
-  },
+  nameRow: { marginBottom: 3, marginLeft: 4 },
+  senderName: { fontSize: 11, fontWeight: '700', letterSpacing: 0.1, maxWidth: 220 },
 
   bubbleWrap: { position: 'relative' },
   bubble: {
-    paddingVertical: 7,
+    paddingTop: 7,
+    paddingBottom: 7,
     paddingHorizontal: 11,
-    borderRadius: CHAT_RADIUS_BUBBLE,
     marginVertical: 1,
+    borderRadius: R,
+    borderWidth: 1,
   },
-  bubbleWithReaction: { paddingBottom: 10 },
   bubbleMe: {
-    backgroundColor: ACCENT_GOLD,
-    borderBottomRightRadius: 4,
+    backgroundColor: 'rgba(201,169,110,0.17)',
+    borderColor: 'rgba(201,169,110,0.30)',
   },
   bubbleOther: {
-    backgroundColor: CHAT_SUBTLE,
-    borderBottomLeftRadius: 4,
-    borderWidth: 1,
-    borderColor: CHAT_BORDER,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderColor: 'rgba(255,255,255,0.06)',
   },
+
   text: {
-    fontSize: CHAT_FS_BODY,
-    lineHeight: 17,
+    color: TEXT_PRIMARY,
+    fontSize: Math.max(CHAT_FS_BODY, 13),
+    lineHeight: 18,
     flexShrink: 1,
   },
-  textMe: { fontWeight: '600' },
+  spacer: { color: 'transparent' },
+
+  meta: {
+    position: 'absolute',
+    right: 9,
+    bottom: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  metaText: {
+    fontSize: 10,
+    color: 'rgba(255,255,255,0.5)',
+    fontVariant: ['tabular-nums'],
+  },
+
+  quote: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 7,
+    marginBottom: 6,
+    paddingVertical: 4,
+    paddingRight: 8,
+    paddingLeft: 7,
+    borderRadius: 8,
+    backgroundColor: 'rgba(0,0,0,0.20)',
+  },
+  quoteBar: { width: 2, borderRadius: 1, backgroundColor: ACCENT_GOLD },
+  quoteText: { flexShrink: 1, minWidth: 0 },
+  quoteCaption: { fontSize: 10.5, fontWeight: '700', color: ACCENT_GOLD },
+  quotePreview: { fontSize: 11.5, lineHeight: 15, color: TEXT_MUTED, marginTop: 1 },
 
   reactionBadge: {
     position: 'absolute',
-    bottom: -6,
-    minWidth: 18,
-    height: 18,
+    bottom: -8,
+    left: 6,
+    minWidth: 20,
+    height: 20,
     paddingHorizontal: 3,
-    borderRadius: 9,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: CHAT_BG,
     borderWidth: 1,
     borderColor: CHAT_BORDER,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.25,
-    shadowRadius: 2,
-    elevation: 2,
   },
-  reactionBadgeMe: { right: -2 },
-  reactionBadgeOther: { left: -2 },
   reactionEmoji: { fontSize: 11, lineHeight: 13 },
-
-  footer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 2,
-    gap: 4,
-  },
-  time: {
-    fontSize: CHAT_FS_META,
-    color: TEXT_MUTED,
-    opacity: 0.75,
-    fontVariant: ['tabular-nums'],
-    letterSpacing: 0.2,
-  },
-  deliveryStatus: {
-    fontSize: 9,
-    color: ACCENT_GOLD,
-  },
-  readSlot: {
-    width: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });

@@ -3,16 +3,12 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
-  Modal,
-  Pressable,
   TouchableOpacity,
   StyleSheet,
   Platform,
-  ActivityIndicator,
   RefreshControl,
   FlatList,
-  Alert,
-  Image, // <-- Imported Image
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -24,16 +20,15 @@ import {
   CHAT_BORDER,
   CHAT_ONLINE,
   CHAT_RADIUS_BTN,
-  CHAT_RADIUS_MODAL,
 } from '../../theme/designTokens';
 import UserSearch from '../../components/chat/UserSearch';
 import ChatLoadingSkeleton from '../../components/chat/ChatLoadingSkeleton';
+import { ChatPanel, ChatDialog, MenuRow } from '../../components/chat/ChatPanels';
 import CreateGroupModal from '../../components/chat/CreateGroupModal';
 import { supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../store/authStore';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { getAvatarColor, getInitials } from '../../utils/colors';
-import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../../components/ModalScrim';
 
 type Conversation = {
   id: string;
@@ -78,6 +73,7 @@ export default function PrivateChatScreen({
   const [selectedConversation, setSelectedConversation] =
     useState<Conversation | null>(null);
   const [showActionSheet, setShowActionSheet] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [filter, setFilter] = useState<'all' | 'unread' | 'groups'>('all');
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
@@ -362,6 +358,7 @@ export default function PrivateChatScreen({
 
       await loadConversations(true);
       setShowActionSheet(false);
+      setShowDeleteConfirm(false);
       setSelectedConversation(null);
       setNotice({
         title: 'Success',
@@ -370,7 +367,8 @@ export default function PrivateChatScreen({
           : 'Conversation deleted',
       });
     } catch {
-      Alert.alert('Error', 'Action failed. Please try again.');
+      setShowDeleteConfirm(false);
+      setNotice({ title: 'Couldn’t complete that', message: 'Please try again.' });
     } finally {
       setDeleting(false);
     }
@@ -641,94 +639,56 @@ export default function PrivateChatScreen({
         <CreateGroupModal onClose={() => setShowCreateLocal(false)} />
       )}
 
-      <Modal
-        {...FULLSCREEN_MODAL_PROPS}
+      <ChatPanel
         visible={showActionSheet}
-        animationType="fade"
-        onRequestClose={() => setShowActionSheet(false)}
+        onClose={() => setShowActionSheet(false)}
+        title={selectedConversation?.title ?? ''}
+        subtitle={isSelectedGroup ? 'Group chat' : 'Private chat'}
+        avatar={{
+          seed: selectedConversation ? rowColorKey(selectedConversation) : '',
+          label: selectedConversation?.title,
+          icon: isSelectedGroup ? 'people' : undefined,
+        }}
+        maxWidth={340}
       >
-        <Pressable
-          style={styles.actionBackdrop}
-          onPress={() => setShowActionSheet(false)}
-          accessibilityRole="button"
-          accessibilityLabel="Close conversation actions"
-        >
-          <ModalScrim color="rgba(4,8,13,0.62)" />
-          <Pressable
-            style={styles.actionSheet}
-            onPress={(event) => event.stopPropagation()}
-          >
-            <View style={styles.actionHeader}>
-              <View
-                style={[
-                  styles.actionAvatar,
-                  {
-                    backgroundColor: getAvatarColor(
-                      selectedConversation ? rowColorKey(selectedConversation) : ''
-                    ),
-                  },
-                ]}
-              >
-                <Text style={styles.actionAvatarText}>
-                  {getInitials(selectedConversation?.title || '?')}
-                </Text>
-              </View>
-              <View style={styles.actionHeaderInfo}>
-                <Text style={styles.actionTitle} numberOfLines={1}>
-                  {selectedConversation?.title}
-                </Text>
-                <Text style={styles.actionSubtitle}>
-                  {isSelectedGroup ? 'Group chat' : 'Private chat'}
-                </Text>
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={styles.actionOption}
-              onPress={handleDeleteOrLeave}
-              disabled={deleting}
-            >
-              {deleting ? (
-                <ActivityIndicator size="small" color="#E07070" />
-              ) : (
-                <Ionicons name="trash-outline" size={16} color="#E07070" />
-              )}
-              <Text style={[styles.actionOptionText, { color: '#E07070' }]}>
-                {isSelectedGroup ? 'Delete Chat' : 'Delete Conversation'}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.actionOption, styles.actionCancel]}
-              onPress={() => setShowActionSheet(false)}
-            >
-              <Text style={[styles.actionOptionText, { color: TEXT_PRIMARY }]}>
-                Cancel
-              </Text>
-            </TouchableOpacity>
-          </Pressable>
-        </Pressable>
-      </Modal>
-      <Modal
-        visible={notice !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setNotice(null)}
-      >
-        <View style={styles.noticeBackdrop}>
-          <View style={styles.noticeCard} accessibilityLiveRegion="polite">
-            <Text style={styles.noticeTitle}>{notice?.title}</Text>
-            <Text style={styles.noticeText}>{notice?.message}</Text>
-            <TouchableOpacity
-              style={styles.noticeButton}
-              onPress={() => setNotice(null)}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.noticeButtonText}>OK</Text>
-            </TouchableOpacity>
-          </View>
+        <View style={{ padding: 8 }}>
+          <MenuRow
+            icon="trash-outline"
+            tone="danger"
+            label={isSelectedGroup ? 'Remove from my chats' : 'Delete conversation'}
+            hint={isSelectedGroup ? 'It comes back when someone posts' : 'Deletes it for both of you'}
+            onPress={() => {
+              setShowActionSheet(false);
+              setShowDeleteConfirm(true);
+            }}
+          />
         </View>
-      </Modal>
+      </ChatPanel>
+
+      <ChatDialog
+        visible={showDeleteConfirm}
+        onClose={() => setShowDeleteConfirm(false)}
+        tone="danger"
+        icon="trash-outline"
+        title={isSelectedGroup ? 'Remove this chat?' : 'Delete this conversation?'}
+        message={
+          isSelectedGroup
+            ? 'It will disappear from your list and come back when someone posts. Nothing is deleted for the other members.'
+            : `This permanently deletes every message with ${selectedConversation?.title ?? 'this person'} for both of you. It can't be undone.`
+        }
+        confirmLabel={isSelectedGroup ? 'Remove' : 'Delete'}
+        cancelLabel="Cancel"
+        loading={deleting}
+        onConfirm={handleDeleteOrLeave}
+      />
+
+      <ChatDialog
+        visible={notice !== null}
+        onClose={() => setNotice(null)}
+        title={notice?.title ?? ''}
+        message={notice?.message ?? ''}
+        icon="checkmark-circle-outline"
+      />
     </View>
   );
 }
@@ -926,77 +886,5 @@ const styles = StyleSheet.create({
   },
   errorText: { color: '#E07070', fontSize: 11, textAlign: 'center' },
 
-  noticeBackdrop: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 28,
-    backgroundColor: 'rgba(0,0,0,0.62)',
-  },
-  noticeCard: {
-    width: '100%',
-    maxWidth: 340,
-    padding: 20,
-    borderRadius: CHAT_RADIUS_MODAL,
-    borderWidth: 1,
-    borderColor: CHAT_BORDER,
-    backgroundColor: CHAT_PANEL,
-  },
-  noticeTitle: { color: TEXT_PRIMARY, fontSize: 16, fontWeight: '700', textAlign: 'center' },
-  noticeText: { color: TEXT_MUTED, fontSize: 12, textAlign: 'center', lineHeight: 18, marginTop: 8 },
-  noticeButton: {
-    alignItems: 'center',
-    marginTop: 18,
-    paddingVertical: 10,
-    borderRadius: CHAT_RADIUS_BTN,
-    backgroundColor: ACCENT_GOLD,
-  },
-  noticeButtonText: { color: CHAT_BG, fontSize: 12, fontWeight: '800' },
 
-  actionBackdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  actionSheet: {
-    backgroundColor: CHAT_PANEL,
-    borderTopLeftRadius: CHAT_RADIUS_MODAL,
-    borderTopRightRadius: CHAT_RADIUS_MODAL,
-    paddingBottom: Platform.OS === 'ios' ? 28 : 18,
-    paddingTop: 6,
-    borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
-  },
-  actionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: CHAT_BORDER,
-    gap: 10,
-  },
-  actionAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionAvatarText: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  actionHeaderInfo: { flex: 1, minWidth: 0 },
-  actionTitle: { fontSize: 13, fontWeight: '700', color: TEXT_PRIMARY },
-  actionSubtitle: { fontSize: 10, marginTop: 1, color: TEXT_MUTED, opacity: 0.75 },
-  actionOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 13,
-    gap: 12,
-  },
-  actionOptionText: { fontSize: 13, fontWeight: '600' },
-  actionCancel: {
-    marginTop: 2,
-    borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
-  },
 });

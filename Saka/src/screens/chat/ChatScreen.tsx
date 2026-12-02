@@ -1,251 +1,209 @@
 // screens/ChatScreen.tsx
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+// Landscape-only chat shell, laid out like Manager: rail sidebar on the left,
+// main panel on the right. The main panel is either World chat, or a split of
+// conversation list + open conversation.
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View,
+  Animated,
+  Easing,
+  StyleSheet,
   Text,
   TouchableOpacity,
-  StyleSheet,
+  View,
   useWindowDimensions,
-  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import {
-  CHAT_PANEL,
-  CHAT_ONLINE,
-  CHAT_BORDER,
-  TEXT_PRIMARY,
-  TEXT_MUTED,
   ACCENT_GOLD,
+  CHAT_BG,
+  CHAT_BORDER,
+  TEXT_MUTED,
+  TEXT_PRIMARY,
 } from '../../theme/designTokens';
-import ChatTabs from '../../components/chat/ChatTabs';
-import ChatSidebar, { ChatSidebarTab } from '../../components/chat/ChatSidebar';
+import ChatSidebar, { CHAT_SIDEBAR_WIDTH, ChatSidebarTab } from '../../components/chat/ChatSidebar';
 import CreateGroupModal from '../../components/chat/CreateGroupModal';
 import WorldChatScreen from './WorldChatScreen';
 import PrivateChatScreen from './PrivateChatScreen';
 import ConversationScreen from './ConversationScreen';
 import GroupChatScreen from './GroupChatScreen';
 
-const LIST_NARROW_WIDTH = 280;
-const LIST_WIDE_WIDTH = 400;
+// Horizontal safe padding on each side of the screen (notch / rounded corners).
+const SCREEN_PAD_H = 36;
+
+type ActiveConversation = { type: 'private' | 'group'; id: string };
 
 export default function ChatScreen() {
   const router = useRouter();
-  const { width, height } = useWindowDimensions();
-  const isLandscape = width > height;
+  const { width } = useWindowDimensions();
 
   const [active, setActive] = useState<ChatSidebarTab>('world');
   const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [activeConversation, setActiveConversation] = useState<ActiveConversation | null>(null);
 
-  // Split-view state for landscape
-  const [activeConversation, setActiveConversation] = useState<{
-    type: 'private' | 'group';
-    id: string;
-  } | null>(null);
+  // The list pane takes half the space when nothing is open and shrinks to
+  // make room for the conversation. Sizes follow the screen, not fixed pixels,
+  // so a narrow phone in landscape still has room for the open chat.
+  const available = Math.max(0, width - SCREEN_PAD_H * 2 - CHAT_SIDEBAR_WIDTH);
+  const listWide = Math.round(Math.min(400, Math.max(260, available * 0.5)));
+  const listNarrow = Math.round(Math.min(listWide, Math.max(240, available * 0.38)));
 
-  // Animation value for the list width (0 = wide, 1 = narrow)
-  const listAnim = useRef(new Animated.Value(0)).current;
+  const hasConversation = activeConversation !== null;
+  const listAnim = useRef(new Animated.Value(0)).current; // 0 = wide, 1 = narrow
 
   useEffect(() => {
     Animated.timing(listAnim, {
-      toValue: activeConversation ? 1 : 0,
-      duration: 300,
-      useNativeDriver: false, // Width cannot use native driver
+      toValue: hasConversation ? 1 : 0,
+      duration: 260,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false, // animating width can't use the native driver
     }).start();
-  }, [activeConversation]);
+  }, [hasConversation, listAnim]);
 
-  const handleBack = useCallback(() => {
-    router.back();
-  }, [router]);
-
-  const handleCreateGroup = useCallback(() => {
-    setShowCreateGroup(true);
-  }, []);
-
-  const handleOnlineUserPress = useCallback(
-    (userId: string) => {
-      setActive('private');
-      setActiveConversation({ type: 'private', id: userId });
-    },
-    []
-  );
-
-  // Interpolate width based on animation value
   const listWidth = listAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [LIST_WIDE_WIDTH, LIST_NARROW_WIDTH],
+    outputRange: [listWide, listNarrow],
   });
 
-  // ── Landscape: split layout (Sidebar + Main Content) ──
-  if (isLandscape) {
-    return (
-      <SafeAreaView
-        style={styles.container}
-        edges={['top', 'bottom']}
-      >
-        <View style={styles.shell}>
-          <ChatSidebar
-            active={active}
-            onChange={(tab) => {
-              setActive(tab);
-              setActiveConversation(null);
-            }}
-            onCreateGroup={handleCreateGroup}
-            onBack={handleBack}
-          />
+  const handleBack = useCallback(() => router.back(), [router]);
+  const openCreateGroup = useCallback(() => setShowCreateGroup(true), []);
+  const closeConversation = useCallback(() => setActiveConversation(null), []);
 
-          <View style={styles.center}>
-            {active === 'world' ? (
-              <WorldChatScreen embedded onSelectUser={handleOnlineUserPress} />
-            ) : (
-              <View style={styles.splitPane}>
-                {/* Left: Conversation List (Animated Width) */}
-                <Animated.View
-                  style={[
-                    styles.listPane,
-                    { width: listWidth },
-                    activeConversation && styles.listPaneBorder,
-                  ]}
-                >
-                  <PrivateChatScreen
-                    embedded
-                    maxWidth={LIST_WIDE_WIDTH}
-                    onOpenCreateGroup={handleCreateGroup}
-                    onSelectConversation={setActiveConversation}
-                    activeConversationId={activeConversation?.id}
-                  />
-                </Animated.View>
+  const handleTabChange = useCallback((tab: ChatSidebarTab) => {
+    setActive(tab);
+    setActiveConversation(null);
+  }, []);
 
-                {/* Right: Active Chat OR Welcome State */}
-                <View style={styles.chatPane}>
-                  {activeConversation ? (
-                    activeConversation.type === 'private' ? (
-                      <ConversationScreen
-                        embedded
-                        overrideUserId={activeConversation.id}
-                        onClose={() => setActiveConversation(null)}
-                      />
-                    ) : (
-                      <GroupChatScreen
-                        embedded
-                        overrideGroupId={activeConversation.id}
-                        onClose={() => setActiveConversation(null)}
-                      />
-                    )
-                  ) : (
-                    // ── WELCOME EMPTY STATE ──
-                    <View style={styles.emptyState}>
-                      <View style={styles.emptyIconWrap}>
-                        <Ionicons
-                          name="chatbubbles-outline"
-                          size={48}
-                          color={ACCENT_GOLD}
-                        />
-                      </View>
-                      <Text style={styles.emptyTitle}>Your Messages</Text>
-                      <Text style={styles.emptySubtitle}>
-                        Select a conversation from the list to start chatting,
-                        or search for someone new.
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              </View>
-            )}
-          </View>
-        </View>
+  const handleOnlineUserPress = useCallback((userId: string) => {
+    setActive('private');
+    setActiveConversation({ type: 'private', id: userId });
+  }, []);
 
-        {showCreateGroup && (
-          <CreateGroupModal onClose={() => setShowCreateGroup(false)} />
-        )}
-      </SafeAreaView>
-    );
-  }
-
-  // ── Portrait: original stacked layout with tabs ──
   return (
-    <>
-      <SafeAreaView
-        style={styles.container}
-        edges={['top', 'bottom']}
-      >
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={handleBack}
-            style={styles.backBtn}
-            hitSlop={8}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="arrow-back" size={18} color={TEXT_PRIMARY} />
-          </TouchableOpacity>
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      <View style={styles.shell}>
+        <ChatSidebar
+          active={active}
+          onChange={handleTabChange}
+          onCreateGroup={openCreateGroup}
+          onBack={handleBack}
+        />
 
-          <View style={styles.headerCenter}>
-            <Text style={styles.title} numberOfLines={1}>
-              SAKA Chat
-            </Text>
-            <View style={styles.statusRow}>
-              <View style={styles.statusDot} />
-              <Text style={styles.statusText}>Online</Text>
+        <View style={styles.main}>
+          {active === 'world' ? (
+            <WorldChatScreen embedded onSelectUser={handleOnlineUserPress} />
+          ) : (
+            <View style={styles.split}>
+              {/* Conversation list */}
+              <Animated.View
+                style={[styles.listPane, { width: listWidth }, hasConversation && styles.listPaneDivider]}
+              >
+                <View style={styles.panelHeader}>
+                  <View style={styles.headerText}>
+                    <Text style={styles.panelTitle} numberOfLines={1}>
+                      Messages
+                    </Text>
+                    <Text style={styles.panelSubtitle} numberOfLines={1}>
+                      Find or start a conversation
+                    </Text>
+                  </View>
+                </View>
+                <PrivateChatScreen
+                  embedded
+                  maxWidth={listWide}
+                  onOpenCreateGroup={openCreateGroup}
+                  onSelectConversation={setActiveConversation}
+                  activeConversationId={activeConversation?.id}
+                />
+              </Animated.View>
+
+              {/* Open conversation, or an invitation to pick one */}
+              <View style={styles.chatPane}>
+                {activeConversation ? (
+                  activeConversation.type === 'private' ? (
+                    <ConversationScreen
+                      embedded
+                      overrideUserId={activeConversation.id}
+                      onClose={closeConversation}
+                    />
+                  ) : (
+                    <GroupChatScreen
+                      embedded
+                      overrideGroupId={activeConversation.id}
+                      onClose={closeConversation}
+                    />
+                  )
+                ) : (
+                  <View style={styles.emptyState}>
+                    <View style={styles.emptyIconWrap}>
+                      <Ionicons name="chatbubbles-outline" size={44} color={ACCENT_GOLD} />
+                    </View>
+                    <Text style={styles.emptyTitle}>Pick a conversation</Text>
+                    <Text style={styles.emptySubtitle}>
+                      Choose a chat from the list, or search for someone to message.
+                    </Text>
+                    <TouchableOpacity
+                      onPress={openCreateGroup}
+                      activeOpacity={0.85}
+                      style={styles.emptyAction}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.emptyActionText}>Create a group</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
             </View>
-          </View>
-
-          <TouchableOpacity style={styles.actionBtn} hitSlop={8} activeOpacity={0.85}>
-            <Ionicons name="ellipsis-vertical" size={16} color={TEXT_PRIMARY} />
-          </TouchableOpacity>
-        </View>
-
-        <ChatTabs active={active} onChange={setActive} />
-
-        <View style={styles.content}>
-          {active === 'world' && <WorldChatScreen />}
-          {active === 'private' && (
-            <PrivateChatScreen onOpenCreateGroup={handleCreateGroup} />
           )}
         </View>
-      </SafeAreaView>
+      </View>
 
       {showCreateGroup && (
-        <CreateGroupModal onClose={() => setShowCreateGroup(false)} />
+        <CreateGroupModal
+          onClose={() => setShowCreateGroup(false)}
+          onCreated={(groupId) => {
+            // Open the new group right here in the split view.
+            setActive('private');
+            setActiveConversation({ type: 'group', id: groupId });
+          }}
+        />
       )}
-    </>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingHorizontal: 36, backgroundColor: CHAT_PANEL },
+  screen: { flex: 1, paddingHorizontal: SCREEN_PAD_H, backgroundColor: CHAT_BG },
+  shell: { flex: 1, flexDirection: 'row', backgroundColor: CHAT_BG },
+  main: { flex: 1, minWidth: 0, backgroundColor: CHAT_BG },
 
-  shell: {
-    flex: 1,
-    flexDirection: 'row',
-    backgroundColor: CHAT_PANEL,
-  },
-  center: { flex: 1, minWidth: 0, backgroundColor: CHAT_PANEL },
-  
-  splitPane: {
-    flex: 1,
-    flexDirection: 'row',
-  },
-  listPane: {
-    height: '100%',
-  },
-  listPaneBorder: {
-    borderRightWidth: 1,
-    borderRightColor: CHAT_BORDER,
-  },
-  chatPane: {
-    flex: 1,
-    minWidth: 0,
-    backgroundColor: CHAT_PANEL,
-  },
+  split: { flex: 1, flexDirection: 'row' },
+  listPane: { height: '100%', backgroundColor: CHAT_BG },
+  listPaneDivider: { borderRightWidth: 1, borderRightColor: CHAT_BORDER },
+  chatPane: { flex: 1, minWidth: 0, backgroundColor: CHAT_BG },
 
-  // ── Empty State Styles ──
+  // Same header metrics as Manager's panel header.
+  panelHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 52,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: CHAT_BORDER,
+  },
+  headerText: { flex: 1, minWidth: 0 },
+  panelTitle: { color: TEXT_PRIMARY, fontSize: 14, fontWeight: '700', letterSpacing: -0.1 },
+  panelSubtitle: { color: TEXT_MUTED, fontSize: 10.5, marginTop: 1 },
+
+  // Empty state, same pattern as Manager's.
   emptyState: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 40,
-    backgroundColor: CHAT_PANEL,
+    backgroundColor: CHAT_BG,
   },
   emptyIconWrap: {
     width: 80,
@@ -273,65 +231,13 @@ const styles = StyleSheet.create({
     maxWidth: 280,
     marginBottom: 24,
   },
-
-  header: {
-    height: 52,
-    paddingHorizontal: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomWidth: 1,
-    borderBottomColor: CHAT_BORDER,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+  emptyAction: {
+    paddingVertical: 9,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: 'rgba(201,169,110,0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(201,169,110,0.3)',
   },
-  headerCenter: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-  },
-  title: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: TEXT_PRIMARY,
-    letterSpacing: -0.1,
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginTop: 1,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: CHAT_ONLINE,
-  },
-  statusText: {
-    fontSize: 10,
-    color: TEXT_MUTED,
-    fontWeight: '500',
-    letterSpacing: 0.2,
-  },
-  actionBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  content: { flex: 1, backgroundColor: 'transparent' },
+  emptyActionText: { color: ACCENT_GOLD, fontSize: 12, fontWeight: '700' },
 });

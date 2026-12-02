@@ -1,10 +1,8 @@
 // components/chat/ProfileCard.tsx
 //
-// Redesigned for landscape: a clear identity panel on the left (large avatar,
-// name, presence, bio, stats, one big Message button) and the hiker's
-// mountain showcase on the right. Text is 11px and up (it was 7.5 to 11px),
-// there is a visible close button, and email addresses are no longer shown to
-// other users. Data loading is unchanged.
+// A small, quiet profile sheet: plain avatar, name, presence, one line of stats,
+// a Message button, and the hiker's showcase beside it. No ring around the
+// avatar, no stat boxes, no email. Data loading is unchanged.
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -14,6 +12,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   Image,
+  ScrollView,
   TouchableOpacity,
   useWindowDimensions,
 } from 'react-native';
@@ -30,7 +29,6 @@ import {
   CHAT_OFFLINE,
   CHAT_ONLINE,
   CHAT_PANEL,
-  CHAT_RADIUS_MODAL,
 } from '../../theme/designTokens';
 import { getAvatarColor, getInitials } from '../../utils/colors';
 import { supabase } from '../../lib/supabase';
@@ -43,7 +41,6 @@ type Profile = {
   id: string;
   full_name: string | null;
   username: string | null;
-  email: string | null;
   avatar_url: string | null;
   status: string | null;
   is_online: boolean | null;
@@ -52,8 +49,8 @@ type Profile = {
   bio?: string | null;
 };
 
-const CARD_MAX_WIDTH = 540;
-const CARD_H_MARGIN = 40;
+const CARD_MAX_WIDTH = 420;
+const CARD_H_MARGIN = 48;
 
 const formatLastSeen = (ts: string | null): string => {
   if (!ts) return 'Offline';
@@ -64,15 +61,6 @@ const formatLastSeen = (ts: string | null): string => {
   if (diff < 604_800_000) return `Last seen ${Math.floor(diff / 86_400_000)}d ago`;
   return `Last seen ${new Date(ts).toLocaleDateString()}`;
 };
-
-function Stat({ value, label }: { value: number; label: string }) {
-  return (
-    <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
-    </View>
-  );
-}
 
 export default function ProfileCard({
   userId,
@@ -99,12 +87,9 @@ export default function ProfileCard({
   const insets = useSafeAreaInsets();
 
   const cardWidth = Math.min(windowWidth - insets.left - insets.right - CARD_H_MARGIN, CARD_MAX_WIDTH);
-  // Fits the phone's landscape height instead of a fixed 260px.
-  const cardHeight = Math.min(
-    Math.max(windowHeight - insets.top - insets.bottom - 32, 240),
-    340
-  );
-  const leftWidth = Math.max(170, Math.min(210, Math.round(cardWidth * 0.4)));
+  // Compact: never taller than 232, and always inside the phone's landscape height.
+  const cardHeight = Math.min(Math.max(windowHeight - insets.top - insets.bottom - 40, 200), 232);
+  const leftWidth = Math.round(Math.min(Math.max(cardWidth * 0.38, 136), 156));
 
   useEffect(() => {
     if (!visible || !userId) return;
@@ -119,7 +104,7 @@ export default function ProfileCard({
         const { data, error } = await supabase
           .from('profiles')
           .select(
-            'id, full_name, username, email, avatar_url, status, is_online, last_seen, created_at, bio'
+            'id, full_name, username, avatar_url, status, is_online, last_seen, created_at, bio'
           )
           .eq('id', userId)
           .single();
@@ -197,9 +182,6 @@ export default function ProfileCard({
   const avatarUri = profile?.avatar_url?.trim();
 
   const presence = isOnline ? 'Online' : formatLastSeen(profile?.last_seen || null);
-  const memberSince = profile?.created_at
-    ? new Date(profile.created_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
-    : null;
   const bio = profile?.bio?.trim() || null;
   const customStatus = profile?.status?.trim() || null;
 
@@ -212,6 +194,17 @@ export default function ProfileCard({
   ).size;
 
   const canMessage = !!onMessagePress && !!profile;
+
+  // One quiet line instead of stat boxes: "12 stories · 3 mountains".
+  const statsLine =
+    !journalLoading && !journalError
+      ? [
+          `${journalEntries.length} ${journalEntries.length === 1 ? 'story' : 'stories'}`,
+          mountainCount > 0 ? `${mountainCount} ${mountainCount === 1 ? 'mountain' : 'mountains'}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : null;
 
   return (
     <Modal
@@ -228,7 +221,7 @@ export default function ProfileCard({
         onPress={onClose}
         accessibilityLabel="Close profile"
       >
-        <ModalScrim color="rgba(4,8,13,0.62)" />
+        <ModalScrim color="rgba(4,8,13,0.6)" />
         <Pressable
           style={[styles.card, { width: cardWidth, height: cardHeight }]}
           onPress={(e) => e.stopPropagation()}
@@ -236,11 +229,10 @@ export default function ProfileCard({
           {loading ? (
             <View style={styles.center}>
               <ActivityIndicator size="small" color={ACCENT_GOLD} />
-              <Text style={styles.stateText}>Loading profile…</Text>
             </View>
           ) : error ? (
             <View style={styles.center}>
-              <Ionicons name="alert-circle-outline" size={28} color={CHAT_DANGER} />
+              <Ionicons name="alert-circle-outline" size={24} color={CHAT_DANGER} />
               <Text style={[styles.stateText, { color: CHAT_DANGER }]}>{error}</Text>
               <TouchableOpacity onPress={onClose} style={styles.stateBtn} activeOpacity={0.8}>
                 <Text style={styles.stateBtnText}>Close</Text>
@@ -250,66 +242,52 @@ export default function ProfileCard({
             <View style={styles.inner}>
               {/* ── Identity ── */}
               <View style={[styles.left, { width: leftWidth }]}>
-                <View style={styles.avatarWrap}>
-                  <View
-                    style={[
-                      styles.avatarRing,
-                      { borderColor: avatarColor + '66', backgroundColor: avatarColor + '1F' },
-                    ]}
-                  >
-                    <View style={[styles.avatar, { backgroundColor: avatarColor }]}>
-                      {avatarUri && !avatarFailed ? (
-                        <Image
-                          source={{ uri: avatarUri }}
-                          style={styles.avatarImage}
-                          onError={() => setAvatarFailed(true)}
-                        />
-                      ) : (
-                        <Text style={styles.avatarText}>{getInitials(name)}</Text>
-                      )}
-                    </View>
+                <ScrollView
+                  style={styles.leftScroll}
+                  contentContainerStyle={styles.leftContent}
+                  showsVerticalScrollIndicator={false}
+                  bounces={false}
+                >
+                  <View style={[styles.avatar, { backgroundColor: avatarColor }]}>
+                    {avatarUri && !avatarFailed ? (
+                      <Image
+                        source={{ uri: avatarUri }}
+                        style={styles.avatarImage}
+                        onError={() => setAvatarFailed(true)}
+                      />
+                    ) : (
+                      <Text style={styles.avatarText}>{getInitials(name)}</Text>
+                    )}
                   </View>
-                </View>
 
-                <Text style={styles.name} numberOfLines={2}>
-                  {name}
-                </Text>
-                {handle ? (
-                  <Text style={styles.handle} numberOfLines={1}>
-                    {handle}
+                  <Text style={styles.name} numberOfLines={2}>
+                    {name}
                   </Text>
-                ) : null}
+                  {handle ? (
+                    <Text style={styles.handle} numberOfLines={1}>
+                      {handle}
+                    </Text>
+                  ) : null}
 
-                <View style={styles.presenceRow}>
-                  <View
-                    style={[
-                      styles.presenceDot,
-                      { backgroundColor: isOnline ? CHAT_ONLINE : CHAT_OFFLINE },
-                    ]}
-                  />
-                  <Text style={styles.presenceText} numberOfLines={1}>
-                    {customStatus && isOnline ? customStatus : presence}
-                  </Text>
-                </View>
-
-                {bio ? (
-                  <Text style={styles.bio} numberOfLines={3}>
-                    {bio}
-                  </Text>
-                ) : memberSince ? (
-                  <Text style={styles.bio}>Hiking since {memberSince}</Text>
-                ) : null}
-
-                {!journalLoading && !journalError ? (
-                  <View style={styles.stats}>
-                    <Stat value={journalEntries.length} label={journalEntries.length === 1 ? 'Story' : 'Stories'} />
-                    {mountainCount > 0 ? (
-                      <Stat value={mountainCount} label={mountainCount === 1 ? 'Mountain' : 'Mountains'} />
-                    ) : null}
+                  <View style={styles.presenceRow}>
+                    <View
+                      style={[
+                        styles.presenceDot,
+                        { backgroundColor: isOnline ? CHAT_ONLINE : CHAT_OFFLINE },
+                      ]}
+                    />
+                    <Text style={styles.presenceText} numberOfLines={1}>
+                      {customStatus && isOnline ? customStatus : presence}
+                    </Text>
                   </View>
-                ) : null}
 
-                <View style={{ flex: 1 }} />
+                  {bio ? (
+                    <Text style={styles.bio} numberOfLines={2}>
+                      {bio}
+                    </Text>
+                  ) : null}
+                  {statsLine ? <Text style={styles.stats}>{statsLine}</Text> : null}
+                </ScrollView>
 
                 {canMessage ? (
                   <Pressable
@@ -318,7 +296,7 @@ export default function ProfileCard({
                     accessibilityRole="button"
                     accessibilityLabel={`Message ${name}`}
                   >
-                    <Ionicons name="chatbubble" size={14} color={CHAT_BG} />
+                    <Ionicons name="chatbubble" size={13} color={CHAT_BG} />
                     <Text style={styles.messageBtnText}>Message</Text>
                   </Pressable>
                 ) : null}
@@ -326,24 +304,21 @@ export default function ProfileCard({
 
               {/* ── Showcase ── */}
               <View style={styles.right}>
-                <View style={styles.showcaseHeader}>
-                  <View style={styles.showcaseTitleRow}>
-                    <Ionicons name="trail-sign-outline" size={14} color={ACCENT_GOLD} />
-                    <Text style={styles.showcaseTitle}>Mountain showcase</Text>
-                  </View>
+                <View style={styles.rightHeader}>
+                  <Text style={styles.rightTitle}>Showcase</Text>
                   <TouchableOpacity
                     onPress={onClose}
                     style={styles.closeBtn}
-                    hitSlop={8}
+                    hitSlop={10}
                     activeOpacity={0.8}
                     accessibilityRole="button"
                     accessibilityLabel="Close profile"
                   >
-                    <Ionicons name="close" size={16} color={TEXT_PRIMARY} />
+                    <Ionicons name="close" size={14} color={TEXT_MUTED} />
                   </TouchableOpacity>
                 </View>
 
-                <View style={styles.showcaseContent}>
+                <View style={styles.showcase}>
                   {journalError ? (
                     <View style={styles.center}>
                       <Text style={styles.stateText}>{journalError}</Text>
@@ -369,24 +344,17 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   card: {
     backgroundColor: CHAT_BG,
-    borderRadius: CHAT_RADIUS_MODAL,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: CHAT_BORDER,
-    borderTopColor: 'rgba(201,169,110,0.35)',
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.4,
-    shadowRadius: 28,
-    elevation: 18,
   },
   inner: { flex: 1, flexDirection: 'row' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 },
   stateText: { fontSize: 12, color: TEXT_MUTED, textAlign: 'center' },
   stateBtn: {
-    marginTop: 4,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
     borderRadius: 9,
     backgroundColor: 'rgba(255,255,255,0.06)',
     borderWidth: 1,
@@ -394,105 +362,76 @@ const styles = StyleSheet.create({
   },
   stateBtnText: { color: TEXT_PRIMARY, fontSize: 12, fontWeight: '700' },
 
-  // Identity panel
+  // Identity
   left: {
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingTop: 16,
-    paddingBottom: 14,
+    paddingHorizontal: 12,
+    paddingTop: 14,
+    paddingBottom: 12,
     backgroundColor: CHAT_PANEL,
     borderRightWidth: 1,
     borderRightColor: CHAT_BORDER,
   },
-  avatarWrap: { marginBottom: 10 },
-  avatarRing: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-  },
+  leftScroll: { flex: 1, minHeight: 0 },
+  leftContent: { alignItems: 'center', paddingBottom: 8 },
   avatar: {
-    width: 66,
-    height: 66,
-    borderRadius: 33,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    marginBottom: 8,
   },
   avatarImage: { width: '100%', height: '100%' },
-  avatarText: { color: '#fff', fontSize: 24, fontWeight: '800' },
+  avatarText: { color: '#fff', fontSize: 17, fontWeight: '700' },
 
   name: {
     color: TEXT_PRIMARY,
-    fontSize: 16,
-    fontWeight: '800',
-    letterSpacing: -0.2,
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '700',
     textAlign: 'center',
   },
-  handle: { color: TEXT_MUTED, fontSize: 12, marginTop: 1 },
-  presenceRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
-  presenceDot: { width: 7, height: 7, borderRadius: 4 },
-  presenceText: { color: TEXT_MUTED, fontSize: 12, fontWeight: '500', flexShrink: 1 },
+  handle: { color: TEXT_MUTED, fontSize: 11, marginTop: 1 },
+  presenceRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 5 },
+  presenceDot: { width: 6, height: 6, borderRadius: 3 },
+  presenceText: { color: TEXT_MUTED, fontSize: 11.5, flexShrink: 1 },
   bio: {
-    color: 'rgba(255,255,255,0.72)',
-    fontSize: 12,
-    lineHeight: 17,
+    color: 'rgba(255,255,255,0.66)',
+    fontSize: 11.5,
+    lineHeight: 16,
     textAlign: 'center',
-    marginTop: 10,
+    marginTop: 8,
   },
-
-  stats: {
-    flexDirection: 'row',
-    alignSelf: 'stretch',
-    justifyContent: 'center',
-    gap: 8,
-    marginTop: 12,
-  },
-  stat: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: 'rgba(201,169,110,0.07)',
-    borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.18)',
-  },
-  statValue: { color: ACCENT_GOLD, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  statLabel: { color: TEXT_MUTED, fontSize: 11, marginTop: 1 },
+  stats: { color: 'rgba(255,255,255,0.45)', fontSize: 11, marginTop: 8, textAlign: 'center' },
 
   messageBtn: {
-    alignSelf: 'stretch',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
-    height: 38,
+    gap: 6,
+    height: 34,
     borderRadius: 10,
     backgroundColor: ACCENT_GOLD,
   },
-  messageBtnText: { color: CHAT_BG, fontSize: 13, fontWeight: '800' },
+  messageBtnText: { color: CHAT_BG, fontSize: 12.5, fontWeight: '800' },
 
   // Showcase
-  right: { flex: 1, minWidth: 0, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 12 },
-  showcaseHeader: {
+  right: { flex: 1, minWidth: 0, paddingHorizontal: 12, paddingBottom: 12 },
+  rightHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    height: 40,
   },
-  showcaseTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  showcaseTitle: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700' },
+  rightTitle: { color: TEXT_PRIMARY, fontSize: 12.5, fontWeight: '700' },
   closeBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
+    width: 26,
+    height: 26,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(255,255,255,0.05)',
   },
-  showcaseContent: { flex: 1, minHeight: 0 },
+  showcase: { flex: 1, minHeight: 0 },
 });

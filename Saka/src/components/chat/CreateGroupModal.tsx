@@ -1,9 +1,12 @@
 // components/chat/CreateGroupModal.tsx
+//
+// Two columns for landscape: the group's name and a live avatar on the left,
+// the people picker on the right, and one footer with the next step and the
+// buttons. Group creation logic is unchanged; `onCreated` is new (optional).
 import React, { useState } from 'react';
 import {
   View,
   Text,
-  Modal,
   TextInput,
   TouchableOpacity,
   StyleSheet,
@@ -14,8 +17,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../ModalScrim';
+import AdminModal from '../../admin/AdminModal';
 import {
   ACCENT_GOLD,
   TEXT_PRIMARY,
@@ -23,8 +25,8 @@ import {
   CHAT_BG,
   CHAT_PANEL,
   CHAT_BORDER,
-  CHAT_RADIUS_BTN,
-  CHAT_RADIUS_MODAL,
+  CHAT_BORDER_STRONG,
+  CHAT_DANGER,
 } from '../../theme/designTokens';
 import UserSearch from './UserSearch';
 import SelectedMembers from './SelectedMembers';
@@ -36,8 +38,11 @@ const NAME_MAX = 50;
 
 export default function CreateGroupModal({
   onClose,
+  onCreated,
 }: {
   onClose: () => void;
+  /** Called with the new group's id. When given, the app stays on this screen instead of navigating. */
+  onCreated?: (groupId: string) => void;
 }) {
   const [name, setName] = useState('');
   const [members, setMembers] = useState<any[]>([]);
@@ -47,7 +52,6 @@ export default function CreateGroupModal({
   const [nameFocused, setNameFocused] = useState(false);
   const user = useAuthStore((state) => state.user);
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
 
   const addMember = (member: any) => {
@@ -192,16 +196,20 @@ export default function CreateGroupModal({
     // ── Done ──
     setCreating(false);
     onClose();
-    router.push({
-      pathname: '/chat/GroupChat',
-      params: { groupId: String(group.id) },
-    } as any);
+    if (onCreated) {
+      onCreated(String(group.id));
+    } else {
+      router.push({
+        pathname: '/chat/GroupChat',
+        params: { groupId: String(group.id) },
+      } as any);
+    }
   };
 
   const canCreate =
     name.trim().length > 0 && members.length > 0 && !creating && !!user;
 
-  // ───────── UI-only helpers (no business logic) ─────────
+  // ───────── UI ─────────
   const initials = name
     .trim()
     .split(/\s+/)
@@ -212,11 +220,9 @@ export default function CreateGroupModal({
     .toUpperCase();
 
   const memberCountLabel =
-    members.length === 0
-      ? null
-      : `${members.length} ${members.length === 1 ? 'person' : 'people'} added`;
+    members.length === 0 ? null : `${members.length} added`;
 
-  // Tells the person exactly what is still missing before they can create
+  // Says exactly what is still missing before the group can be created.
   const nextStepHint = creating
     ? null
     : !name.trim()
@@ -225,320 +231,257 @@ export default function CreateGroupModal({
         ? 'Add at least one person to continue'
         : null;
 
-  const listHeader = (
-    <View style={styles.bodyContent}>
-      {/* Group name, with a live preview avatar beside it */}
-      <View style={styles.nameRow}>
-        <View style={[styles.avatar, initials ? styles.avatarActive : null]}>
-          {initials ? (
-            <Text style={styles.avatarText}>{initials}</Text>
-          ) : (
-            <Ionicons name="people" size={20} color={TEXT_MUTED} />
-          )}
-        </View>
+  // Fixed height so the card doesn't jump as people are added.
+  const cardHeight = Math.min(340, windowHeight * 0.86);
 
-        <View style={styles.nameCol}>
-          <View style={styles.labelRow}>
-            <Text style={styles.label}>Group name</Text>
-            <Text
-              style={[
-                styles.counter,
-                name.length >= NAME_MAX - 5 && styles.counterWarn,
-              ]}
-            >
-              {name.length}/{NAME_MAX}
-            </Text>
-          </View>
-          <View
-            style={[styles.inputRow, nameFocused && styles.inputRowFocused]}
-          >
-            <TextInput
-              placeholder="e.g. Design Team"
-              placeholderTextColor="rgba(255,255,255,0.32)"
-              value={name}
-              onChangeText={setName}
-              onFocus={() => setNameFocused(true)}
-              onBlur={() => setNameFocused(false)}
-              maxLength={NAME_MAX}
-              style={styles.input}
-              returnKeyType="done"
-              accessibilityLabel="Group name"
-            />
-            {name.length > 0 && (
-              <TouchableOpacity
-                onPress={() => setName('')}
-                hitSlop={10}
-                style={styles.clearBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Clear group name"
-              >
-                <Ionicons
-                  name="close-circle"
-                  size={18}
-                  color="rgba(255,255,255,0.35)"
-                />
-              </TouchableOpacity>
-            )}
-          </View>
-        </View>
-      </View>
-
-      {/* Members */}
-      <View style={styles.section}>
-        <View style={styles.labelRow}>
-          <Text style={styles.label}>Add people</Text>
-          {memberCountLabel && (
-            <View style={styles.countPill}>
-              <Text style={styles.countPillText}>{memberCountLabel}</Text>
-            </View>
-          )}
-        </View>
-        <UserSearch onSelect={addMember} />
-      </View>
-
-      {members.length > 0 && (
-        <View style={styles.section}>
+  const peopleColumn = (
+    <View style={styles.peopleContent}>
+      <UserSearch onSelect={addMember} />
+      {members.length > 0 ? (
+        <View style={styles.selectedWrap}>
           <SelectedMembers members={members} onRemove={removeMember} />
         </View>
+      ) : (
+        <Text style={styles.peopleEmpty}>People you add will show up here.</Text>
       )}
     </View>
   );
 
   return (
-    <Modal
-      {...FULLSCREEN_MODAL_PROPS}
-      visible
-      animationType="fade"
-      onRequestClose={onClose}
-    >
-      <View style={styles.backdrop}>
-        <ModalScrim color="rgba(5,9,14,0.7)" />
-        <TouchableOpacity
-          style={StyleSheet.absoluteFill}
-          activeOpacity={1}
-          onPress={onClose}
-        />
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={[
-            styles.keyboardWrap,
-            { paddingTop: insets.top, paddingBottom: insets.bottom },
-          ]}
-          pointerEvents="box-none"
-        >
-          <View
-            style={[
-              styles.card,
-              {
-                // Fixed height: the card never grows or shrinks
-                height: Math.min(
-                  540,
-                  windowHeight * 0.86 - insets.top - insets.bottom,
-                ),
-              },
-            ]}
-          >
-            <View style={styles.header}>
-              <TouchableOpacity
-                onPress={onClose}
-                style={styles.headerBtn}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-              >
-                <Ionicons name="close" size={18} color={TEXT_PRIMARY} />
-              </TouchableOpacity>
-              <View style={styles.titleWrap}>
-                <Text style={styles.title}>New group</Text>
-                <Text style={styles.subtitle}>
-                  You'll be the admin. Add the people you want to chat with.
+    <AdminModal visible onClose={onClose} locked={creating}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.kav}
+      >
+        <View style={[styles.card, { height: cardHeight }]}>
+          <View style={styles.header}>
+            <View style={styles.headerIcon}>
+              <Ionicons name="people" size={16} color={ACCENT_GOLD} />
+            </View>
+            <View style={styles.headerText}>
+              <Text style={styles.title}>New group</Text>
+              <Text style={styles.subtitle}>You'll be the admin.</Text>
+            </View>
+            <TouchableOpacity
+              onPress={onClose}
+              disabled={creating}
+              style={styles.closeBtn}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
+              <Ionicons name="close" size={16} color={TEXT_PRIMARY} />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.body}>
+            {/* Left: the group itself */}
+            <View style={styles.leftCol}>
+              <View style={[styles.avatar, initials ? styles.avatarActive : null]}>
+                {initials ? (
+                  <Text style={styles.avatarText}>{initials}</Text>
+                ) : (
+                  <Ionicons name="people" size={26} color={TEXT_MUTED} />
+                )}
+              </View>
+
+              <View style={styles.labelRow}>
+                <Text style={styles.label}>Group name</Text>
+                <Text style={[styles.counter, name.length >= NAME_MAX - 5 && styles.counterWarn]}>
+                  {name.length}/{NAME_MAX}
                 </Text>
               </View>
-              <View style={styles.headerBtnSpacer} />
+              <View style={[styles.inputRow, nameFocused && styles.inputRowFocused]}>
+                <TextInput
+                  placeholder="e.g. Pulag weekend crew"
+                  placeholderTextColor="rgba(255,255,255,0.32)"
+                  value={name}
+                  onChangeText={setName}
+                  onFocus={() => setNameFocused(true)}
+                  onBlur={() => setNameFocused(false)}
+                  maxLength={NAME_MAX}
+                  style={styles.input}
+                  returnKeyType="done"
+                  accessibilityLabel="Group name"
+                />
+                {name.length > 0 ? (
+                  <TouchableOpacity
+                    onPress={() => setName('')}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear group name"
+                  >
+                    <Ionicons name="close-circle" size={18} color="rgba(255,255,255,0.35)" />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
             </View>
 
-            {/* FlatList (not ScrollView) so the lists inside UserSearch /
-                SelectedMembers don't nest in a plain ScrollView */}
-            <FlatList
-              data={[]}
-              keyExtractor={() => 'x'}
-              renderItem={null as any}
-              ListHeaderComponent={listHeader}
-              style={styles.body}
-              scrollEnabled
-              nestedScrollEnabled
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-            />
+            {/* Right: the people */}
+            <View style={styles.rightCol}>
+              <View style={styles.labelRow}>
+                <Text style={styles.label}>Add people</Text>
+                {memberCountLabel ? (
+                  <View style={styles.countPill}>
+                    <Text style={styles.countPillText}>{memberCountLabel}</Text>
+                  </View>
+                ) : null}
+              </View>
+              {/* FlatList (not ScrollView) so the list inside UserSearch doesn't nest in a plain ScrollView */}
+              <FlatList
+                data={[]}
+                keyExtractor={() => 'x'}
+                renderItem={null as any}
+                ListHeaderComponent={peopleColumn}
+                style={styles.peopleScroll}
+                nestedScrollEnabled
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+              />
+            </View>
+          </View>
 
-            <View style={styles.errorWrap}>
-            {error && (
-              <View
-                style={styles.errorBanner}
-                accessibilityRole="alert"
-                accessibilityLiveRegion="polite"
-              >
-                <Ionicons name="alert-circle" size={16} color="#E07070" />
-                <Text style={styles.errorText}>{error}</Text>
+          <View style={styles.footer}>
+            {error ? (
+              <View style={styles.footerMsg} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                <Ionicons name="alert-circle" size={15} color={CHAT_DANGER} />
+                <Text style={[styles.footerMsgText, { color: CHAT_DANGER }]} numberOfLines={2}>
+                  {error}
+                </Text>
                 <TouchableOpacity
                   onPress={() => setError(null)}
                   hitSlop={10}
                   accessibilityRole="button"
                   accessibilityLabel="Dismiss error"
                 >
-                  <Ionicons name="close" size={16} color="#E07070" />
+                  <Ionicons name="close" size={15} color={CHAT_DANGER} />
                 </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.footerMsg}>
+                {nextStepHint ? (
+                  <>
+                    <Ionicons name="information-circle-outline" size={15} color={TEXT_MUTED} />
+                    <Text style={styles.footerMsgText} numberOfLines={1}>
+                      {nextStepHint}
+                    </Text>
+                  </>
+                ) : null}
               </View>
             )}
-            </View>
 
-            <View style={[styles.footer, { paddingBottom: 12 }]}>
-              {nextStepHint && (
-                <View style={styles.hintRow}>
-                  <Ionicons
-                    name="information-circle-outline"
-                    size={15}
-                    color={TEXT_MUTED}
-                  />
-                  <Text style={styles.hintText}>{nextStepHint}</Text>
-                </View>
+            <TouchableOpacity
+              onPress={onClose}
+              disabled={creating}
+              style={styles.cancelBtn}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel"
+            >
+              <Text style={styles.cancelText}>Cancel</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={createGroup}
+              disabled={!canCreate}
+              style={[styles.createBtn, !canCreate && styles.createDisabled]}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Create group"
+              accessibilityState={{ disabled: !canCreate, busy: creating }}
+            >
+              {creating ? (
+                <>
+                  <ActivityIndicator size="small" color={CHAT_BG} />
+                  <Text style={styles.createText}>Creating…</Text>
+                </>
+              ) : (
+                <>
+                  <Ionicons name="checkmark" size={16} color={CHAT_BG} />
+                  <Text style={styles.createText}>Create group</Text>
+                </>
               )}
-
-              <View style={styles.footerButtons}>
-                <TouchableOpacity
-                  onPress={onClose}
-                  style={[styles.footerBtn, styles.footerCancel]}
-                  disabled={creating}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                  accessibilityLabel="Cancel"
-                >
-                  <Text style={styles.footerCancelText}>Cancel</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={createGroup}
-                  style={[
-                    styles.footerBtn,
-                    styles.footerPrimary,
-                    !canCreate && styles.footerPrimaryDisabled,
-                  ]}
-                  disabled={!canCreate}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                  accessibilityLabel="Create group"
-                  accessibilityState={{ disabled: !canCreate, busy: creating }}
-                >
-                  {creating ? (
-                    <>
-                      <ActivityIndicator size="small" color="#fff" />
-                      <Text style={styles.footerPrimaryTextDisabled}>
-                        Creating…
-                      </Text>
-                    </>
-                  ) : (
-                    <>
-                      <Ionicons
-                        name="checkmark"
-                        size={16}
-                        color={canCreate ? CHAT_BG : 'rgba(255,255,255,0.4)'}
-                      />
-                      <Text
-                        style={[
-                          styles.footerPrimaryText,
-                          !canCreate && styles.footerPrimaryTextDisabled,
-                        ]}
-                      >
-                        Create group
-                      </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </View>
+            </TouchableOpacity>
           </View>
-        </KeyboardAvoidingView>
-      </View>
-    </Modal>
+        </View>
+      </KeyboardAvoidingView>
+    </AdminModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-  },
-  keyboardWrap: {
-    width: '100%',
-    maxHeight: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
+  kav: { width: '100%', alignItems: 'center' },
   card: {
     width: '100%',
-    maxWidth: 420,
-    alignSelf: 'center',
+    maxWidth: 720,
     backgroundColor: CHAT_PANEL,
-    borderRadius: CHAT_RADIUS_MODAL,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
+    borderColor: CHAT_BORDER_STRONG,
+    borderTopColor: 'rgba(201,169,110,0.42)',
     overflow: 'hidden',
   },
 
-  // ── Header ──
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 10,
+    height: 52,
     paddingHorizontal: 12,
-    paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: CHAT_BORDER,
   },
-  headerBtn: {
-    width: 34,
-    height: 34,
+  headerIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: 'rgba(201,169,110,0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.09)',
+    borderColor: 'rgba(201,169,110,0.3)',
   },
-  headerBtnSpacer: { width: 34, height: 34 },
-  titleWrap: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
-  title: { fontSize: 16, fontWeight: '700', color: TEXT_PRIMARY },
-  subtitle: {
-    marginTop: 1,
-    fontSize: 11,
-    color: TEXT_MUTED,
-    textAlign: 'center',
-  },
-
-  // ── Body ──
-  body: { flex: 1 },
-  errorWrap: { paddingHorizontal: 16 },
-  bodyContent: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
-
-  nameRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
-  nameCol: { flex: 1 },
-  avatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
+  headerText: { flex: 1, minWidth: 0 },
+  title: { color: TEXT_PRIMARY, fontSize: 14, fontWeight: '700' },
+  subtitle: { color: TEXT_MUTED, fontSize: 11, marginTop: 1 },
+  closeBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+
+  body: { flex: 1, flexDirection: 'row' },
+  leftCol: {
+    width: '40%',
+    padding: 14,
+    borderRightWidth: 1,
+    borderRightColor: CHAT_BORDER,
+    backgroundColor: 'rgba(255,255,255,0.015)',
+  },
+  rightCol: { flex: 1, minWidth: 0, paddingTop: 14, paddingHorizontal: 14 },
+
+  avatar: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignSelf: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
     backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.1)',
   },
   avatarActive: {
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderColor: ACCENT_GOLD,
+    backgroundColor: 'rgba(201,169,110,0.14)',
+    borderColor: 'rgba(201,169,110,0.5)',
   },
-  avatarText: { fontSize: 16, fontWeight: '700', color: ACCENT_GOLD },
+  avatarText: { color: ACCENT_GOLD, fontSize: 20, fontWeight: '800' },
 
   labelRow: {
     flexDirection: 'row',
@@ -546,91 +489,71 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 6,
   },
-  label: { fontSize: 12, fontWeight: '600', color: TEXT_PRIMARY },
-  counter: { fontSize: 11, color: TEXT_MUTED },
-  counterWarn: { color: '#E0B070' },
-  countPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.07)',
-  },
-  countPillText: { fontSize: 11, fontWeight: '600', color: ACCENT_GOLD },
-
+  label: { color: TEXT_MUTED, fontSize: 12, fontWeight: '700' },
+  counter: { color: TEXT_MUTED, fontSize: 11, fontVariant: ['tabular-nums'] },
+  counterWarn: { color: ACCENT_GOLD },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 42,
-    borderRadius: CHAT_RADIUS_BTN,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    gap: 6,
+    height: 40,
     paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
   },
-  inputRowFocused: {
-    borderColor: ACCENT_GOLD,
-    backgroundColor: 'rgba(255,255,255,0.07)',
-  },
-  input: { flex: 1, fontSize: 14, color: TEXT_PRIMARY, paddingVertical: 0 },
-  clearBtn: { marginLeft: 6 },
-  section: { marginTop: 14 },
+  inputRowFocused: { borderColor: 'rgba(201,169,110,0.5)' },
+  input: { flex: 1, color: TEXT_PRIMARY, fontSize: 13.5, paddingVertical: 6 },
 
-  errorBanner: {
-    marginBottom: 8,
+  countPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 2,
+    borderRadius: 10,
+    backgroundColor: 'rgba(201,169,110,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(201,169,110,0.3)',
+  },
+  countPillText: { color: ACCENT_GOLD, fontSize: 11, fontWeight: '700' },
+
+  peopleScroll: { flex: 1 },
+  peopleContent: { paddingBottom: 12 },
+  selectedWrap: { marginTop: 12 },
+  peopleEmpty: { color: TEXT_MUTED, fontSize: 12, marginTop: 14, textAlign: 'center' },
+
+  footer: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: CHAT_RADIUS_BTN,
-    backgroundColor: 'rgba(224,112,112,0.10)',
-    borderWidth: 1,
-    borderColor: 'rgba(224,112,112,0.25)',
-  },
-  errorText: { color: '#E07070', fontSize: 12, flex: 1, lineHeight: 18 },
-
-  // ── Footer ──
-  footer: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    gap: 8,
+    paddingVertical: 10,
     borderTopWidth: 1,
     borderTopColor: CHAT_BORDER,
-    backgroundColor: CHAT_PANEL,
   },
-  hintRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  hintText: { fontSize: 12, color: TEXT_MUTED, flex: 1 },
-  footerButtons: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  footerBtn: {
-    height: 42,
+  footerMsg: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
+  footerMsgText: { flexShrink: 1, color: TEXT_MUTED, fontSize: 12 },
+  cancelBtn: {
+    height: 38,
+    paddingHorizontal: 16,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 6,
-    paddingHorizontal: 16,
-    borderRadius: CHAT_RADIUS_BTN,
-  },
-  footerCancel: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
     backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
   },
-  footerCancelText: { color: TEXT_PRIMARY, fontWeight: '600', fontSize: 14 },
-  footerPrimary: { flex: 1.6, backgroundColor: ACCENT_GOLD },
-  footerPrimaryDisabled: { backgroundColor: 'rgba(255,255,255,0.07)' },
-  footerPrimaryText: { color: CHAT_BG, fontWeight: '700', fontSize: 14 },
-  footerPrimaryTextDisabled: {
-    color: 'rgba(255,255,255,0.45)',
-    fontWeight: '600',
-    fontSize: 14,
+  cancelText: { color: TEXT_PRIMARY, fontSize: 12.5, fontWeight: '600' },
+  createBtn: {
+    minWidth: 140,
+    height: 38,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: ACCENT_GOLD,
   },
+  createDisabled: { opacity: 0.4 },
+  createText: { color: CHAT_BG, fontSize: 12.5, fontWeight: '800' },
 });

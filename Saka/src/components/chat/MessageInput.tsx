@@ -1,97 +1,242 @@
 // components/chat/MessageInput.tsx
-import React, { useState, useRef } from 'react';
+// The one composer for every chat. It owns its container (padding, top border,
+// background), so screens render it directly with no wrapper.
+//
+// Two ways to use it:
+//  - Simple (World chat): pass `onSend`. It keeps the text itself and clears it after sending.
+//  - Controlled (private and group chat): pass `value`, `onChangeText` and `onSubmit`,
+//    plus optional `reply` / `edit` to show the context bar above the input.
+import React, { useRef, useState } from 'react';
 import {
-  View,
+  ActivityIndicator,
+  Animated,
+  Platform,
+  StyleSheet,
+  Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
-  Animated,
+  View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   ACCENT_GOLD,
-  TEXT_PRIMARY,
-  TEXT_MUTED,
   CHAT_BG,
-  CHAT_SUBTLE,
   CHAT_BORDER,
-  CHAT_RADIUS_BTN,
   CHAT_FS_BODY,
+  CHAT_RADIUS_BTN,
+  TEXT_MUTED,
+  TEXT_PRIMARY,
 } from '../../theme/designTokens';
+
+type ContextBarProps = {
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  preview: string;
+  onCancel: () => void;
+  cancelLabel: string;
+};
+
+function ContextBar({ icon, label, preview, onCancel, cancelLabel }: ContextBarProps) {
+  return (
+    <View style={styles.contextBar}>
+      <Ionicons name={icon} size={13} color={ACCENT_GOLD} />
+      <View style={styles.contextText}>
+        <Text style={styles.contextLabel} numberOfLines={1}>
+          {label}
+        </Text>
+        <Text style={styles.contextPreview} numberOfLines={1}>
+          {preview}
+        </Text>
+      </View>
+      <TouchableOpacity
+        onPress={onCancel}
+        hitSlop={8}
+        style={styles.contextClose}
+        accessibilityRole="button"
+        accessibilityLabel={cancelLabel}
+      >
+        <Ionicons name="close" size={15} color={TEXT_MUTED} />
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+export type MessageInputProps = {
+  /** Simple mode: called with the trimmed text. The input clears itself. */
+  onSend?: (text: string) => void;
+  /** false shows "Sign in to chat" and disables the input. */
+  allowSend?: boolean;
+
+  /** Controlled mode: supply value + onChangeText + onSubmit. */
+  value?: string;
+  onChangeText?: (text: string) => void;
+  onSubmit?: () => void;
+
+  sending?: boolean;
+  /** 'edit' swaps the send icon for a checkmark. */
+  mode?: 'send' | 'edit';
+  placeholder?: string;
+  inputRef?: React.Ref<TextInput>;
+
+  /** Who is being replied to ("Sarah", "yourself") and a preview of the message. */
+  reply?: { label: string; preview: string; onCancel: () => void } | null;
+  edit?: { preview: string; onCancel: () => void } | null;
+};
 
 export default function MessageInput({
   onSend,
   allowSend = true,
-}: {
-  onSend: (t: string) => void;
-  allowSend?: boolean;
-}) {
-  const [text, setText] = useState('');
+  value,
+  onChangeText,
+  onSubmit,
+  sending = false,
+  mode = 'send',
+  placeholder,
+  inputRef,
+  reply = null,
+  edit = null,
+}: MessageInputProps) {
+  const [internalText, setInternalText] = useState('');
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
+  const controlled = value !== undefined;
+  const text = controlled ? value : internalText;
+  const setText = (next: string) => {
+    if (controlled) onChangeText?.(next);
+    else setInternalText(next);
+  };
+
+  const canSend = allowSend && !sending && text.trim().length > 0;
+
   const send = () => {
-    if (!text.trim()) return;
+    if (!canSend) return;
     Animated.sequence([
       Animated.spring(scaleAnim, { toValue: 0.9, useNativeDriver: true, speed: 40 }),
       Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true, speed: 40 }),
     ]).start();
 
-    onSend(text.trim());
-    setText('');
+    if (controlled) {
+      onSubmit?.();
+    } else {
+      onSend?.(text.trim());
+      setInternalText('');
+    }
   };
 
-  const isTextEmpty = !text.trim();
+  const resolvedPlaceholder =
+    placeholder ?? (allowSend ? 'Type a message…' : 'Sign in to chat');
 
   return (
-    <View style={styles.wrap}>
-      <View style={styles.inputContainer}>
-        <TextInput
-          value={text}
-          onChangeText={setText}
-          placeholder={allowSend ? 'Type a message…' : 'Sign in to chat'}
-          placeholderTextColor="rgba(255,255,255,0.28)"
-          editable={allowSend}
-          style={[styles.input, { color: TEXT_PRIMARY }]}
-          multiline
-          maxLength={1000}
+    <View>
+      {reply ? (
+        <ContextBar
+          icon="arrow-undo-outline"
+          label={`Replying to ${reply.label}`}
+          preview={reply.preview}
+          onCancel={reply.onCancel}
+          cancelLabel="Cancel reply"
         />
-        {!isTextEmpty && (
-          <TouchableOpacity
-            onPress={() => setText('')}
-            style={styles.clearBtn}
-            hitSlop={6}
-          >
-            <Ionicons name="close-circle" size={15} color="rgba(255,255,255,0.3)" />
-          </TouchableOpacity>
-        )}
-      </View>
+      ) : null}
+      {edit ? (
+        <ContextBar
+          icon="create-outline"
+          label="Editing message"
+          preview={edit.preview}
+          onCancel={edit.onCancel}
+          cancelLabel="Cancel edit"
+        />
+      ) : null}
 
-      <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-        <TouchableOpacity
-          onPress={send}
-          style={[
-            styles.btn,
-            {
-              backgroundColor:
-                isTextEmpty || !allowSend ? 'rgba(255,255,255,0.06)' : ACCENT_GOLD,
-            },
-          ]}
-          disabled={isTextEmpty || !allowSend}
-          activeOpacity={0.85}
-        >
-          <Ionicons
-            name="send"
-            size={14}
-            color={isTextEmpty || !allowSend ? 'rgba(255,255,255,0.3)' : CHAT_BG}
+      <View style={styles.wrap}>
+        <View style={styles.inputContainer}>
+          <TextInput
+            ref={inputRef}
+            value={text}
+            onChangeText={setText}
+            placeholder={resolvedPlaceholder}
+            placeholderTextColor="rgba(255,255,255,0.28)"
+            editable={allowSend && !sending}
+            style={[styles.input, { color: TEXT_PRIMARY }]}
+            multiline
+            maxLength={1000}
           />
-        </TouchableOpacity>
-      </Animated.View>
+          {text.length > 0 && allowSend ? (
+            <TouchableOpacity
+              onPress={() => setText('')}
+              style={styles.clearBtn}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Clear message"
+            >
+              <Ionicons name="close-circle" size={15} color="rgba(255,255,255,0.3)" />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+          <TouchableOpacity
+            onPress={send}
+            style={[
+              styles.sendBtn,
+              { backgroundColor: canSend ? ACCENT_GOLD : 'rgba(255,255,255,0.06)' },
+            ]}
+            disabled={!canSend}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={mode === 'edit' ? 'Save changes' : 'Send message'}
+          >
+            {sending ? (
+              <ActivityIndicator size="small" color={CHAT_BG} />
+            ) : (
+              <Ionicons
+                name={mode === 'edit' ? 'checkmark' : 'send'}
+                size={14}
+                color={canSend ? CHAT_BG : 'rgba(255,255,255,0.3)'}
+              />
+            )}
+          </TouchableOpacity>
+        </Animated.View>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  contextBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: CHAT_BORDER,
+    backgroundColor: 'rgba(201,169,110,0.06)',
+  },
+  contextText: { flex: 1, minWidth: 0 },
+  contextLabel: { fontSize: 10.5, fontWeight: '700', color: ACCENT_GOLD },
+  contextPreview: { fontSize: 11, color: TEXT_MUTED, marginTop: 1 },
+  contextClose: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+
+  wrap: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: Platform.OS === 'ios' ? 8 : 10,
+    borderTopWidth: 1,
+    borderTopColor: CHAT_BORDER,
+    backgroundColor: CHAT_BG,
+  },
   inputContainer: {
     flex: 1,
     flexDirection: 'row',
@@ -114,7 +259,7 @@ const styles = StyleSheet.create({
     minHeight: 34,
   },
   clearBtn: { padding: 4 },
-  btn: {
+  sendBtn: {
     width: 34,
     height: 34,
     borderRadius: CHAT_RADIUS_BTN,

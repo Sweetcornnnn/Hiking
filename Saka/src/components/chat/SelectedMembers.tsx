@@ -16,7 +16,7 @@ export default function SelectedMembers({
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.label}>Selected ({members.length})</Text>
+      <Text style={styles.label}>Selected · {members.length}</Text>
       <View style={styles.chipContainer}>
         {members.map((m) => {
           const color = getAvatarColor(m.id);
@@ -31,9 +31,11 @@ export default function SelectedMembers({
               <TouchableOpacity
                 onPress={() => onRemove(m.id)}
                 style={styles.removeBtn}
-                hitSlop={6}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${m.name}`}
               >
-                <Ionicons name="close" size={11} color="rgba(255,255,255,0.65)" />
+                <Ionicons name="close" size={13} color="rgba(255,255,255,0.7)" />
               </TouchableOpacity>
             </View>
           );
@@ -45,36 +47,28 @@ export default function SelectedMembers({
 
 const styles = StyleSheet.create({
   wrap: { marginTop: 4 },
-  label: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: TEXT_MUTED,
-    marginBottom: 6,
-    opacity: 0.75,
-    letterSpacing: 0.9,
-    textTransform: 'uppercase',
-  },
+  label: { fontSize: 12, fontWeight: '700', color: TEXT_MUTED, marginBottom: 8 },
   chipContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: 3,
-    paddingRight: 6,
-    paddingVertical: 3,
+    paddingLeft: 4,
+    paddingRight: 8,
+    paddingVertical: 4,
     borderRadius: 999,
-    gap: 5,
+    gap: 6,
     borderWidth: 1,
     backgroundColor: 'rgba(255,255,255,0.04)',
     maxWidth: 180,
   },
   chipAvatar: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipAvatarText: { color: '#fff', fontSize: 9, fontWeight: '700' },
-  chipName: { fontSize: 11.5, fontWeight: '600', color: TEXT_PRIMARY, flexShrink: 1 },
-  removeBtn: { padding: 1, marginLeft: 1 },
+  chipAvatarText: { color: '#fff', fontSize: 10, fontWeight: '700' },
+  chipName: { fontSize: 12.5, fontWeight: '600', color: TEXT_PRIMARY, flexShrink: 1 },
+  removeBtn: { padding: 2, marginLeft: 1 },
 });

@@ -10,6 +10,9 @@ import {
   ScrollView,
   useWindowDimensions,
   ActivityIndicator,
+  Animated,
+  Easing,
+  AccessibilityInfo,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -61,6 +64,297 @@ type ViewId =
   | 'weather'
   | 'location'
   | 'emergency';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// In-card Weather and Location panes. The right panel is only ~340×225, so each
+// pane is a compact dashboard: a hero line, a row of stat tiles, and one action.
+// ─────────────────────────────────────────────────────────────────────────────
+type LastLocation = ReturnType<typeof useLocationTracking>['lastLocation'];
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+const PANE_GOLD = '#C9A96E';
+const PANE_GREEN = '#6FAF8A';
+
+function weatherIconFor(description: string): IconName {
+  const d = description.toLowerCase();
+  if (/thunder|storm/.test(d)) return 'thunderstorm-outline';
+  if (/snow|sleet|ice/.test(d)) return 'snow-outline';
+  if (/rain|drizzle|shower/.test(d)) return 'rainy-outline';
+  if (/fog|mist|haze|smoke/.test(d)) return 'cloud-outline';
+  if (/few|scatter|partly|broken/.test(d)) return 'partly-sunny-outline';
+  if (/overcast|cloud/.test(d)) return 'cloudy-outline';
+  if (/clear|sun/.test(d)) return 'sunny-outline';
+  return 'partly-sunny-outline';
+}
+
+const sentenceCase = (text: string) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : text);
+
+function Stat({ label, value, unit, first }: { label: string; value: string; unit?: string; first?: boolean }) {
+  return (
+    <View style={[paneStyles.stat, !first && paneStyles.statDivider]}>
+      <Text style={paneStyles.statValue} maxFontSizeMultiplier={TIGHT_FONT_CAP} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+        {value}
+        {unit ? <Text style={paneStyles.statUnit}>{unit}</Text> : null}
+      </Text>
+      <Text style={paneStyles.statLabel} maxFontSizeMultiplier={TIGHT_FONT_CAP} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+function PaneState({
+  icon,
+  title,
+  body,
+  loading,
+  actionLabel,
+  onAction,
+}: {
+  icon: IconName;
+  title?: string;
+  body: string;
+  loading?: boolean;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <View style={paneStyles.state}>
+      {loading ? (
+        <ActivityIndicator size="small" color={PANE_GOLD} />
+      ) : (
+        <View style={paneStyles.stateIcon}>
+          <Ionicons name={icon} size={20} color={PANE_GOLD} />
+        </View>
+      )}
+      {title ? (
+        <Text style={paneStyles.stateTitle} maxFontSizeMultiplier={BODY_FONT_CAP}>
+          {title}
+        </Text>
+      ) : null}
+      <Text style={paneStyles.stateBody} maxFontSizeMultiplier={BODY_FONT_CAP}>
+        {body}
+      </Text>
+      {actionLabel && onAction ? (
+        <TouchableOpacity style={paneStyles.primaryBtn} onPress={onAction} activeOpacity={0.85} accessibilityRole="button">
+          <Text style={paneStyles.primaryBtnText} maxFontSizeMultiplier={TIGHT_FONT_CAP}>
+            {actionLabel}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+}
+
+function WeatherPane({
+  weather,
+  loading,
+  error,
+  mountainName,
+  onRefresh,
+  onOpenFull,
+}: {
+  weather: WeatherCondition | null;
+  loading: boolean;
+  error: string | null;
+  mountainName: string | null;
+  onRefresh: () => void;
+  onOpenFull: () => void;
+}) {
+  return (
+    <View style={paneStyles.content}>
+      <View style={paneStyles.body}>
+        {loading && !weather ? (
+          <PaneState icon="cloud-outline" loading body="Loading weather…" />
+        ) : weather ? (
+          <>
+            <View style={paneStyles.topRow}>
+              <View style={paneStyles.topMain}>
+                <Text style={paneStyles.bigValue} maxFontSizeMultiplier={TIGHT_FONT_CAP} numberOfLines={1}>
+                  {Math.round(weather.temperature)}
+                  <Text style={paneStyles.bigUnit}>°C</Text>
+                </Text>
+                <Text style={paneStyles.subtle} maxFontSizeMultiplier={TIGHT_FONT_CAP} numberOfLines={1}>
+                  {sentenceCase(weather.description)}
+                  {mountainName ? `  ·  ${mountainName}` : ''}
+                </Text>
+              </View>
+              <Ionicons name={weatherIconFor(weather.description)} size={38} color={PANE_GOLD} />
+            </View>
+
+            <View style={paneStyles.statsRow}>
+              <Stat first label="Feels like" value={`${Math.round(weather.feelsLike)}`} unit="°" />
+              <Stat label="Humidity" value={`${weather.humidity}`} unit="%" />
+              <Stat label="Wind" value={weather.windSpeed.toFixed(1)} unit=" m/s" />
+              <Stat label="Rain" value={weather.precipitationMm.toFixed(1)} unit=" mm" />
+            </View>
+
+            <Text style={paneStyles.note} maxFontSizeMultiplier={TIGHT_FONT_CAP} numberOfLines={2}>
+              <Text style={paneStyles.noteStrong}>Trail advice  </Text>
+              {weatherService.getWeatherSafetyAdvice(weather)}
+            </Text>
+          </>
+        ) : (
+          <PaneState
+            icon="cloud-offline-outline"
+            title="Weather unavailable"
+            body={error || 'Weather data is not available right now.'}
+            actionLabel="Try again"
+            onAction={onRefresh}
+          />
+        )}
+      </View>
+
+      <View style={paneStyles.footer}>
+        <TouchableOpacity
+          style={paneStyles.iconBtn}
+          onPress={onRefresh}
+          disabled={loading}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Refresh weather"
+        >
+          {loading ? (
+            <ActivityIndicator size="small" color={PANE_GOLD} />
+          ) : (
+            <Ionicons name="refresh" size={14} color="rgba(255,255,255,0.7)" />
+          )}
+        </TouchableOpacity>
+        <TouchableOpacity style={paneStyles.mainBtn} onPress={onOpenFull} activeOpacity={0.8} accessibilityRole="button">
+          <Text style={paneStyles.mainBtnText} maxFontSizeMultiplier={TIGHT_FONT_CAP}>
+            Full weather
+          </Text>
+          <Ionicons name="arrow-forward" size={12} color={PANE_GOLD} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+function LocationPane({
+  location,
+  loading,
+  trackingActive,
+  permissionGranted,
+  onRequestPermission,
+  onOpen,
+}: {
+  location: LastLocation;
+  loading: boolean;
+  trackingActive: boolean;
+  permissionGranted: boolean;
+  onRequestPermission: () => void;
+  onOpen: () => void;
+}) {
+  // A soft ring pulses around the status dot while tracking is on (skipped for reduce-motion).
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!trackingActive) {
+      pulse.setValue(0);
+      return;
+    }
+    let loop: Animated.CompositeAnimation | null = null;
+    let alive = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((reduce) => {
+        if (!alive || reduce) return;
+        loop = Animated.loop(
+          Animated.timing(pulse, { toValue: 1, duration: 1800, easing: Easing.out(Easing.quad), useNativeDriver: true })
+        );
+        loop.start();
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      loop?.stop();
+    };
+  }, [trackingActive, pulse]);
+
+  const stats: { label: string; value: string; unit?: string }[] = [];
+  if (location?.accuracy != null) stats.push({ label: 'Accuracy', value: `±${location.accuracy.toFixed(0)}`, unit: ' m' });
+  if (location?.altitude != null) stats.push({ label: 'Altitude', value: location.altitude.toFixed(0), unit: ' m' });
+  if (location?.speed != null) stats.push({ label: 'Speed', value: location.speed.toFixed(1), unit: ' m/s' });
+
+  return (
+    <View style={paneStyles.content}>
+      <View style={paneStyles.body}>
+        {!permissionGranted && !location ? (
+          <PaneState
+            icon="location-outline"
+            title="Location access is off"
+            body="Allow location to see your coordinates and track your hike."
+            actionLabel="Allow access"
+            onAction={onRequestPermission}
+          />
+        ) : loading && !location ? (
+          <PaneState icon="location-outline" loading body="Acquiring GPS…" />
+        ) : location ? (
+          <>
+            <View style={paneStyles.topRow}>
+              <View style={paneStyles.topMain}>
+                <Text style={paneStyles.subtle} maxFontSizeMultiplier={TIGHT_FONT_CAP}>
+                  Current position
+                </Text>
+                <Text style={paneStyles.coords} maxFontSizeMultiplier={BODY_FONT_CAP} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  {location.latitude.toFixed(4)}°, {location.longitude.toFixed(4)}°
+                </Text>
+              </View>
+              <View style={paneStyles.status}>
+                <View style={paneStyles.dotWrap}>
+                  {trackingActive ? (
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[
+                        paneStyles.dotRing,
+                        {
+                          opacity: pulse.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 0.6, 0] }),
+                          transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 2.4] }) }],
+                        },
+                      ]}
+                    />
+                  ) : null}
+                  <View style={[paneStyles.dot, { backgroundColor: trackingActive ? PANE_GREEN : 'rgba(255,255,255,0.3)' }]} />
+                </View>
+                <Text style={[paneStyles.statusText, trackingActive && { color: PANE_GREEN }]} maxFontSizeMultiplier={TIGHT_FONT_CAP} numberOfLines={1}>
+                  {trackingActive ? 'Tracking on' : 'Tracking off'}
+                </Text>
+              </View>
+            </View>
+
+            {stats.length > 0 ? (
+              <View style={paneStyles.statsRow}>
+                {stats.map((s, i) => (
+                  <Stat key={s.label} first={i === 0} {...s} />
+                ))}
+              </View>
+            ) : null}
+
+            <Text style={paneStyles.note} maxFontSizeMultiplier={TIGHT_FONT_CAP} numberOfLines={2}>
+              {trackingActive
+                ? 'Tracking is on. Remember to turn it off when your hike ends.'
+                : 'Tracking is not on. Start it when you begin your hike and turn it off when you finish.'}
+            </Text>
+          </>
+        ) : (
+          <PaneState
+            icon="navigate-outline"
+            title="No position yet"
+            body="Open the tracker and start tracking to see your GPS coordinates."
+          />
+        )}
+      </View>
+
+      <View style={paneStyles.footer}>
+        <TouchableOpacity style={paneStyles.mainBtn} onPress={onOpen} activeOpacity={0.8} accessibilityRole="button">
+          <Text style={paneStyles.mainBtnText} maxFontSizeMultiplier={TIGHT_FONT_CAP}>
+            Open tracker
+          </Text>
+          <Ionicons name="arrow-forward" size={12} color={PANE_GOLD} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
 
 export default function ProfileCard({
   visible,
@@ -523,7 +817,7 @@ export default function ProfileCard({
 
                   <TouchableOpacity
                     style={styles.miniBtn}
-                    onPress={() => openScreen('location')}
+                    onPress={() => setView('location')}
                     activeOpacity={0.8}
                     accessibilityRole="button"
                     accessibilityLabel="Open Location"
@@ -582,89 +876,27 @@ export default function ProfileCard({
             )}
 
 {view === 'weather' && (
-              <ScrollView
-                style={styles.paneScroll}
-                contentContainerStyle={styles.tabPaneContent}
-                showsVerticalScrollIndicator={false}
-              >
-                <Ionicons name="cloud-outline" size={28} color="rgba(201,169,110,0.5)" />
-                <Text style={styles.tabPaneTitle} maxFontSizeMultiplier={BODY_FONT_CAP}>Weather</Text>
-                {weatherLoading ? (
-                  <View style={styles.weatherStatusRow}>
-                    <ActivityIndicator size="small" color="#C9A96E" />
-                    <Text style={styles.weatherStatusText} maxFontSizeMultiplier={BODY_FONT_CAP}>Loading weather...</Text>
-                  </View>
-                ) : weather ? (
-                  <>
-                    <Text style={styles.weatherTitle} maxFontSizeMultiplier={BODY_FONT_CAP}>{weather.description}</Text>
-                    <Text style={styles.weatherValue} maxFontSizeMultiplier={BODY_FONT_CAP}>{weather.temperature.toFixed(1)}°C</Text>
-                    <Text style={styles.weatherDetails} maxFontSizeMultiplier={BODY_FONT_CAP}>
-                      Feels like {weather.feelsLike.toFixed(1)}°C · Humidity {weather.humidity}% · Wind {weather.windSpeed.toFixed(1)} m/s
-                    </Text>
-                    <Text style={styles.weatherAdvice} maxFontSizeMultiplier={BODY_FONT_CAP}>
-                      {weatherService.getWeatherSafetyAdvice(weather)}
-                    </Text>
-                  </>
-                ) : (
-                  <Text style={styles.weatherDetails} maxFontSizeMultiplier={BODY_FONT_CAP}>
-                    {weatherError || 'Weather data not available.'}
-                  </Text>
-                )}
-                <TouchableOpacity
-                  style={styles.tabPaneBtn}
-                  onPress={() => { closeCard(); router.push('/Weather'); }}
-                >
-                  <Text style={styles.tabPaneBtnText} maxFontSizeMultiplier={TIGHT_FONT_CAP}>Open Full Weather</Text>
-                  <Ionicons name="arrow-forward" size={11} color="#C9A96E" />
-                </TouchableOpacity>
-              </ScrollView>
+              <WeatherPane
+                weather={weather}
+                loading={weatherLoading}
+                error={weatherError}
+                mountainName={selectedMountain?.name ?? null}
+                onRefresh={() => {
+                  if (selectedMountain) void loadWeather(selectedMountain);
+                }}
+                onOpenFull={() => openScreen('weather')}
+              />
             )}
 
-{view === 'location' && (
-              <ScrollView
-                style={styles.paneScroll}
-                contentContainerStyle={styles.tabPaneContent}
-                showsVerticalScrollIndicator={false}
-              >
-                <Ionicons name="location-outline" size={28} color="rgba(201,169,110,0.5)" />
-                <Text style={styles.tabPaneTitle} maxFontSizeMultiplier={BODY_FONT_CAP}>Location</Text>
-                {locationLoading && !lastLocation ? (
-                  <View style={styles.weatherStatusRow}>
-                    <ActivityIndicator size="small" color="#C9A96E" />
-                    <Text style={styles.weatherStatusText} maxFontSizeMultiplier={BODY_FONT_CAP}>Acquiring GPS…</Text>
-                  </View>
-                ) : lastLocation ? (
-                  <>
-                    <Text style={styles.weatherTitle} maxFontSizeMultiplier={BODY_FONT_CAP}>
-                      {lastLocation.latitude.toFixed(4)}°, {lastLocation.longitude.toFixed(4)}°
-                    </Text>
-                    <Text style={styles.weatherDetails} maxFontSizeMultiplier={BODY_FONT_CAP}>
-                      {lastLocation.accuracy != null ? `±${lastLocation.accuracy.toFixed(0)}m accuracy` : ''}
-                      {lastLocation.altitude != null ? ` · ${lastLocation.altitude.toFixed(0)}m alt` : ''}
-                      {lastLocation.speed != null && lastLocation.speed > 0 ? ` · ${lastLocation.speed.toFixed(1)} m/s` : ''}
-                    </Text>
-                    <View style={styles.weatherStatusRow}>
-                      <View style={[styles.trackingDot, { backgroundColor: trackingStatus.isForegroundActive ? '#6FAF8A' : 'rgba(255,255,255,0.2)' }]} />
-                      <Text style={styles.tabPaneBody} maxFontSizeMultiplier={BODY_FONT_CAP}>
-                        {trackingStatus.isForegroundActive ? 'Tracking active' : 'Tracking paused'}
-                      </Text>
-                    </View>
-                  </>
-                ) : (
-                  <Text style={styles.tabPaneBody} maxFontSizeMultiplier={BODY_FONT_CAP}>
-                    {locationPerms.foreground
-                      ? 'Start tracking to see your GPS coordinates.'
-                      : 'Location permission required. Tap below to grant access.'}
-                  </Text>
-                )}
-                <TouchableOpacity
-                  style={styles.tabPaneBtn}
-                  onPress={openLocationScreen}
-                >
-                  <Text style={styles.tabPaneBtnText} maxFontSizeMultiplier={TIGHT_FONT_CAP}>Open Location</Text>
-                  <Ionicons name="arrow-forward" size={11} color="#C9A96E" />
-                </TouchableOpacity>
-              </ScrollView>
+            {view === 'location' && (
+              <LocationPane
+                location={lastLocation}
+                loading={locationLoading}
+                trackingActive={trackingStatus.isForegroundActive}
+                permissionGranted={locationPerms.foreground}
+                onRequestPermission={() => void requestPermissions()}
+                onOpen={openLocationScreen}
+              />
             )}
 
             <View style={view === 'emergency' ? styles.emergencyTabContainer : styles.hiddenTab}>
@@ -1006,13 +1238,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  weatherDetails: {
-    color: 'rgba(255,255,255,0.55)',
-    fontSize: 10,
-    lineHeight: 13,
-    marginTop: 6,
-    flexShrink: 1,
-  },
   tabPaneBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1031,40 +1256,6 @@ const styles = StyleSheet.create({
     color: '#C9A96E',
     fontSize: 10,
     fontWeight: '600',
-  },
-  weatherStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 6,
-  },
-  trackingDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  weatherStatusText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-  },
-  weatherTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    marginTop: 6,
-  },
-  weatherValue: {
-    fontSize: 24,
-    color: '#C9A96E',
-    fontWeight: '800',
-    marginTop: 2,
-  },
-  weatherAdvice: {
-    color: '#D4C28A',
-    fontSize: 10,
-    lineHeight: 14,
-    marginTop: 6,
-    flexShrink: 1,
   },
   secondaryRow: {
     flexGrow: 1.3,
@@ -1100,4 +1291,87 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     flexShrink: 1,
   },
+});
+
+const paneStyles = StyleSheet.create({
+  content: { flex: 1, minHeight: 0, paddingHorizontal: 14, paddingBottom: 12 },
+  body: { flex: 1, minHeight: 0, justifyContent: 'center', gap: 12 },
+
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  topMain: { flex: 1, minWidth: 0 },
+  bigValue: { color: '#FFFFFF', fontSize: 34, lineHeight: 38, fontWeight: '700', letterSpacing: -1 },
+  bigUnit: { color: PANE_GOLD, fontSize: 16, fontWeight: '600', letterSpacing: 0 },
+  subtle: { color: '#8A9BB0', fontSize: 11.5 },
+  coords: { color: '#FFFFFF', fontSize: 17, fontWeight: '700', marginTop: 2, fontVariant: ['tabular-nums'] },
+
+  statsRow: {
+    flexDirection: 'row',
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  stat: { flex: 1, minWidth: 0, alignItems: 'center', paddingHorizontal: 4 },
+  statDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: 'rgba(255,255,255,0.12)' },
+  statValue: { color: '#FFFFFF', fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  statUnit: { color: 'rgba(255,255,255,0.45)', fontSize: 10.5, fontWeight: '600' },
+  statLabel: { color: '#8A9BB0', fontSize: 10, marginTop: 2 },
+
+  note: { color: 'rgba(255,255,255,0.6)', fontSize: 11, lineHeight: 15 },
+  noteStrong: { color: PANE_GOLD, fontWeight: '700' },
+
+  status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dotWrap: { width: 8, height: 8, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  dotRing: { position: 'absolute', width: 8, height: 8, borderRadius: 4, backgroundColor: PANE_GREEN },
+  statusText: { color: 'rgba(255,255,255,0.6)', fontSize: 11.5, fontWeight: '600' },
+
+  state: { alignItems: 'center', justifyContent: 'center', gap: 4 },
+  stateIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(201,169,110,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(201,169,110,0.28)',
+  },
+  stateTitle: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  stateBody: { color: 'rgba(255,255,255,0.55)', fontSize: 11, lineHeight: 15, textAlign: 'center', maxWidth: 250 },
+
+  footer: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10 },
+  iconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  mainBtn: {
+    flex: 1,
+    height: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 10,
+    backgroundColor: 'rgba(201,169,110,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(201,169,110,0.3)',
+  },
+  mainBtnText: { color: PANE_GOLD, fontSize: 12, fontWeight: '700' },
+  primaryBtn: {
+    marginTop: 4,
+    height: 32,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: PANE_GOLD,
+  },
+  primaryBtnText: { color: '#0E1520', fontSize: 12, fontWeight: '800' },
 });

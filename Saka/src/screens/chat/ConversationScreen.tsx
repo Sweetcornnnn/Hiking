@@ -3,21 +3,16 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
-  Modal,
   FlatList,
-  TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-  ActivityIndicator,
   RefreshControl,
-  Alert,
   TextInput,
   Pressable,
   Animated,
   PanResponder,
   Clipboard,
-  Image, // <-- Imported Image
 } from 'react-native';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -30,21 +25,20 @@ import type { ReactionType } from '../../utils/reactionTypes';
 import MessageActionSheet from '../../components/chat/MessageActionSheet';
 import ChatReportModal from '../../components/chat/ChatReportModal';
 import ReactionsList from '../../components/chat/ReactionsList';
-import ProfileCard from '../../components/chat/ProfileCard'; 
+import ProfileCard from '../../components/chat/ProfileCard';
+import ChatPaneHeader from '../../components/chat/ChatPaneHeader';
+import MessageInput from '../../components/chat/MessageInput';
+import { ChatDialog } from '../../components/chat/ChatPanels';
 import {
   ACCENT_GOLD,
-  TEXT_PRIMARY,
   TEXT_MUTED,
-  CHAT_BG,
   CHAT_PANEL,
   CHAT_BORDER,
   CHAT_ONLINE,
   CHAT_DANGER,
   CHAT_RADIUS_BTN,
-  CHAT_FS_BODY,
   CHAT_OFFLINE,
 } from '../../theme/designTokens';
-import { getAvatarColor, getInitials } from '../../utils/colors';
 import { ReactionRow, summarizeReactions } from '../../utils/reactions';
 import {
   getQueuedTextMessages,
@@ -155,6 +149,22 @@ const formatDateDivider = (timestamp: string) => {
 const REPLY_THRESHOLD = 56;
 const REPLY_MAX = 76;
 
+// Messages from the same sender within this window read as one run: the name
+// shows on the first bubble, the avatar on the last, and the gap between is tight.
+const RUN_GAP_MS = 5 * 60 * 1000;
+const isSameRun = (
+  a: { sender_id?: string | null; created_at: string; type?: string | null } | null | undefined,
+  b: { sender_id?: string | null; created_at: string; type?: string | null } | null | undefined
+): boolean =>
+  !!a &&
+  !!b &&
+  a.type !== 'system' &&
+  b.type !== 'system' &&
+  !!a.sender_id &&
+  a.sender_id === b.sender_id &&
+  isSameDay(a.created_at, b.created_at) &&
+  Math.abs(new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) < RUN_GAP_MS;
+
 function SwipeableRow({
   onReply,
   disabled,
@@ -263,6 +273,7 @@ export default function ConversationScreen({
   const [actionTarget, setActionTarget] = useState<Message | null>(null);
   const [reportTarget, setReportTarget] = useState<Message | null>(null);
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
+  const [pendingUnsend, setPendingUnsend] = useState<Message | null>(null);
 
   const [showProfile, setShowProfile] = useState(false);
 
@@ -599,10 +610,7 @@ export default function ConversationScreen({
         )));
       } catch (queueError) {
         setMessages((prev) => prev.filter((msg) => msg.id !== tempId));
-        Alert.alert(
-          'Message not saved',
-          queueError instanceof Error ? queueError.message : 'Unable to save message on this device.',
-        );
+        setNotice({ title: 'Message not saved', message: queueError instanceof Error ? queueError.message : 'Unable to save message on this device.' });
       }
     } finally {
       setSending(false);
@@ -666,7 +674,7 @@ export default function ConversationScreen({
     } catch (err: any) {
       console.error('[saveEdit] caught:', err);
       setMessages(backup);
-      Alert.alert('Error', err?.message || 'Failed to edit message. Please try again.');
+      setNotice({ title: 'Something went wrong', message: err?.message || 'Failed to edit message. Please try again.' });
     } finally {
       setSending(false);
     }
@@ -744,7 +752,7 @@ export default function ConversationScreen({
     } catch (err: any) {
       console.warn('[reaction] failed:', err);
       setReactionsByMessage(backup);
-      Alert.alert('Error', err?.message || 'Failed to react. Please try again.');
+      setNotice({ title: 'Something went wrong', message: err?.message || 'Failed to react. Please try again.' });
     }
   };
 
@@ -760,39 +768,32 @@ export default function ConversationScreen({
 
   const confirmDeleteFromSheet = () => {
     if (!actionTarget || actionTarget.sender_id !== user?.id) return;
+    setPendingUnsend(actionTarget);
+    setActionTarget(null);
+  };
 
-    Alert.alert(
-      'Unsend this message?',
-      'This will remove it for everyone in this chat.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Unsend',
-          style: 'destructive',
-          onPress: async () => {
-            const msgId = actionTarget.id;
-            const backup = messages;
-            setMessages((prev) => prev.filter((m) => m.id !== msgId));
-            setActionTarget(null);
+  const unsendMessage = async () => {
+    if (!pendingUnsend || !user) return;
 
-            try {
-              const { error: deleteError } = await supabase
-                .from('private_messages')
-                .delete()
-                .eq('id', msgId)
-                .eq('sender_id', user!.id);
+    const messageToUnsend = pendingUnsend;
+    const backup = messages;
+    setMessages((prev) => prev.filter((m) => m.id !== messageToUnsend.id));
+    setPendingUnsend(null);
 
-              if (deleteError) throw deleteError;
-              setNotice({ title: 'Message unsent', message: 'The message was removed for everyone.' });
-            } catch (err: any) {
-              console.error('[unsend] caught:', err);
-              setMessages(backup);
-              Alert.alert('Error', 'Failed to unsend. Please try again.');
-            }
-          },
-        },
-      ]
-    );
+    try {
+      const { error: deleteError } = await supabase
+        .from('private_messages')
+        .delete()
+        .eq('id', messageToUnsend.id)
+        .eq('sender_id', user.id);
+
+      if (deleteError) throw deleteError;
+      setNotice({ title: 'Message unsent', message: 'The message was removed for everyone.' });
+    } catch (err: any) {
+      console.error('[unsend] caught:', err);
+      setMessages(backup);
+      setNotice({ title: 'Couldn’t unsend', message: 'Please try again.' });
+    }
   };
 
   const copyMessage = () => {
@@ -1034,6 +1035,12 @@ export default function ConversationScreen({
       const replyPreview =
         repliedMessage?.content ?? item.reply_to_content ?? 'Original message unavailable';
 
+      const nextMessage = index < messages.length - 1 ? messages[index + 1] : null;
+      const isFirstInGroup = showDateDivider || showDivider || !isSameRun(previousMessage, item);
+      const isLastInGroup =
+        !isSameRun(item, nextMessage) ||
+        (!!nextMessage && firstUnreadId !== null && nextMessage.id === firstUnreadId);
+
       const rows = reactionsByMessage[item.id] || [];
       const summaries = summarizeReactions(rows, user?.id);
 
@@ -1069,6 +1076,9 @@ export default function ConversationScreen({
                 isMe={isMe}
                 deliveryStatus={item.sync_status}
                 isRead={item.is_read}
+                isFirstInGroup={isFirstInGroup}
+                isLastInGroup={isLastInGroup}
+                showAvatar={false}
                 edited={edited}
                 hasReply={hasReply}
                 replyCaption={replyCaption}
@@ -1105,7 +1115,6 @@ export default function ConversationScreen({
     return <ChatLoadingSkeleton variant="messages" />;
   }
 
-  const canSave = inputText.trim().length > 0 && !sending;
   const replyingSenderLabel = replyingTo
     ? replyingTo.sender_id === user?.id
       ? 'You'
@@ -1131,53 +1140,20 @@ export default function ConversationScreen({
 
   return (
     <Wrapper {...wrapperProps}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={goBack} style={styles.backBtn} hitSlop={8}>
-          <Ionicons name={embedded ? "close" : "arrow-back"} size={18} color={TEXT_PRIMARY} />
-        </TouchableOpacity>
-
-        <TouchableOpacity 
-          style={styles.headerUser}
-          onPress={() => setShowProfile(true)}
-          activeOpacity={0.7}
-        >
-          <View
-            style={[
-              styles.headerAvatar,
-              { backgroundColor: getAvatarColor(userId || '') },
-            ]}
-          >
-            {/* Check for avatar image first */}
-            {otherUser?.avatar_url ? (
-              <Image source={{ uri: otherUser.avatar_url }} style={styles.headerAvatarImage} />
-            ) : (
-              <Text style={styles.headerAvatarText}>
-                {getInitials(otherUser?.full_name || otherUser?.username || '?')}
-              </Text>
-            )}
-          </View>
-          <View style={styles.headerUserInfo}>
-            <Text style={styles.headerName} numberOfLines={1}>
-              {otherUser?.full_name || otherUser?.username || 'Unknown User'}
-            </Text>
-            <View style={styles.headerStatusRow}>
-              <View
-                style={[
-                  styles.statusDot,
-                  { backgroundColor: otherUser?.is_online ? CHAT_ONLINE : CHAT_OFFLINE },
-                ]}
-              />
-              <Text style={styles.headerStatus}>
-                {otherUser?.is_online ? 'Online' : 'Offline'}
-              </Text>
-            </View>
-          </View>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.backBtn} hitSlop={8}>
-          <Ionicons name="ellipsis-vertical" size={16} color={TEXT_PRIMARY} />
-        </TouchableOpacity>
-      </View>
+      <ChatPaneHeader
+        title={otherUser?.full_name || otherUser?.username || 'Unknown User'}
+        subtitle={otherUser?.is_online ? 'Online' : 'Offline'}
+        statusColor={otherUser?.is_online ? CHAT_ONLINE : CHAT_OFFLINE}
+        avatar={{
+          uri: otherUser?.avatar_url,
+          label: otherUser?.full_name || otherUser?.username || '?',
+          seed: userId || '',
+        }}
+        leadingIcon={embedded ? 'close' : 'arrow-back'}
+        leadingLabel={embedded ? 'Close conversation' : 'Back'}
+        onPressLeading={goBack}
+        onPressTitle={() => setShowProfile(true)}
+      />
 
       {error && (
         <View style={styles.errorBanner}>
@@ -1230,96 +1206,31 @@ export default function ConversationScreen({
           }
         />
 
-        {replyingTo && (
-          <View style={styles.replyBar}>
-            <View style={styles.replyBarAccent} />
-            <View style={styles.replyBarText}>
-              <Text style={styles.replyBarLabel}>
-                REPLYING TO {replyingSenderLabel.toUpperCase()}
-              </Text>
-              <Text style={styles.replyBarPreview} numberOfLines={1}>
-                {replyingTo.content}
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={cancelReply}
-              hitSlop={8}
-              style={styles.replyBarClose}
-            >
-              <Ionicons name="close" size={15} color={TEXT_MUTED} />
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {editingMessage && (
-          <View style={styles.editingBar}>
-            <Ionicons name="create-outline" size={13} color={ACCENT_GOLD} />
-            <View style={styles.editingBarText}>
-              <Text style={styles.editingBarLabel}>EDITING MESSAGE</Text>
-              <Text style={styles.editingBarPreview} numberOfLines={1}>
-                {editingMessage.content}
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={cancelEdit}
-              hitSlop={8}
-              style={styles.editingBarClose}
-            >
-              <Ionicons name="close" size={15} color={TEXT_MUTED} />
-            </TouchableOpacity>
-          </View>
-        )}
-
-        <View style={styles.inputContainer}>
-          <View style={styles.inputWrapper}>
-            <TextInput
-              ref={inputRef}
-              value={inputText}
-              onChangeText={setInputText}
-              placeholder={
-                editingMessage
-                  ? 'Edit message…'
-                  : replyingTo
-                  ? 'Reply…'
-                  : 'Type a message…'
-              }
-              placeholderTextColor="rgba(255,255,255,0.28)"
-              style={[styles.input, { color: TEXT_PRIMARY }]}
-              multiline
-              maxLength={1000}
-              editable={!sending}
-            />
-            {inputText.length > 0 && (
-              <TouchableOpacity
-                onPress={() => setInputText('')}
-                style={styles.clearButton}
-                hitSlop={6}
-              >
-                <Ionicons name="close-circle" size={15} color="rgba(255,255,255,0.3)" />
-              </TouchableOpacity>
-            )}
-          </View>
-
-          <TouchableOpacity
-            onPress={handleSendOrSave}
-            style={[
-              styles.sendButton,
-              { backgroundColor: canSave ? ACCENT_GOLD : 'rgba(255,255,255,0.06)' },
-            ]}
-            disabled={!canSave}
-            activeOpacity={0.85}
-          >
-            {sending ? (
-              <ActivityIndicator size="small" color={CHAT_BG} />
-            ) : (
-              <Ionicons
-                name={editingMessage ? 'checkmark' : 'send'}
-                size={14}
-                color={canSave ? CHAT_BG : 'rgba(255,255,255,0.3)'}
-              />
-            )}
-          </TouchableOpacity>
-        </View>
+        <MessageInput
+          value={inputText}
+          onChangeText={setInputText}
+          onSubmit={handleSendOrSave}
+          sending={sending}
+          inputRef={inputRef}
+          mode={editingMessage ? 'edit' : 'send'}
+          placeholder={
+            editingMessage ? 'Edit message…' : replyingTo ? 'Reply…' : 'Type a message…'
+          }
+          reply={
+            replyingTo
+              ? {
+                  label: replyingSenderLabel === 'You' ? 'yourself' : replyingSenderLabel,
+                  preview: replyingTo.content,
+                  onCancel: cancelReply,
+                }
+              : null
+          }
+          edit={
+            editingMessage
+              ? { preview: editingMessage.content, onCancel: cancelEdit }
+              : null
+          }
+        />
       </KeyboardAvoidingView>
 
       <MessageActionSheet
@@ -1355,26 +1266,24 @@ export default function ConversationScreen({
         summaries={reactionsSummaries}
         currentUserId={user?.id}
       />
-      <Modal
+      <ChatDialog
         visible={notice !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setNotice(null)}
-      >
-        <View style={styles.noticeBackdrop}>
-          <View style={styles.noticeCard} accessibilityLiveRegion="polite">
-            <Text style={styles.noticeTitle}>{notice?.title}</Text>
-            <Text style={styles.noticeText}>{notice?.message}</Text>
-            <TouchableOpacity
-              style={styles.noticeButton}
-              onPress={() => setNotice(null)}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.noticeButtonText}>OK</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+        onClose={() => setNotice(null)}
+        title={notice?.title ?? ''}
+        message={notice?.message ?? ''}
+        icon="checkmark-circle-outline"
+      />
+      <ChatDialog
+        visible={pendingUnsend !== null}
+        onClose={() => setPendingUnsend(null)}
+        tone="danger"
+        icon="trash-outline"
+        title="Unsend this message?"
+        message="This will remove it for everyone in this chat."
+        confirmLabel="Unsend"
+        cancelLabel="Cancel"
+        onConfirm={unsendMessage}
+      />
       
       <ProfileCard
         userId={userId}
@@ -1390,50 +1299,6 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   loadingText: { fontSize: 11, color: TEXT_MUTED, marginTop: 6 },
 
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: CHAT_BORDER,
-    backgroundColor: CHAT_BG,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  headerUser: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    minWidth: 0,
-  },
-  headerAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden', // <-- Added to clip image to circle
-  },
-  headerAvatarImage: {
-    width: '100%',
-    height: '100%',
-  },
-  headerAvatarText: { color: '#fff', fontWeight: '700', fontSize: 12 },
-  headerUserInfo: { marginLeft: 9, flex: 1, minWidth: 0 },
-  headerName: { fontSize: 13, fontWeight: '700', color: TEXT_PRIMARY },
-  headerStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  headerStatus: { fontSize: 10, color: TEXT_MUTED, opacity: 0.85, flex: 1 },
 
   errorBanner: {
     backgroundColor: 'rgba(224,112,112,0.10)',
@@ -1445,32 +1310,6 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(224,112,112,0.22)',
   },
   errorText: { color: CHAT_DANGER, fontSize: 11, textAlign: 'center' },
-  noticeBackdrop: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 28,
-    backgroundColor: 'rgba(0,0,0,0.62)',
-  },
-  noticeCard: {
-    width: '100%',
-    maxWidth: 340,
-    padding: 20,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: CHAT_BORDER,
-    backgroundColor: CHAT_PANEL,
-  },
-  noticeTitle: { color: TEXT_PRIMARY, fontSize: 16, fontWeight: '700', textAlign: 'center' },
-  noticeText: { color: TEXT_MUTED, fontSize: 12, textAlign: 'center', lineHeight: 18, marginTop: 8 },
-  noticeButton: {
-    alignItems: 'center',
-    marginTop: 18,
-    paddingVertical: 10,
-    borderRadius: CHAT_RADIUS_BTN,
-    backgroundColor: ACCENT_GOLD,
-  },
-  noticeButtonText: { color: CHAT_BG, fontSize: 12, fontWeight: '800' },
 
   keyboardContainer: { flex: 1 },
   messageList: {
@@ -1523,11 +1362,9 @@ const styles = StyleSheet.create({
     borderColor: CHAT_BORDER,
   },
   datePillText: {
-    fontSize: 9,
-    fontWeight: '800',
+    fontSize: 10.5,
+    fontWeight: '600',
     color: TEXT_MUTED,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
   },
 
   unreadDivider: {
@@ -1549,116 +1386,6 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
   },
 
-  replyBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
-    backgroundColor: 'rgba(201,169,110,0.06)',
-  },
-  replyBarAccent: {
-    width: 2,
-    alignSelf: 'stretch',
-    borderRadius: 1,
-    backgroundColor: ACCENT_GOLD,
-  },
-  replyBarText: { flex: 1, minWidth: 0 },
-  replyBarLabel: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.9,
-    color: ACCENT_GOLD,
-  },
-  replyBarPreview: {
-    fontSize: 11,
-    color: TEXT_MUTED,
-    marginTop: 1,
-  },
-  replyBarClose: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
 
-  editingBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
-    backgroundColor: 'rgba(201,169,110,0.06)',
-  },
-  editingBarText: { flex: 1, minWidth: 0 },
-  editingBarLabel: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.9,
-    color: ACCENT_GOLD,
-  },
-  editingBarPreview: {
-    fontSize: 11,
-    color: TEXT_MUTED,
-    marginTop: 1,
-  },
-  editingBarClose: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
 
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: Platform.OS === 'ios' ? 8 : 10,
-    borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
-    backgroundColor: CHAT_BG,
-    gap: 8,
-  },
-  inputWrapper: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderRadius: CHAT_RADIUS_BTN,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    paddingLeft: 4,
-    paddingRight: 6,
-    minHeight: 36,
-  },
-  input: {
-    flex: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    fontSize: CHAT_FS_BODY,
-    lineHeight: 16,
-    maxHeight: 96,
-    minHeight: 34,
-  },
-  clearButton: { padding: 4 },
-  sendButton: {
-    width: 34,
-    height: 34,
-    borderRadius: CHAT_RADIUS_BTN,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
 });

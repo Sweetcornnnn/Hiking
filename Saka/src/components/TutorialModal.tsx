@@ -15,13 +15,13 @@
  * ─────────────────────────────────────────────────────────────────────────
  *  DEVELOPER SWITCH  →  change TUTORIAL_MODE below
  *
- *    'normal'  Ships like this. Auto-opens once per device, then never again.
+ *    'normal'  Auto-opens once per account for each tutorial, then never again.
  *    'always'  Auto-opens every time the screen mounts. Use to test the tutorial.
  *    'off'     Never auto-opens. Use while building so it stays out of the way.
  *
  *  The "i" buttons still open it by hand in every mode.
- *  To make 'normal' show again after you've already seen it, call
- *  resetAllTutorials() once (e.g. from a dev menu), or clear the app data.
+ *  Tutorial completion is stored with the signed-in account, so it follows
+ *  the account across devices.
  * ─────────────────────────────────────────────────────────────────────────
  */
 
@@ -44,7 +44,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { HikeCardFace, getCardShell, CARD_VARIANT } from './HikeCardFace';
-import AsyncStorage from '@react-native-async-storage/async-storage'; // ⚠️ install if missing: npx expo install @react-native-async-storage/async-storage
+import { supabase } from '../lib/supabase';
+import { useAuthStore } from '../store/authStore';
 
 export type TutorialMode = 'normal' | 'always' | 'off';
 
@@ -54,8 +55,6 @@ export const TUTORIAL_MODE: TutorialMode = 'normal';
 // Wait this long after the screen mounts before auto-opening, so the screen
 // settles first and the tutorial doesn't fight the navigation transition.
 const AUTO_OPEN_DELAY_MS = 600;
-
-const STORAGE_PREFIX = 'saka:tutorial-seen:';
 
 // ── Content ──────────────────────────────────────────────────────────────
 
@@ -272,17 +271,29 @@ export function TutorialHelpButton({
 
 // ── Persistence + the hook screens actually use ──────────────────────────
 
-export async function resetTutorial(id: TutorialId) {
-  try {
-    await AsyncStorage.removeItem(STORAGE_PREFIX + id);
-  } catch {}
+export async function resetTutorial(
+  id: TutorialId,
+  userId = useAuthStore.getState().user?.id,
+) {
+  if (!userId) throw new Error('Sign in to reset tutorial progress.');
+
+  const { error } = await supabase
+    .from('user_tutorial_completions')
+    .delete()
+    .eq('user_id', userId)
+    .eq('tutorial_id', id);
+  if (error) throw new Error(`Unable to reset tutorial progress: ${error.message}`);
 }
 
 export async function resetAllTutorials() {
-  try {
-    const keys = await AsyncStorage.getAllKeys();
-    await AsyncStorage.multiRemove(keys.filter((k) => k.startsWith(STORAGE_PREFIX)));
-  } catch {}
+  const userId = useAuthStore.getState().user?.id;
+  if (!userId) throw new Error('Sign in to reset tutorial progress.');
+
+  const { error } = await supabase
+    .from('user_tutorial_completions')
+    .delete()
+    .eq('user_id', userId);
+  if (error) throw new Error(`Unable to reset tutorial progress: ${error.message}`);
 }
 
 interface UseTutorialOptions {
@@ -292,9 +303,11 @@ interface UseTutorialOptions {
 
 export function useTutorial(id: TutorialId, { ready = true }: UseTutorialOptions = {}) {
   const [visible, setVisible] = useState(false);
+  const userId = useAuthStore((state) => state.user?.id);
 
   useEffect(() => {
-    if (!ready || TUTORIAL_MODE === 'off') return;
+    setVisible(false);
+    if (!ready || !userId || TUTORIAL_MODE === 'off') return;
 
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -307,26 +320,57 @@ export function useTutorial(id: TutorialId, { ready = true }: UseTutorialOptions
     if (TUTORIAL_MODE === 'always') {
       openSoon();
     } else {
-      AsyncStorage.getItem(STORAGE_PREFIX + id)
-        .then((seen) => {
-          if (!seen && !cancelled) openSoon();
+      void supabase
+        .from('user_tutorial_completions')
+        .select('tutorial_id')
+        .eq('user_id', userId)
+        .eq('tutorial_id', id)
+        .maybeSingle()
+        .then(({ data, error }) => {
+          if (cancelled) return;
+          if (error) {
+            console.error('[Tutorial] Unable to check account tutorial progress:', error.message);
+            openSoon();
+          } else if (!data) {
+            openSoon();
+          }
         })
-        .catch(() => {});
+        .catch((error: unknown) => {
+          if (cancelled) return;
+          console.error('[Tutorial] Unable to check account tutorial progress:', error);
+          openSoon();
+        });
     }
 
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [id, ready]);
+  }, [id, ready, userId]);
 
-  const open = useCallback(() => setVisible(true), []);
+  const open = useCallback(() => {
+    if (userId) setVisible(true);
+  }, [userId]);
 
   const close = useCallback(() => {
     setVisible(false);
-    // Mark as seen on any close (finish or skip) so it never nags.
-    AsyncStorage.setItem(STORAGE_PREFIX + id, '1').catch(() => {});
-  }, [id]);
+    if (!userId) return;
+
+    const markComplete = async () => {
+      const { error } = await supabase
+        .from('user_tutorial_completions')
+        .upsert(
+          { user_id: userId, tutorial_id: id, completed_at: new Date().toISOString() },
+          { onConflict: 'user_id,tutorial_id' },
+        );
+      if (error) {
+        console.error('[Tutorial] Unable to save account tutorial progress:', error.message);
+      }
+    };
+    void markComplete().catch((error: unknown) => {
+      console.error('[Tutorial] Unable to save account tutorial progress:', error);
+    });
+  }, [id, userId]);
 
   const element = (
     <TutorialModal
