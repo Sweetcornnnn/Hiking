@@ -16,6 +16,8 @@ export interface LocationData {
   timestamp: string;
   is_sos?: boolean;
   user_id?: string;
+  resolved_at?: string | null;
+  resolved_by?: string | null;
 }
 
 /**

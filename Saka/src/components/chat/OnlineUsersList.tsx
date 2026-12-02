@@ -7,6 +7,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   Image,
+  TouchableOpacity,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../lib/supabase';
@@ -64,7 +65,15 @@ function OnlineUserAvatar({
   );
 }
 
-export default function OnlineUsersList() {
+export default function OnlineUsersList({
+  onSelectUser,
+  onCountChange,
+}: {
+  /** Tap a person to open their profile. */
+  onSelectUser?: (userId: string) => void;
+  /** Reports how many other people are online, for a header badge. */
+  onCountChange?: (count: number) => void;
+}) {
   const [users, setUsers] = useState<OnlineUser[]>([]);
   const [loading, setLoading] = useState(true);
   const currentUser = useAuthStore((s) => s.user);
@@ -105,11 +114,15 @@ export default function OnlineUsersList() {
 
   const online = users.filter((u) => u.id !== currentUser?.id);
 
+  useEffect(() => {
+    onCountChange?.(online.length);
+  }, [online.length, onCountChange]);
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.dot} />
-        <Text style={styles.headerText}>Online ({online.length})</Text>
+        <Text style={styles.headerText}>Online now · {online.length}</Text>
       </View>
 
       {loading && online.length === 0 ? (
@@ -136,7 +149,14 @@ export default function OnlineUsersList() {
             const name = item.full_name || item.username || 'Anonymous';
             const status = item.status || 'Online';
             return (
-              <View style={styles.row}>
+              <TouchableOpacity
+                style={styles.row}
+                onPress={onSelectUser ? () => onSelectUser(item.id) : undefined}
+                disabled={!onSelectUser}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={`View ${name}'s profile`}
+              >
                 <View style={styles.avatarWrap}>
                   <OnlineUserAvatar user={item} name={name} />
                   <View style={styles.onlineDot} />
@@ -149,7 +169,7 @@ export default function OnlineUsersList() {
                     {status}
                   </Text>
                 </View>
-              </View>
+              </TouchableOpacity>
             );
           }}
         />
@@ -160,7 +180,7 @@ export default function OnlineUsersList() {
 
 const styles = StyleSheet.create({
   container: {
-    width: 168,
+    width: '100%',
     height: '100%',
     backgroundColor: CHAT_PANEL,
     borderLeftWidth: 1,
@@ -178,7 +198,7 @@ const styles = StyleSheet.create({
   },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: CHAT_ONLINE },
   headerText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
     color: TEXT_PRIMARY,
     letterSpacing: 0.2,
@@ -198,7 +218,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 6,
-    paddingVertical: 7,
+    paddingVertical: 8,
     borderRadius: 9,
   },
   avatarWrap: { position: 'relative' },
@@ -227,6 +247,6 @@ const styles = StyleSheet.create({
     borderColor: CHAT_PANEL,
   },
   info: { flex: 1, minWidth: 0 },
-  name: { fontSize: 11, fontWeight: '700', color: TEXT_PRIMARY },
-  status: { fontSize: 9.5, color: TEXT_MUTED, opacity: 0.75, marginTop: 1 },
+  name: { fontSize: 12, fontWeight: '700', color: TEXT_PRIMARY },
+  status: { fontSize: 10.5, color: TEXT_MUTED, opacity: 0.8, marginTop: 1 },
 });

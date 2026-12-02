@@ -6,7 +6,13 @@ import {
   StyleSheet,
   ActivityIndicator,
   ScrollView,
-  Alert,
+  AccessibilityInfo,
+  Animated,
+  Easing,
+  Modal,
+  Platform,
+  Pressable,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -21,6 +27,571 @@ import {
 } from '../services/sosService';
 import type { PendingSosAlert } from '../services/sosService';
 import { useProfileCardStore } from '../store/profileCardStore';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Status dialog for this screen (replaces the native Alert.alert popups).
+//  - Signal panel on the left: animated symbol over topographic contour lines.
+//  - Confirm: beacon ripple. Success: ripple + check pop. Error: short shake.
+//    (Motion is skipped when "reduce motion" is on.)
+//  - `primary.hold` makes the main button press-and-hold, so a stray tap can't
+//    send an emergency alert. Screen readers get a normal "activate" action.
+//  - `facts` show what happened, `note` is fine print, `detail` is error text.
+// ─────────────────────────────────────────────────────────────────────────────
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+type StatusKind = 'confirm' | 'success' | 'warning' | 'error' | 'info';
+type StatusTone = 'gold' | 'green' | 'amber' | 'danger';
+type StatusFact = { icon: IconName; label: string; value: string };
+
+type StatusModalOptions = {
+  kind: StatusKind;
+  tone?: StatusTone;
+  icon?: IconName;
+  eyebrow?: string;
+  title: string;
+  message?: string;
+  note?: string;
+  detail?: string;
+  facts?: StatusFact[];
+  primary?: { label: string; onPress?: () => void; hold?: boolean };
+  secondary?: { label: string; onPress?: () => void };
+};
+
+const M_BG = '#0E1520';
+const M_BORDER = 'rgba(255,255,255,0.07)';
+const M_MUTED = '#8A9BB0';
+const M_TEXT = '#FFFFFF';
+
+const TONES: Record<StatusTone, string> = {
+  gold: '#C9A96E',
+  green: '#6FAF8A',
+  amber: '#F38B5C',
+  danger: '#E07070',
+};
+
+const KIND_DEFAULTS: Record<StatusKind, { tone: StatusTone; icon: IconName; primary: string }> = {
+  confirm: { tone: 'gold', icon: 'help', primary: 'Confirm' },
+  success: { tone: 'green', icon: 'checkmark', primary: 'Done' },
+  warning: { tone: 'amber', icon: 'alert', primary: 'OK' },
+  error: { tone: 'danger', icon: 'close', primary: 'OK' },
+  info: { tone: 'gold', icon: 'information', primary: 'OK' },
+};
+
+const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+
+function withAlpha(hex: string, alpha: number) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+function useReduceMotion() {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((v) => alive && setReduce(!!v))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return reduce;
+}
+
+/** Same behavior as the app's other modals: dim scrim fades, card springs up, tap outside closes. */
+function ModalShell({
+  visible,
+  onClose,
+  children,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const { height } = useWindowDimensions();
+  const enter = useRef(new Animated.Value(0)).current;
+  const [mounted, setMounted] = useState(visible);
+
+  useEffect(() => {
+    if (visible) {
+      setMounted(true);
+      enter.stopAnimation();
+      enter.setValue(0);
+      Animated.spring(enter, { toValue: 1, friction: 8, tension: 70, useNativeDriver: true }).start();
+    } else {
+      enter.stopAnimation();
+      Animated.timing(enter, {
+        toValue: 0,
+        duration: 200,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished) setMounted(false);
+      });
+    }
+  }, [visible, enter]);
+
+  return (
+    <Modal
+      transparent
+      visible={mounted}
+      animationType="none"
+      statusBarTranslucent
+      navigationBarTranslucent
+      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}
+      onRequestClose={onClose}
+    >
+      <View style={modalStyles.root}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close">
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, modalStyles.scrim, { opacity: enter }]}
+          />
+        </Pressable>
+        <Animated.View
+          pointerEvents="box-none"
+          style={{
+            width: '100%',
+            alignItems: 'center',
+            maxHeight: height * 0.9,
+            opacity: enter.interpolate({ inputRange: [0, 0.6], outputRange: [0, 1], extrapolate: 'clamp' }),
+            transform: [
+              { translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [32, 0] }) },
+              { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) },
+            ],
+          }}
+        >
+          {children}
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+}
+
+/** Concentric, slightly rotated ellipses, like contour lines on a trail map. */
+function Contours({ color }: { color: string }) {
+  const rings = [64, 104, 144, 184, 224, 264];
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {rings.map((w, i) => {
+        const h = Math.round(w * 0.74);
+        return (
+          <View
+            key={w}
+            style={{
+              position: 'absolute',
+              left: '50%',
+              top: '50%',
+              width: w,
+              height: h,
+              marginLeft: -w / 2 + 6,
+              marginTop: -h / 2 - 4,
+              borderRadius: h,
+              borderWidth: 1,
+              borderColor: withAlpha(color, Math.max(0.05, 0.2 - i * 0.03)),
+              transform: [{ rotate: '-14deg' }],
+            }}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+function Ripple({ color, progress }: { color: string; progress: Animated.Value }) {
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        modalStyles.ripple,
+        {
+          borderColor: color,
+          opacity: progress.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 0.55, 0] }),
+          transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 2.3] }) }],
+        },
+      ]}
+    />
+  );
+}
+
+function Signal({ kind, color, icon }: { kind: StatusKind; color: string; icon: IconName }) {
+  const reduce = useReduceMotion();
+  const ring1 = useRef(new Animated.Value(0)).current;
+  const ring2 = useRef(new Animated.Value(0)).current;
+  const pop = useRef(new Animated.Value(kind === 'success' ? 0.3 : 1)).current;
+  const shake = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (reduce) {
+      pop.setValue(1);
+      return;
+    }
+    const ripple = (v: Animated.Value, ms: number) =>
+      Animated.timing(v, { toValue: 1, duration: ms, easing: Easing.out(Easing.quad), useNativeDriver: true });
+
+    let anim: Animated.CompositeAnimation | null = null;
+    if (kind === 'confirm') {
+      anim = Animated.loop(Animated.stagger(850, [ripple(ring1, 2000), ripple(ring2, 2000)]));
+    } else if (kind === 'success') {
+      anim = Animated.parallel([
+        ripple(ring1, 1100),
+        Animated.spring(pop, { toValue: 1, friction: 5, tension: 120, useNativeDriver: true }),
+      ]);
+    } else if (kind === 'error') {
+      anim = Animated.sequence(
+        [-7, 7, -5, 5, -2, 0].map((x) =>
+          Animated.timing(shake, { toValue: x, duration: 70, useNativeDriver: true })
+        )
+      );
+    } else if (kind === 'warning') {
+      anim = ripple(ring1, 1200);
+    }
+    anim?.start();
+    return () => anim?.stop();
+  }, [kind, reduce, ring1, ring2, pop, shake]);
+
+  return (
+    <View style={modalStyles.signalWrap}>
+      {kind !== 'info' ? <Ripple color={color} progress={ring1} /> : null}
+      {kind === 'confirm' ? <Ripple color={color} progress={ring2} /> : null}
+      <Animated.View
+        style={[
+          modalStyles.signalCore,
+          {
+            backgroundColor: withAlpha(color, 0.16),
+            borderColor: withAlpha(color, 0.55),
+            transform: [{ scale: pop }, { translateX: shake }],
+          },
+        ]}
+      >
+        <Ionicons name={icon} size={30} color={color} />
+      </Animated.View>
+    </View>
+  );
+}
+
+/** Press-and-hold button. The fill grows while held; letting go early cancels. */
+function HoldButton({
+  label,
+  color,
+  onComplete,
+}: {
+  label: string;
+  color: string;
+  onComplete: () => void;
+}) {
+  const progress = useRef(new Animated.Value(0)).current;
+  const holding = useRef(false);
+  const done = useRef(false);
+
+  const finish = () => {
+    if (done.current) return;
+    done.current = true;
+    onComplete();
+  };
+
+  const start = () => {
+    if (done.current) return;
+    holding.current = true;
+    Animated.timing(progress, {
+      toValue: 1,
+      duration: 900,
+      easing: Easing.linear,
+      useNativeDriver: false,
+    }).start(({ finished }) => {
+      if (finished && holding.current) finish();
+    });
+  };
+
+  const cancel = () => {
+    holding.current = false;
+    if (done.current) return;
+    progress.stopAnimation();
+    Animated.timing(progress, { toValue: 0, duration: 160, useNativeDriver: false }).start();
+  };
+
+  return (
+    <Pressable
+      onPressIn={start}
+      onPressOut={cancel}
+      style={[
+        modalStyles.btn,
+        modalStyles.holdBtn,
+        { borderColor: color, backgroundColor: withAlpha(color, 0.1) },
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint="Press and hold to confirm"
+      accessibilityActions={[{ name: 'activate', label }]}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'activate') finish();
+      }}
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          modalStyles.holdFill,
+          {
+            backgroundColor: color,
+            width: progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
+          },
+        ]}
+      />
+      <Ionicons name="finger-print" size={16} color={M_TEXT} />
+      <Text style={modalStyles.holdText}>
+        Hold to {label.charAt(0).toLowerCase()}
+        {label.slice(1)}
+      </Text>
+    </Pressable>
+  );
+}
+
+function StatusModal({
+  visible,
+  onClose,
+  kind,
+  tone,
+  icon,
+  eyebrow,
+  title,
+  message,
+  note,
+  detail,
+  facts,
+  primary,
+  secondary,
+}: StatusModalOptions & { visible: boolean; onClose: () => void }) {
+  const { width, height } = useWindowDimensions();
+  const defaults = KIND_DEFAULTS[kind];
+  const color = TONES[tone ?? defaults.tone];
+  const stacked = width < 560;
+  const primaryLabel = primary?.label ?? defaults.primary;
+
+  const runPrimary = () => {
+    onClose();
+    primary?.onPress?.();
+  };
+  const runSecondary = () => {
+    onClose();
+    secondary?.onPress?.();
+  };
+
+  return (
+    <ModalShell visible={visible} onClose={onClose}>
+      <View
+        style={[
+          modalStyles.card,
+          { borderTopColor: withAlpha(color, 0.6), maxHeight: Math.round(height * 0.86) },
+          stacked && modalStyles.cardStacked,
+        ]}
+        accessibilityViewIsModal
+        accessibilityLiveRegion={kind === 'error' || kind === 'warning' ? 'assertive' : 'polite'}
+      >
+        <View
+          style={[
+            modalStyles.panel,
+            stacked ? modalStyles.panelStacked : modalStyles.panelSide,
+            { backgroundColor: withAlpha(color, 0.07), borderColor: withAlpha(color, 0.18) },
+          ]}
+        >
+          <Contours color={color} />
+          <Signal kind={kind} color={color} icon={icon ?? defaults.icon} />
+        </View>
+
+        <View style={modalStyles.right}>
+          <ScrollView
+            style={modalStyles.scroll}
+            contentContainerStyle={modalStyles.content}
+            showsVerticalScrollIndicator={false}
+          >
+            {eyebrow ? <Text style={[modalStyles.eyebrow, { color }]}>{eyebrow}</Text> : null}
+            <Text style={modalStyles.title} accessibilityRole="header">
+              {title}
+            </Text>
+            {message ? <Text style={modalStyles.message}>{message}</Text> : null}
+
+            {facts && facts.length > 0 ? (
+              <View style={modalStyles.facts}>
+                {facts.map((f) => (
+                  <View key={f.label} style={modalStyles.fact}>
+                    <Ionicons name={f.icon} size={14} color={color} />
+                    <View style={{ flexShrink: 1 }}>
+                      <Text style={modalStyles.factLabel}>{f.label}</Text>
+                      <Text style={modalStyles.factValue} numberOfLines={1}>
+                        {f.value}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
+            {note ? (
+              <View
+                style={[
+                  modalStyles.note,
+                  { backgroundColor: withAlpha(color, 0.08), borderColor: withAlpha(color, 0.22) },
+                ]}
+              >
+                <Ionicons name="information-circle-outline" size={15} color={color} />
+                <Text style={modalStyles.noteText}>{note}</Text>
+              </View>
+            ) : null}
+
+            {detail ? (
+              <View style={modalStyles.detail}>
+                <Text style={modalStyles.detailLabel}>Details</Text>
+                <Text style={modalStyles.detailText} numberOfLines={4}>
+                  {detail}
+                </Text>
+              </View>
+            ) : null}
+          </ScrollView>
+
+          <View style={modalStyles.actions}>
+            {secondary ? (
+              <TouchableOpacity
+                onPress={runSecondary}
+                activeOpacity={0.8}
+                style={[modalStyles.btn, modalStyles.ghostBtn]}
+                accessibilityRole="button"
+              >
+                <Text style={modalStyles.ghostText}>{secondary.label}</Text>
+              </TouchableOpacity>
+            ) : null}
+
+            {primary?.hold ? (
+              <HoldButton label={primaryLabel} color={color} onComplete={runPrimary} />
+            ) : (
+              <TouchableOpacity
+                onPress={runPrimary}
+                activeOpacity={0.85}
+                style={[modalStyles.btn, { backgroundColor: color, borderColor: color }]}
+                accessibilityRole="button"
+              >
+                <Text
+                  style={[
+                    modalStyles.btnText,
+                    { color: tone === 'danger' || kind === 'error' ? '#fff' : M_BG },
+                  ]}
+                >
+                  {primaryLabel}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      </View>
+    </ModalShell>
+  );
+}
+
+/** show(...) from anywhere in the screen; render `element` once. */
+function useStatusModal() {
+  const [state, setState] = useState<{ open: boolean; options: StatusModalOptions | null }>({
+    open: false,
+    options: null,
+  });
+  const show = useCallback((options: StatusModalOptions) => setState({ open: true, options }), []);
+  const hide = useCallback(() => setState((s) => ({ ...s, open: false })), []);
+  // Keep the last options while the dialog animates out.
+  const element = state.options ? (
+    <StatusModal {...state.options} visible={state.open} onClose={hide} />
+  ) : null;
+  return { show, element };
+}
+
+const modalStyles = StyleSheet.create({
+  root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  scrim: { backgroundColor: 'rgba(4,8,13,0.66)' },
+
+  card: {
+    width: '100%',
+    maxWidth: 640,
+    flexDirection: 'row',
+    backgroundColor: M_BG,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: M_BORDER,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.45,
+    shadowRadius: 28,
+    elevation: 20,
+  },
+  cardStacked: { flexDirection: 'column' },
+
+  panel: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  panelSide: { width: 168, borderRightWidth: 1 },
+  panelStacked: { height: 120, borderBottomWidth: 1 },
+
+  signalWrap: { width: 72, height: 72, alignItems: 'center', justifyContent: 'center' },
+  signalCore: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+  },
+  ripple: { position: 'absolute', width: 64, height: 64, borderRadius: 32, borderWidth: 2 },
+
+  right: { flex: 1, minWidth: 0 },
+  scroll: { flexShrink: 1 },
+  content: { padding: 18, paddingBottom: 10, gap: 8 },
+  eyebrow: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.6 },
+  title: { color: M_TEXT, fontSize: 17, fontWeight: '800', letterSpacing: -0.2 },
+  message: { color: 'rgba(255,255,255,0.74)', fontSize: 13, lineHeight: 19 },
+
+  facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  fact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.07)',
+    maxWidth: '100%',
+  },
+  factLabel: { color: M_MUTED, fontSize: 10.5 },
+  factValue: { color: M_TEXT, fontSize: 12.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
+
+  note: { flexDirection: 'row', gap: 8, padding: 10, borderRadius: 10, borderWidth: 1, marginTop: 2 },
+  noteText: { flex: 1, color: 'rgba(255,255,255,0.78)', fontSize: 12, lineHeight: 17 },
+
+  detail: {
+    marginTop: 2,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: 'rgba(0,0,0,0.28)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
+  },
+  detailLabel: { color: M_MUTED, fontSize: 10.5, fontWeight: '700', marginBottom: 3 },
+  detailText: { color: 'rgba(255,255,255,0.6)', fontSize: 11, lineHeight: 16, fontFamily: MONO },
+
+  actions: { flexDirection: 'row', gap: 8, paddingHorizontal: 18, paddingBottom: 16, paddingTop: 6 },
+  btn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  btnText: { fontSize: 13.5, fontWeight: '800' },
+  ghostBtn: { flex: 0.8, backgroundColor: 'rgba(255,255,255,0.05)', borderColor: 'rgba(255,255,255,0.09)' },
+  ghostText: { color: M_TEXT, fontSize: 13.5, fontWeight: '600' },
+  holdBtn: { flex: 1.3 },
+  holdFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
+  holdText: { color: M_TEXT, fontSize: 13.5, fontWeight: '800' },
+});
 
 export default function LocationScreen() {
   const router = useRouter();
@@ -46,6 +617,7 @@ export default function LocationScreen() {
   const [pendingSosLoaded, setPendingSosLoaded] = useState(false);
   const [pendingSosPersisted, setPendingSosPersisted] = useState(false);
   const sosSendingRef = useRef(false);
+  const { show, element: statusModal } = useStatusModal();
 
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
@@ -69,7 +641,13 @@ export default function LocationScreen() {
       })
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : 'Unable to load the saved SOS retry.';
-        Alert.alert('SOS retry unavailable', message);
+        show({
+          kind: 'warning',
+          eyebrow: 'Emergency',
+          title: 'Saved SOS unavailable',
+          message: 'SAKA could not load the SOS alert saved on this device.',
+          detail: message,
+        });
       })
       .finally(() => setPendingSosLoaded(true));
   }, []);
@@ -91,10 +669,13 @@ export default function LocationScreen() {
       if (started) {
         const backgroundStarted = await locationService.startBackgroundTracking();
         if (!backgroundStarted) {
-          Alert.alert(
-            'Background tracking unavailable',
-            'Tracking will continue while the app is open. Allow background location access to keep tracking after you leave the app.',
-          );
+          show({
+            kind: 'warning',
+            eyebrow: 'Tracking',
+            title: 'Background tracking unavailable',
+            message: 'Tracking will continue while the app is open.',
+            note: 'Allow background location access to keep tracking after you leave the app.',
+          });
         }
       }
     }
@@ -113,10 +694,13 @@ export default function LocationScreen() {
       if (!alertToSend) {
         const location = await getSOS();
         if (!location) {
-          Alert.alert(
-            'SOS not sent',
-            'SAKA could not get a GPS location. The emergency alert was not sent. Check location permission and GPS, then try again.',
-          );
+          show({
+            kind: 'error',
+            eyebrow: 'Emergency',
+            title: 'SOS not sent',
+            message: 'SAKA could not get a GPS location, so the emergency alert was not sent.',
+            note: 'Check location permission and GPS, then try again.',
+          });
           return;
         }
 
@@ -144,10 +728,22 @@ export default function LocationScreen() {
         const retryMessage = retrySaved
           ? 'The alert is saved on this device. Check your connection, then tap Retry Unsent SOS to retry the same alert safely.'
           : `A retry copy could not be saved (${storageError ?? 'storage unavailable'}). Keep this screen open and retry; the alert may not survive closing the app.`;
-        Alert.alert(
-          'SOS delivery not confirmed',
-          `SAKA could not confirm that the alert reached the admin system. ${retryMessage}\n\nDetails: ${detail}`,
-        );
+        show({
+          kind: 'error',
+          eyebrow: 'Emergency',
+          title: 'SOS delivery not confirmed',
+          message: 'SAKA could not confirm that the alert reached the admin system.',
+          note: retryMessage,
+          detail,
+          facts: [
+            { icon: 'save-outline', label: 'Saved on this device', value: retrySaved ? 'Yes' : 'No' },
+            {
+              icon: 'location-outline',
+              label: 'Location',
+              value: `${formatCoord(alertToSend.latitude)}, ${formatCoord(alertToSend.longitude)}`,
+            },
+          ],
+        });
         return;
       }
 
@@ -155,20 +751,41 @@ export default function LocationScreen() {
         if (retrySaved) await clearPendingSosAlert(alertToSend.id);
         setPendingSos(null);
         setPendingSosPersisted(false);
-        Alert.alert(
-          'SOS alert sent',
-          'Your location and account were sent to the SAKA admin Emergencies view. Emergency contacts and public authorities were not automatically contacted.',
-        );
+        show({
+          kind: 'success',
+          eyebrow: 'Emergency',
+          title: 'SOS alert sent',
+          message: 'Your location and account were sent to the SAKA admin Emergencies view.',
+          note: 'Emergency contacts and public authorities were not automatically contacted.',
+          facts: [
+            {
+              icon: 'location-outline',
+              label: 'Location sent',
+              value: `${formatCoord(alertToSend.latitude)}, ${formatCoord(alertToSend.longitude)}`,
+            },
+            { icon: 'time-outline', label: 'Time', value: formatTime(alertToSend.timestamp) },
+          ],
+        });
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
-        Alert.alert(
-          'SOS alert sent',
-          `The admin system received your alert, but SAKA could not clear its saved retry copy. Retrying is safe and will not create a duplicate alert.\n\nDetails: ${detail}`,
-        );
+        show({
+          kind: 'success',
+          eyebrow: 'Emergency',
+          title: 'SOS alert sent',
+          message: 'The admin system received your alert.',
+          note: 'SAKA could not clear its saved retry copy. Retrying is safe and will not create a duplicate alert.',
+          detail,
+        });
       }
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      Alert.alert('SOS not sent', `SAKA could not prepare the alert. ${detail}`);
+      show({
+        kind: 'error',
+        eyebrow: 'Emergency',
+        title: 'SOS not sent',
+        message: 'SAKA could not prepare the alert.',
+        detail,
+      });
     } finally {
       sosSendingRef.current = false;
       setSosSending(false);
@@ -179,18 +796,36 @@ export default function LocationScreen() {
     if (!pendingSosLoaded || sosSendingRef.current) return;
 
     const alertToRetry = pendingSos;
-    const message = alertToRetry
-      ? `Retry the same SOS alert from ${new Date(alertToRetry.timestamp).toLocaleString()}? This will not create a duplicate.`
-      : 'Send your current GPS location to the SAKA admin Emergencies view? This will not automatically contact your emergency contacts or public authorities.';
 
-    Alert.alert('Confirm SOS alert', message, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: alertToRetry ? 'Retry SOS' : 'Send SOS',
-        style: 'destructive',
-        onPress: () => { void sendSOS(alertToRetry ?? undefined); },
+    show({
+      kind: 'confirm',
+      tone: 'danger',
+      icon: 'warning',
+      eyebrow: 'Emergency',
+      title: alertToRetry ? 'Retry this SOS alert?' : 'Send an SOS alert?',
+      message: alertToRetry
+        ? 'This sends the same alert again. It will not create a duplicate.'
+        : 'This sends your current GPS location to the SAKA admin Emergencies view.',
+      note: 'This will not automatically contact your emergency contacts or public authorities.',
+      facts: alertToRetry
+        ? [
+            {
+              icon: 'location-outline',
+              label: 'Saved location',
+              value: `${formatCoord(alertToRetry.latitude)}, ${formatCoord(alertToRetry.longitude)}`,
+            },
+            { icon: 'time-outline', label: 'Saved at', value: new Date(alertToRetry.timestamp).toLocaleString() },
+          ]
+        : undefined,
+      primary: {
+        label: alertToRetry ? 'Retry SOS' : 'Send SOS',
+        hold: true,
+        onPress: () => {
+          void sendSOS(alertToRetry ?? undefined);
+        },
       },
-    ]);
+      secondary: { label: 'Cancel' },
+    });
   };
 
   const handleRetryUploads = async () => {
@@ -198,17 +833,30 @@ export default function LocationScreen() {
     await loadHistory();
 
     if (result.error) {
-      Alert.alert(
-        'Sync incomplete',
-        `${result.uploaded} location${result.uploaded === 1 ? '' : 's'} synced; ${result.remaining} still pending. Check your connection and try again.`,
-      );
+      show({
+        kind: 'warning',
+        eyebrow: 'Sync',
+        title: 'Sync incomplete',
+        message: 'Check your connection and try again.',
+        facts: [
+          { icon: 'cloud-done-outline', label: 'Synced', value: String(result.uploaded) },
+          { icon: 'time-outline', label: 'Still pending', value: String(result.remaining) },
+        ],
+      });
     } else if (result.uploaded === 0) {
-      Alert.alert('Nothing to sync', 'There are no pending locations to upload.');
+      show({
+        kind: 'info',
+        eyebrow: 'Sync',
+        title: 'Nothing to sync',
+        message: 'There are no pending locations to upload.',
+      });
     } else {
-      Alert.alert(
-        'Sync complete',
-        `${result.uploaded} location${result.uploaded === 1 ? '' : 's'} synced successfully.`,
-      );
+      show({
+        kind: 'success',
+        eyebrow: 'Sync',
+        title: 'Sync complete',
+        message: `${result.uploaded} location${result.uploaded === 1 ? '' : 's'} synced successfully.`,
+      });
     }
   };
 
@@ -455,6 +1103,7 @@ export default function LocationScreen() {
           </View>
         </View>
       </View>
+      {statusModal}
     </View>
   );
 }

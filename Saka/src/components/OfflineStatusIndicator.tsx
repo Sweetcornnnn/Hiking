@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -38,6 +38,8 @@ export default function OfflineStatusIndicator() {
   const [refreshing, setRefreshing] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const previousConnectionRef = useRef<boolean | null>(null);
+  const autoSyncingRef = useRef(false);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -47,6 +49,27 @@ export default function OfflineStatusIndicator() {
     ]);
     if (connectionResult.status === 'fulfilled') {
       setConnected(connectionResult.value);
+      const hadQueuedMessages = snapshotResult.status === 'fulfilled'
+        && snapshotResult.value.queues.some((queue) => queue.label === 'Text messages');
+      const shouldSyncMessages = connectionResult.value
+        && previousConnectionRef.current !== true
+        && (previousConnectionRef.current === false || hadQueuedMessages);
+      previousConnectionRef.current = connectionResult.value;
+
+      if (shouldSyncMessages && !autoSyncingRef.current) {
+        autoSyncingRef.current = true;
+        void flushTextMessageQueue()
+          .then(async () => {
+            setSnapshot(await getOfflineStatusSnapshot());
+          })
+          .catch((error: unknown) => {
+            console.warn('[OfflineStatus] Automatic message sync failed:', error);
+            setErrorMessage('Messages are still waiting to sync. Check your connection and try again.');
+          })
+          .finally(() => {
+            autoSyncingRef.current = false;
+          });
+      }
     } else {
       setConnected(null);
       setErrorMessage('Unable to check the internet connection.');
