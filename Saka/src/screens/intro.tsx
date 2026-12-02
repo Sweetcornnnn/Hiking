@@ -1376,6 +1376,19 @@ export default function IntroScreen() {
   const diamond    = useRef(new Animated.Value(0)).current;
   const lines      = useRef(new Animated.Value(0)).current;
   const quoteSlide = useRef(new Animated.Value(10)).current;
+  // "Get Started" button: fades up once the opening finishes, then breathes a soft ring
+  const startReady = useRef(new Animated.Value(0)).current;
+  const startPulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!ready) return;
+    Animated.timing(startReady, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    const loop = Animated.loop(
+      Animated.timing(startPulse, { toValue: 1, duration: 2600, easing: Easing.out(Easing.quad), useNativeDriver: true })
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [ready]);
 
   useEffect(() => {
     let isMounted = true;
@@ -1974,20 +1987,40 @@ export default function IntroScreen() {
               onPress={() => setCreditsOpen(true)}
             />
           </Animated.View>
-          <Pressable
-            onPress={handleStart}
-            disabled={!ready}
-            accessibilityRole="button"
-            accessibilityLabel="Continue to Saka"
-            style={({ pressed }) => [
-              styles.startButton,
-              styles.startButtonBottom,
-              !ready && styles.startButtonDisabled,
-              pressed && { transform: [{ scale: 0.97 }] },
+          <Animated.View
+            pointerEvents="box-none"
+            style={[
+              styles.startWrap,
+              { opacity: startReady.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) },
             ]}
           >
-            <Text style={styles.startButtonText}>Get Started</Text>
-          </Pressable>
+            {/* soft ring that drifts outward, like the credits plane's ping */}
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.startRing,
+                {
+                  opacity: startPulse.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 0.5, 0] }),
+                  transform: [{ scale: startPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.22] }) }],
+                },
+              ]}
+            />
+            <Pressable
+              onPress={handleStart}
+              disabled={!ready}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Continue to Saka"
+              style={({ pressed }) => [
+                styles.startButton,
+                pressed && styles.startButtonPressed,
+              ]}
+            >
+              <View style={styles.startDiamond} />
+              <Text style={styles.startButtonText}>Get Started</Text>
+              <View style={styles.startDiamond} />
+            </Pressable>
+          </Animated.View>
         </View>
 
       </ScrollView>
@@ -2058,30 +2091,52 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontStyle: 'italic',
   },
-  startButton: {
-    minWidth: 180,
-    minHeight: 48,
-    paddingHorizontal: 28,
-    borderRadius: 24,
-    backgroundColor: GOLD,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  startButtonBottom: {
+  startWrap: {
     position: 'absolute',
     alignSelf: 'center',
-    bottom: 8,
+    bottom: 50,
     zIndex: 10,
     elevation: 10,
   },
-  startButtonDisabled: {
-    opacity: 0.6,
+  startRing: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: GOLD,
+  },
+  startButton: {
+    minWidth: 190,
+    height: 44,
+    paddingHorizontal: 26,
+    borderRadius: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(201, 169, 110, 0.6)',
+    backgroundColor: 'rgba(8, 13, 20, 0.88)',
+  },
+  startButtonPressed: {
+    backgroundColor: 'rgba(201, 169, 110, 0.18)',
+    transform: [{ scale: 0.98 }],
+  },
+  startDiamond: {
+    width: 5,
+    height: 5,
+    backgroundColor: GOLD,
+    transform: [{ rotate: '45deg' }],
   },
   startButtonText: {
-    color: INK,
-    fontSize: 14,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    color: GOLD,
+    fontSize: 12.5,
+    fontWeight: '700',
+    letterSpacing: 3,
+    textTransform: 'uppercase',
   },
   scene: {
     width: '100%',
