@@ -1260,7 +1260,7 @@ function HomeContent() {
         </TouchableOpacity>
 
         <View style={styles.headerRightButtons}>
-          <View style={{ alignSelf: 'center' }}>
+          <View style={{ alignSelf: 'center', transform: [{ translateY: -4 }] }}>
             <OfflineStatusIndicator />
           </View>
 

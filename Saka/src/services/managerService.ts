@@ -172,6 +172,9 @@ function applyLocalGuideData(tips: MountainTips): MountainTips {
 
   return {
     ...tips,
+    mountainName: tips.id === 'd39ff04a-069b-4d90-b448-f66e6ae05772'
+      ? localTips.mountainName
+      : tips.mountainName,
     preparation: localTips.preparation.length > 0 ? localTips.preparation : tips.preparation,
     preparationGuide: localTips.preparationGuide ?? tips.preparationGuide,
     safety: localTips.safety.length > 0
@@ -227,7 +230,11 @@ export const managerService = {
       .select('*')
       .in('id', mountainIds);
     if (error) throw new Error(`Unable to load assigned mountains: ${error.message}`);
-    return (data ?? []) as Mountain[];
+    return ((data ?? []) as Mountain[]).map((mountain) => (
+      mountain.id === 'd39ff04a-069b-4d90-b448-f66e6ae05772'
+        ? { ...mountain, name: 'Bungsod Hills' }
+        : mountain
+    ));
   },
 
   async fetchContent(mountainId: string, mountainName = 'Mountain'): Promise<ManagerMountainContent> {

@@ -5,9 +5,15 @@ export type MountainMap = {
 };
 
 // IDs are checked first; slugs also match the corresponding mountain names.
+const BUNGSOD_HILLS_MAP: MountainMap = {
+  source: require('../../assets/maps/mt-m.png'),
+};
+
 export const MOUNTAIN_MAPS: Record<string, MountainMap> = {
   balinsayaw:     { source: require('../../assets/maps/balinsayaw.png') },
-  'mt-m':         { source: require('../../assets/maps/mt-m.png') },
+  'd39ff04a-069b-4d90-b448-f66e6ae05772': BUNGSOD_HILLS_MAP,
+  'bungsod-hills': BUNGSOD_HILLS_MAP,
+  'mt-m': BUNGSOD_HILLS_MAP,
   madjaas:        { source: require('../../assets/maps/madjaas.png') },
   nangtud:        { source: require('../../assets/maps/nangtud.png') },
   'pandan-hills': { source: require('../../assets/maps/pandan-hills.png') },

@@ -42,7 +42,6 @@ export default function OfflineStatusIndicator() {
   const autoSyncingRef = useRef(false);
 
   const refresh = useCallback(async () => {
-    setRefreshing(true);
     const [connectionResult, snapshotResult] = await Promise.allSettled([
       checkInternetConnection(),
       getOfflineStatusSnapshot(),
@@ -83,16 +82,25 @@ export default function OfflineStatusIndicator() {
     if (connectionResult.status === 'fulfilled' && snapshotResult.status === 'fulfilled') {
       setErrorMessage(null);
     }
-    setRefreshing(false);
   }, []);
 
+  const refreshWithIndicator = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refresh();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refresh]);
+
   useEffect(() => {
-    void refresh();
+    const initialRefresh = setTimeout(() => void refresh(), 0);
     const timer = setInterval(() => void refresh(), 15_000);
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') void refresh();
     });
     return () => {
+      clearTimeout(initialRefresh);
       clearInterval(timer);
       subscription.remove();
     };
@@ -134,7 +142,7 @@ export default function OfflineStatusIndicator() {
           onPress={() => {
             setVisible(true);
             setErrorMessage(null);
-            void refresh();
+            void refreshWithIndicator();
           }}
           style={styles.indicator}
           accessibilityRole="button"
@@ -170,7 +178,7 @@ export default function OfflineStatusIndicator() {
                 <ActivityIndicator color="#C9A96E" />
               ) : (
                 <Pressable
-                  onPress={() => void refresh()}
+                  onPress={() => void refreshWithIndicator()}
                   accessibilityRole="button"
                   accessibilityLabel="Refresh offline status"
                   hitSlop={10}

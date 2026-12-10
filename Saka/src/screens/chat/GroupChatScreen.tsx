@@ -47,6 +47,11 @@ import {
   queueTextMessage,
   subscribeToQueuedMessages,
 } from '../../services/offlineMessageQueue';
+import type { QueuedTextMessage } from '../../services/offlineMessageQueue';
+import {
+  cacheChatMessages,
+  getCachedChatMessages,
+} from '../../services/offlineChatCache';
 
 type ProfileData = {
   full_name: string | null;
@@ -173,6 +178,32 @@ const SELECT_COLS = `
     avatar_url
   )
 `;
+
+function toQueuedGroupMessage(
+  entry: QueuedTextMessage,
+  userId: string,
+  groupId: string,
+  fullName: string | null,
+  username: string | null,
+): Message {
+  return {
+    id: entry.id,
+    group_id: Number(groupId),
+    sender_id: userId,
+    content: String(entry.payload.content ?? ''),
+    type: 'text',
+    media_url: null,
+    created_at: entry.createdAt,
+    updated_at: entry.createdAt,
+    is_edited: false,
+    reply_to_id: null,
+    reply_to_sender: null,
+    reply_to_content: null,
+    reaction: null,
+    profiles: { full_name: fullName, username, avatar_url: null },
+    sync_status: entry.status,
+  };
+}
 
 const REACTIONS_SELECT = `
   id,
@@ -334,6 +365,7 @@ export default function GroupChatScreen({
   const subscriptionRef = useRef<any>(null);
   const reactionsChannelRef = useRef<any>(null);
   const mountedRef = useRef(true);
+  const historyCacheIdentityRef = useRef<string | null>(null);
 
   const isNearBottomRef = useRef(true);
   const initialScrollIndexRef = useRef<number | null>(null);
@@ -505,9 +537,30 @@ export default function GroupChatScreen({
     async (refresh = false) => {
       if (!user || !groupId) return;
 
+      let cachedMessages: Message[] | null = null;
       try {
         setError(null);
         if (!refresh) setLoading(true);
+        try {
+          cachedMessages = await getCachedChatMessages<Message>(user.id, 'group', groupId);
+          if (cachedMessages) {
+            const queued = await getQueuedTextMessages('group', user.id, groupId);
+            historyCacheIdentityRef.current = `${user.id}:group:${groupId}`;
+            setMessages([
+              ...cachedMessages,
+              ...queued.map((entry) => toQueuedGroupMessage(
+                entry,
+                user.id,
+                groupId,
+                user.user_metadata?.full_name || null,
+                user.user_metadata?.username || null,
+              )),
+            ].sort((a, b) => a.created_at.localeCompare(b.created_at)));
+            setLoading(false);
+          }
+        } catch (cacheError) {
+          console.warn('[loadMessages] failed to read saved group history:', cacheError);
+        }
 
         const { data: receipt } = await supabase
           .from('group_read_receipts')
@@ -536,27 +589,13 @@ export default function GroupChatScreen({
         const queued = await getQueuedTextMessages('group', user.id, groupId);
         const mergedMessages: Message[] = [
           ...normalizedMessages,
-          ...queued.map((entry) => ({
-            id: entry.id,
-            group_id: Number(groupId),
-            sender_id: user.id,
-            content: String(entry.payload.content ?? ''),
-            type: 'text' as const,
-            media_url: null,
-            created_at: entry.createdAt,
-            updated_at: entry.createdAt,
-            is_edited: false,
-            reply_to_id: null,
-            reply_to_sender: null,
-            reply_to_content: null,
-            reaction: null,
-            profiles: {
-              full_name: user.user_metadata?.full_name || null,
-              username: user.user_metadata?.username || null,
-              avatar_url: null,
-            },
-            sync_status: entry.status,
-          })),
+          ...queued.map((entry) => toQueuedGroupMessage(
+            entry,
+            user.id,
+            groupId,
+            user.user_metadata?.full_name || null,
+            user.user_metadata?.username || null,
+          )),
         ].sort((a, b) => a.created_at.localeCompare(b.created_at));
 
         const firstUnreadIndex = normalizedMessages.findIndex(
@@ -567,6 +606,7 @@ export default function GroupChatScreen({
         initialScrollIndexRef.current = firstUnreadIndex >= 0 ? firstUnreadIndex : null;
         initialPositionPendingRef.current = true;
 
+        historyCacheIdentityRef.current = `${user.id}:group:${groupId}`;
         setMessages(mergedMessages);
 
         const ids = normalizedMessages
@@ -588,28 +628,17 @@ export default function GroupChatScreen({
         await markGroupAsRead();
       } catch {
         const queued = await getQueuedTextMessages('group', user.id, groupId);
-        if (queued.length > 0) {
-          setMessages(queued.map((entry) => ({
-            id: entry.id,
-            group_id: Number(groupId),
-            sender_id: user.id,
-            content: String(entry.payload.content ?? ''),
-            type: 'text',
-            media_url: null,
-            created_at: entry.createdAt,
-            updated_at: entry.createdAt,
-            is_edited: false,
-            reply_to_id: null,
-            reply_to_sender: null,
-            reply_to_content: null,
-            reaction: null,
-            profiles: {
-              full_name: user.user_metadata?.full_name || null,
-              username: user.user_metadata?.username || null,
-              avatar_url: null,
-            },
-            sync_status: entry.status,
-          })));
+        if (cachedMessages || queued.length > 0) {
+          setMessages([
+            ...(cachedMessages ?? []),
+            ...queued.map((entry) => toQueuedGroupMessage(
+              entry,
+              user.id,
+              groupId,
+              user.user_metadata?.full_name || null,
+              user.user_metadata?.username || null,
+            )),
+          ].sort((a, b) => a.created_at.localeCompare(b.created_at)));
           setError(null);
         } else {
           setError('Failed to load messages');
@@ -621,6 +650,18 @@ export default function GroupChatScreen({
     },
     [user, groupId, markGroupAsRead, loadReactionsForMessages]
   );
+
+  useEffect(() => {
+    if (
+      !user ||
+      !groupId ||
+      historyCacheIdentityRef.current !== `${user.id}:group:${groupId}`
+    ) return;
+    const savedMessages = messages.filter((message) => message.sync_status === undefined);
+    void cacheChatMessages(user.id, 'group', groupId, savedMessages).catch((cacheError: unknown) => {
+      console.warn('[OfflineChatCache] Failed to save group history:', cacheError);
+    });
+  }, [messages, user, groupId]);
 
   useEffect(() => subscribeToQueuedMessages(() => {
     if (mountedRef.current) void loadMessages(true);

@@ -30,13 +30,12 @@ export interface Mountain {
 // matched against a normalized form of the mountain name (lowercased,
 // alphanumeric only). Unknown mountains fall to the end, alphabetical.
 //
-// NOTE: 'mtm' will match any name whose normalized form *starts with*
-// "mtm" (e.g. "Mt. M..."). If you later add a second mountain that
-// also starts with "M", tighten this to the full normalized name.
+// Keep "mtm" as a legacy key for cached records while the new name rolls out.
 // ─────────────────────────────────────────────────────────────
 const MOUNTAIN_ORDER = [
   'mtmadjaas',
   'mtnangtud',
+  'bungsodhills',
   'mtm',
   'mtbalinsayaw',
   'pandanhills',
@@ -45,9 +44,15 @@ const MOUNTAIN_ORDER = [
 const normalizeMountainName = (name: string): string =>
   (name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
+const normalizeMountainDisplayName = (mountain: Mountain): Mountain => (
+  mountain.id === 'd39ff04a-069b-4d90-b448-f66e6ae05772'
+    ? { ...mountain, name: 'Bungsod Hills' }
+    : mountain
+);
+
 const getMountainRank = (name: string): number => {
   const normalized = normalizeMountainName(name);
-  // Exact match first (safer once you have multiple "Mt. M..." mountains)
+  // Exact match first to avoid partial-prefix collisions.
   const exactIndex = (MOUNTAIN_ORDER as readonly string[]).indexOf(normalized);
   if (exactIndex !== -1) return exactIndex;
   // Then prefix match (lets "Mt. Madjaas" match key "mtmadjaas" style entries)
@@ -58,7 +63,7 @@ const getMountainRank = (name: string): number => {
 };
 
 export const sortMountains = (list: Mountain[]): Mountain[] => {
-  return [...list].sort((a, b) => {
+  return list.map(normalizeMountainDisplayName).sort((a, b) => {
     const rankDiff = getMountainRank(a.name) - getMountainRank(b.name);
     if (rankDiff !== 0) return rankDiff;
     return a.name.localeCompare(b.name);
@@ -237,7 +242,7 @@ export const mountainService = {
 
     if (!data) return null;
 
-    const mountain: Mountain = {
+    const mountain = normalizeMountainDisplayName({
       id: data.id,
       name: data.name,
       location: data.location || '',
@@ -250,7 +255,7 @@ export const mountainService = {
       funny_warning: data.funny_warning || null,
       elevationDisplay: formatElevation(data.elevation),
       viewpoints: data.viewpoints || null,  // <-- add this
-    };
+    });
     // setCachedMountains() re-sorts, so merging here doesn't disturb order.
     this.setCachedMountains([
       ...cachedMountains.filter((item) => item.id !== mountain.id),

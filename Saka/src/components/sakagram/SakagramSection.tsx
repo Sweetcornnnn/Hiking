@@ -35,6 +35,8 @@ import {
   TEXT_PRIMARY,
 } from '../../theme/designTokens';
 
+const POSTS_PER_PAGE = 3;
+
 interface Props {
   viewpointId: string;
   viewpointName?: string;
@@ -62,6 +64,7 @@ export default function SakagramSection({
   const [likeError, setLikeError] = useState<string | null>(null);
   const [pendingLikeIds, setPendingLikeIds] = useState<Set<string>>(new Set());
   const [queuedLikeIds, setQueuedLikeIds] = useState<Set<string>>(new Set());
+  const [visiblePostCount, setVisiblePostCount] = useState(POSTS_PER_PAGE);
   const [reloadKey, setReloadKey] = useState(0);
   const [canModerate, setCanModerate] = useState(false);
   const toastRef = useRef<ToastHandle>(null);
@@ -74,6 +77,7 @@ export default function SakagramSection({
     if (readCache) {
       setPosts([]);
       setQueuedLikeIds(new Set());
+      setVisiblePostCount(POSTS_PER_PAGE);
     }
     setIsLoading(true);
     setLoadError(null);
@@ -296,7 +300,7 @@ export default function SakagramSection({
         </View>
       ) : (
         <View>
-          {posts.map((post) => (
+          {posts.slice(0, visiblePostCount).map((post) => (
             <SakagramPostCard
               key={post.id}
               post={post}
@@ -310,6 +314,17 @@ export default function SakagramSection({
               focused={focused}
             />
           ))}
+          {visiblePostCount < posts.length && (
+            <TouchableOpacity
+              onPress={() => setVisiblePostCount((count) => Math.min(count + POSTS_PER_PAGE, posts.length))}
+              style={s.loadMoreButton}
+              accessibilityRole="button"
+              accessibilityLabel="Load more Sakagram posts"
+            >
+              <Text style={s.loadMoreText}>Load more posts</Text>
+              <Ionicons name="chevron-down" size={14} color={ACCENT_GOLD} />
+            </TouchableOpacity>
+          )}
         </View>
       )}
       <Toast ref={toastRef} />
@@ -343,5 +358,7 @@ function makeStyles(focused: boolean) {
     messageText: { color: TEXT_MUTED, fontSize: f(10), lineHeight: f(15), textAlign: 'center' },
     retryButton: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 5, marginTop: 2 },
     retryText: { color: ACCENT_GOLD, fontSize: f(10), fontWeight: '700' },
+    loadMoreButton: { minHeight: f(36), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: f(16), borderRadius: RADIUS_BTN, borderWidth: 1, borderColor: BORDER_DEFAULT },
+    loadMoreText: { color: ACCENT_GOLD, fontSize: f(10), fontWeight: '700' },
   });
 }

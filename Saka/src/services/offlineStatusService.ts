@@ -34,16 +34,20 @@ const QUEUE_KEYS: Array<{ key: string; label: string }> = [
 
 export async function checkInternetConnection(): Promise<boolean> {
   const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-  if (!supabaseUrl) throw new Error('Supabase URL is not configured.');
+  const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !supabaseAnonKey) {
+    throw new Error('Supabase connection settings are not configured.');
+  }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
-    await fetch(`${supabaseUrl.replace(/\/+$/, '')}/auth/v1/health`, {
+    const response = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/auth/v1/health`, {
       method: 'GET',
+      headers: { apikey: supabaseAnonKey },
       signal: controller.signal,
     });
-    return true;
+    return response.ok;
   } catch {
     return false;
   } finally {

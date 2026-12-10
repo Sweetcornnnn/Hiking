@@ -270,6 +270,11 @@ export type Tables = {
   event_safety_checks: EventSafetyCheckRow;
   admin_alerts: AdminAlertRow;
   admin_alert_seen: AdminAlertSeenRow;
+  user_tutorial_completions: {
+    user_id: string;
+    tutorial_id: 'home' | 'calendar' | 'hikes' | 'viewpoint' | 'profile' | 'wildtrack';
+    completed_at: string;
+  };
 };
 
 type SupabaseTable<Row> = {

@@ -320,13 +320,14 @@ export function useTutorial(id: TutorialId, { ready = true }: UseTutorialOptions
     if (TUTORIAL_MODE === 'always') {
       openSoon();
     } else {
-      void supabase
-        .from('user_tutorial_completions')
-        .select('tutorial_id')
-        .eq('user_id', userId)
-        .eq('tutorial_id', id)
-        .maybeSingle()
-        .then(({ data, error }) => {
+      const checkCompletion = async () => {
+        try {
+          const { data, error } = await supabase
+            .from('user_tutorial_completions')
+            .select('tutorial_id')
+            .eq('user_id', userId)
+            .eq('tutorial_id', id)
+            .maybeSingle();
           if (cancelled) return;
           if (error) {
             console.error('[Tutorial] Unable to check account tutorial progress:', error.message);
@@ -334,12 +335,13 @@ export function useTutorial(id: TutorialId, { ready = true }: UseTutorialOptions
           } else if (!data) {
             openSoon();
           }
-        })
-        .catch((error: unknown) => {
+        } catch (error: unknown) {
           if (cancelled) return;
           console.error('[Tutorial] Unable to check account tutorial progress:', error);
           openSoon();
-        });
+        }
+      };
+      void checkCompletion();
     }
 
     return () => {

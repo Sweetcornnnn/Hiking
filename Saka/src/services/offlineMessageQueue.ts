@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 
 const QUEUE_KEY = 'saka.chat.textQueue.v1';
+let flushPromise: Promise<number> | null = null;
 
 export type OfflineMessageKind = 'private' | 'group' | 'world';
 
@@ -94,7 +95,7 @@ async function sendQueuedMessage(entry: QueuedTextMessage): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
-export async function flushTextMessageQueue(): Promise<number> {
+async function flushTextMessageQueueImpl(): Promise<number> {
   const queue = await readQueue();
   let synced = 0;
   for (const entry of queue) {
@@ -112,6 +113,14 @@ export async function flushTextMessageQueue(): Promise<number> {
   }
   notifyChanged();
   return synced;
+}
+
+export function flushTextMessageQueue(): Promise<number> {
+  if (flushPromise) return flushPromise;
+  flushPromise = flushTextMessageQueueImpl().finally(() => {
+    flushPromise = null;
+  });
+  return flushPromise;
 }
 
 export async function retryTextMessageQueue(): Promise<number> {

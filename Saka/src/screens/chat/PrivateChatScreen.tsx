@@ -29,6 +29,10 @@ import { supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../store/authStore';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { getAvatarColor, getInitials } from '../../utils/colors';
+import {
+  cacheConversations,
+  getCachedConversations,
+} from '../../services/offlineChatCache';
 
 type Conversation = {
   id: string;
@@ -104,9 +108,19 @@ export default function PrivateChatScreen({
         setLoading(false);
         return;
       }
+      let cachedConversations: Conversation[] | null = null;
       try {
         setError(null);
         if (!refresh) setLoading(true);
+        try {
+          cachedConversations = await getCachedConversations<Conversation>(user.id);
+          if (cachedConversations) {
+            setConversations(cachedConversations);
+            setLoading(false);
+          }
+        } catch (cacheError) {
+          console.warn('[loadConversations] failed to read saved chat list:', cacheError);
+        }
         const conversationsList: Conversation[] = [];
 
         const { data: privateData, error: privateError } = await supabase
@@ -267,8 +281,13 @@ export default function PrivateChatScreen({
           (a, b) => (b.sortTimestamp || 0) - (a.sortTimestamp || 0)
         );
         setConversations(conversationsList);
+        try {
+          await cacheConversations(user.id, conversationsList);
+        } catch (cacheError) {
+          console.warn('[loadConversations] failed to save chat list:', cacheError);
+        }
       } catch {
-        setError('Failed to load conversations');
+        if (!cachedConversations) setError('Failed to load conversations');
       } finally {
         setLoading(false);
         setRefreshing(false);

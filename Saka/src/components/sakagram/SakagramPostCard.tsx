@@ -488,8 +488,9 @@ const ImageCarousel = memo(function ImageCarousel({
         bounces={false}
         nestedScrollEnabled
         removeClippedSubviews={false}
-        initialNumToRender={images.length}
-        windowSize={5}
+        initialNumToRender={Math.min(images.length, 2)}
+        maxToRenderPerBatch={2}
+        windowSize={3}
         snapToInterval={stride}
         snapToAlignment="start"
         contentContainerStyle={{ paddingHorizontal: sidePad }}

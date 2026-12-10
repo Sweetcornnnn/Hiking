@@ -39,6 +39,11 @@ import {
   queueTextMessage,
   subscribeToQueuedMessages,
 } from '../../services/offlineMessageQueue';
+import type { QueuedTextMessage } from '../../services/offlineMessageQueue';
+import {
+  cacheChatMessages,
+  getCachedChatMessages,
+} from '../../services/offlineChatCache';
 
 // Messages from the same person within this window read as one run.
 const RUN_GAP_MS = 5 * 60 * 1000;
@@ -48,6 +53,25 @@ const isSameRun = (a?: any, b?: any): boolean =>
   !!a.user_id &&
   a.user_id === b.user_id &&
   Math.abs(new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) < RUN_GAP_MS;
+
+function toQueuedWorldMessage(
+  entry: QueuedTextMessage,
+  userId: string,
+  fullName: string | null,
+  username: string | null,
+) {
+  return {
+    id: entry.id,
+    user_id: userId,
+    content: String(entry.payload.content ?? ''),
+    type: 'text',
+    media_url: null,
+    created_at: entry.createdAt,
+    updated_at: entry.createdAt,
+    profiles: { full_name: fullName, username, avatar_url: null },
+    sync_status: entry.status,
+  };
+}
 
 export default function WorldChatScreen({
   embedded = false,
@@ -78,6 +102,7 @@ export default function WorldChatScreen({
   const subscriptionRef = useRef<any>(null);
   const mountedRef = useRef(true);
   const pendingMessagesRef = useRef(new Map<string, number[]>());
+  const historyCacheIdentityRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -181,9 +206,31 @@ export default function WorldChatScreen({
   };
 
   const loadMessages = useCallback(async (refresh = false) => {
+    let cachedMessages: any[] | null = null;
     try {
       setError(null);
       if (!refresh) setLoading(true);
+      if (user) {
+        try {
+          cachedMessages = await getCachedChatMessages<any>(user.id, 'world', 'world');
+          if (cachedMessages) {
+            const queued = await getQueuedTextMessages('world', user.id);
+            historyCacheIdentityRef.current = `${user.id}:world`;
+            setMessages([
+              ...cachedMessages,
+              ...queued.map((entry) => toQueuedWorldMessage(
+                entry,
+                user.id,
+                user.user_metadata?.full_name || null,
+                user.user_metadata?.username || null,
+              )),
+            ].sort((a, b) => a.created_at.localeCompare(b.created_at)));
+            setLoading(false);
+          }
+        } catch (cacheError) {
+          console.warn('[loadMessages] failed to read saved world history:', cacheError);
+        }
+      }
 
       const { data, error: queryError } = await supabase
         .from('chat_messages')
@@ -212,34 +259,55 @@ export default function WorldChatScreen({
       const queued = user
         ? await getQueuedTextMessages('world', user.id)
         : [];
+      const queuedMessages = user
+        ? queued.map((entry) => toQueuedWorldMessage(
+            entry,
+            user.id,
+            user.user_metadata?.full_name || null,
+            user.user_metadata?.username || null,
+          ))
+        : [];
+      if (user) historyCacheIdentityRef.current = `${user.id}:world`;
       setMessages([
         ...(data || []),
-        ...queued.map((entry) => ({
-          id: entry.id,
-          user_id: user?.id,
-          content: String(entry.payload.content ?? ''),
-          type: 'text',
-          media_url: null,
-          created_at: entry.createdAt,
-          updated_at: entry.createdAt,
-          profiles: {
-            full_name: user?.user_metadata?.full_name || null,
-            username: user?.user_metadata?.username || null,
-            avatar_url: null,
-          },
-          sync_status: entry.status,
-        })),
-      ]);
+        ...queuedMessages,
+      ].sort((a, b) => a.created_at.localeCompare(b.created_at)));
       setTimeout(() => {
         listRef.current?.scrollToOffset({ offset: 0, animated: false });
       }, 300);
     } catch {
-      setError('Failed to load messages');
+      if (user) {
+        const queued = await getQueuedTextMessages('world', user.id);
+        if (cachedMessages || queued.length > 0) {
+          setMessages([
+            ...(cachedMessages ?? []),
+            ...queued.map((entry) => toQueuedWorldMessage(
+              entry,
+              user.id,
+              user.user_metadata?.full_name || null,
+              user.user_metadata?.username || null,
+            )),
+          ].sort((a, b) => a.created_at.localeCompare(b.created_at)));
+          setError(null);
+        } else {
+          setError('Failed to load messages');
+        }
+      } else {
+        setError('Failed to load messages');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, [user]);
+
+  useEffect(() => {
+    if (!user || historyCacheIdentityRef.current !== `${user.id}:world`) return;
+    const savedMessages = messages.filter((message) => message.sync_status === undefined);
+    void cacheChatMessages(user.id, 'world', 'world', savedMessages).catch((cacheError: unknown) => {
+      console.warn('[OfflineChatCache] Failed to save world history:', cacheError);
+    });
+  }, [messages, user]);
 
   useEffect(() => subscribeToQueuedMessages(() => {
     if (mountedRef.current) void loadMessages(true);

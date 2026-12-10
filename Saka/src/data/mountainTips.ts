@@ -195,7 +195,7 @@ export const MOUNTAIN_TIPS_BY_ID: Record<string, MountainTips> = {
   },
   'd39ff04a-069b-4d90-b448-f66e6ae05772': {
     id: 'd39ff04a-069b-4d90-b448-f66e6ae05772',
-    mountainName: 'Mt. M',
+    mountainName: 'Bungsod Hills',
     preparation: [
       'Bring 2–3 liters of water per person and trail food.',
       'Wear hiking shoes with good grip.',
@@ -291,7 +291,7 @@ export const MOUNTAIN_TIPS_BY_ID: Record<string, MountainTips> = {
           note: 'From the town proper, charter a tricycle or a habal-habal (motorcycle) to the Barangay Pudiot area or the designated jump-off point.',
         },
       ],
-      tip: 'No verified jump-off, route, travel time, schedule, or fare is available for \'Mt. M.\' Confirm the destination and current transport with the Tangalan Municipal Tourism Office.',
+      tip: 'No verified jump-off, route, travel time, schedule, or fare is available for Bungsod Hills. Confirm the destination and current transport with the Tangalan Municipal Tourism Office.',
     },
     trailTips: [
       'Register at the Tangalan Municipal Tourism Office and secure a local guide; confirm the exact jump-off point.',

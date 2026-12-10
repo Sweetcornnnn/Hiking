@@ -45,6 +45,11 @@ import {
   queueTextMessage,
   subscribeToQueuedMessages,
 } from '../../services/offlineMessageQueue';
+import type { QueuedTextMessage } from '../../services/offlineMessageQueue';
+import {
+  cacheChatMessages,
+  getCachedChatMessages,
+} from '../../services/offlineChatCache';
 
 type Message = {
   id: number;
@@ -93,6 +98,31 @@ const SELECT_COLS = `
   reply_to_content,
   reaction
 `;
+
+function toQueuedPrivateMessage(
+  entry: QueuedTextMessage,
+  userId: string,
+  recipientId: string,
+): Message {
+  return {
+    id: entry.id,
+    sender_id: userId,
+    recipient_id: recipientId,
+    content: String(entry.payload.content ?? ''),
+    type: 'text',
+    media_url: null,
+    is_read: false,
+    read_at: null,
+    created_at: entry.createdAt,
+    updated_at: entry.createdAt,
+    is_edited: false,
+    reply_to_id: null,
+    reply_to_sender: null,
+    reply_to_content: null,
+    reaction: null,
+    sync_status: entry.status,
+  };
+}
 
 const REACTIONS_SELECT = `
   id,
@@ -288,6 +318,7 @@ export default function ConversationScreen({
   const subscriptionRef = useRef<any>(null);
   const reactionsChannelRef = useRef<any>(null);
   const mountedRef = useRef(true);
+  const historyCacheIdentityRef = useRef<string | null>(null);
 
   const isNearBottomRef = useRef(true);
   const initialScrollIndexRef = useRef<number | null>(null);
@@ -435,9 +466,24 @@ export default function ConversationScreen({
         return;
       }
 
+      let cachedMessages: Message[] | null = null;
       try {
         setError(null);
         if (!refresh) setLoading(true);
+        try {
+          cachedMessages = await getCachedChatMessages<Message>(user.id, 'private', userId);
+          if (cachedMessages) {
+            const queued = await getQueuedTextMessages('private', user.id, userId);
+            historyCacheIdentityRef.current = `${user.id}:private:${userId}`;
+            setMessages([
+              ...cachedMessages,
+              ...queued.map((entry) => toQueuedPrivateMessage(entry, user.id, userId)),
+            ].sort((a, b) => a.created_at.localeCompare(b.created_at)));
+            setLoading(false);
+          }
+        } catch (cacheError) {
+          console.warn('[loadMessages] failed to read saved private history:', cacheError);
+        }
 
         const { data, error: queryError } = await supabase
           .from('private_messages')
@@ -455,24 +501,7 @@ export default function ConversationScreen({
         const queued = await getQueuedTextMessages('private', user.id, userId);
         const mergedMessages = [
           ...newMessages,
-          ...queued.map((entry) => ({
-            id: entry.id,
-            sender_id: user.id,
-            recipient_id: userId,
-            content: String(entry.payload.content ?? ''),
-            type: 'text' as const,
-            media_url: null,
-            is_read: false,
-            read_at: null,
-            created_at: entry.createdAt,
-            updated_at: entry.createdAt,
-            is_edited: false,
-            reply_to_id: null,
-            reply_to_sender: null,
-            reply_to_content: null,
-            reaction: null,
-            sync_status: entry.status,
-          })),
+          ...queued.map((entry) => toQueuedPrivateMessage(entry, user.id, userId)),
         ].sort((a, b) => a.created_at.localeCompare(b.created_at));
         const firstUnreadIndex = newMessages.findIndex(
           (message) => message.sender_id === userId && !message.is_read
@@ -483,6 +512,7 @@ export default function ConversationScreen({
 
         await markAllAsRead();
         initialPositionPendingRef.current = true;
+        historyCacheIdentityRef.current = `${user.id}:private:${userId}`;
         setMessages(mergedMessages);
 
         const ids = newMessages.map((m) => m.id);
@@ -502,25 +532,11 @@ export default function ConversationScreen({
       } catch (err: any) {
         console.error('[loadMessages] caught:', err);
         const queued = await getQueuedTextMessages('private', user.id, userId);
-        if (queued.length > 0) {
-          setMessages(queued.map((entry) => ({
-            id: entry.id,
-            sender_id: user.id,
-            recipient_id: userId,
-            content: String(entry.payload.content ?? ''),
-            type: 'text',
-            media_url: null,
-            is_read: false,
-            read_at: null,
-            created_at: entry.createdAt,
-            updated_at: entry.createdAt,
-            is_edited: false,
-            reply_to_id: null,
-            reply_to_sender: null,
-            reply_to_content: null,
-            reaction: null,
-            sync_status: entry.status,
-          })));
+        if (cachedMessages || queued.length > 0) {
+          setMessages([
+            ...(cachedMessages ?? []),
+            ...queued.map((entry) => toQueuedPrivateMessage(entry, user.id, userId)),
+          ].sort((a, b) => a.created_at.localeCompare(b.created_at)));
           setError(null);
         } else {
           setError(err?.message ? `Failed to load: ${err.message}` : 'Failed to load messages');
@@ -532,6 +548,18 @@ export default function ConversationScreen({
     },
     [user, userId, markAllAsRead, loadReactionsForMessages]
   );
+
+  useEffect(() => {
+    if (
+      !user ||
+      !userId ||
+      historyCacheIdentityRef.current !== `${user.id}:private:${userId}`
+    ) return;
+    const savedMessages = messages.filter((message) => message.sync_status === undefined);
+    void cacheChatMessages(user.id, 'private', userId, savedMessages).catch((cacheError: unknown) => {
+      console.warn('[OfflineChatCache] Failed to save private history:', cacheError);
+    });
+  }, [messages, user, userId]);
 
   useEffect(() => subscribeToQueuedMessages(() => {
     if (mountedRef.current) void loadMessages(true);

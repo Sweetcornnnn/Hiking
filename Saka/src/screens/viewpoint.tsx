@@ -331,12 +331,12 @@ export function getViewpointMedia({
       return gallery;
     }
   }
-  const isMtM = /mt\.?\s*m\b/i.test(mountainName ?? '')
+  const isBungsodHills = /(?:mt\.?\s*m\b|bungsod\s+hills)/i.test(mountainName ?? '')
     || mountainId === 'd39ff04a-069b-4d90-b448-f66e6ae05772';
   const fallbackMtMNumber = Number(
     data?.sort_order ?? /^m([1-7])$/i.exec(String(data?.id ?? ''))?.[1]
   );
-  if (isMtM) {
+  if (isBungsodHills) {
     const number = Number.isInteger(viewpointNumber) && viewpointNumber >= 1 && viewpointNumber <= 7
       ? viewpointNumber
       : fallbackMtMNumber;

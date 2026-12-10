@@ -33,25 +33,23 @@ function RailItem({
   icon,
   label,
   active = false,
-  accent = false,
   badge,
   onPress,
 }: {
   icon: IconName;
   label: string;
   active?: boolean;
-  accent?: boolean;
   badge?: number;
   onPress: () => void;
 }) {
-  const color = active || accent ? ACCENT_GOLD : TEXT_MUTED;
+  const color = active ? ACCENT_GOLD : TEXT_MUTED;
   return (
     <TouchableOpacity
       onPress={onPress}
       activeOpacity={0.75}
-      style={[styles.item, active && styles.itemActive, accent && styles.itemAccent]}
-      accessibilityRole={accent ? 'button' : 'tab'}
-      accessibilityState={accent ? undefined : { selected: active }}
+      style={[styles.item, active && styles.itemActive]}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: active }}
       accessibilityLabel={label}
     >
       {active ? <View style={styles.activeBar} /> : null}
@@ -64,7 +62,7 @@ function RailItem({
         ) : null}
       </View>
       <Text
-        style={[styles.label, (active || accent) && { color: active ? TEXT_PRIMARY : ACCENT_GOLD }]}
+        style={[styles.label, active && { color: TEXT_PRIMARY }]}
         numberOfLines={1}
       >
         {label}
@@ -114,7 +112,18 @@ export default function ChatSidebar({
       </View>
 
       <View style={styles.footer}>
-        <RailItem icon="add-circle-outline" label="New group" accent onPress={onCreateGroup} />
+        <TouchableOpacity
+          onPress={onCreateGroup}
+          activeOpacity={0.75}
+          style={styles.createGroupButton}
+          accessibilityRole="button"
+          accessibilityLabel="New group"
+        >
+          <View style={styles.createGroupIcon}>
+            <Ionicons name="add" size={19} color={CHAT_BG} />
+          </View>
+          <Text style={styles.createGroupLabel} numberOfLines={1}>New group</Text>
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -141,7 +150,10 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   items: { flex: 1, width: '100%', alignItems: 'center', gap: 4 },
-  footer: { width: '100%', alignItems: 'center', paddingTop: 8 },
+  footer: { width: '100%', alignItems: 'center', paddingTop: 8, borderTopWidth: 1, borderTopColor: CHAT_BORDER },
+  createGroupButton: { width: 60, minHeight: 60, alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 12 },
+  createGroupIcon: { width: 30, height: 30, borderRadius: 15, backgroundColor: ACCENT_GOLD, alignItems: 'center', justifyContent: 'center' },
+  createGroupLabel: { color: ACCENT_GOLD, fontSize: 9, fontWeight: '600', letterSpacing: 0.1 },
 
   item: {
     width: 56,
@@ -152,11 +164,6 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   itemActive: { backgroundColor: 'rgba(201,169,110,0.12)' },
-  itemAccent: {
-    borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.28)',
-    backgroundColor: 'rgba(201,169,110,0.06)',
-  },
   // Small gold marker on the rail's inner edge, as in Manager's active tab.
   activeBar: {
     position: 'absolute',
