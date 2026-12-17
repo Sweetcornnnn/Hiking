@@ -118,7 +118,8 @@ export default function WeatherScreen() {
   const router = useRouter();
   const { height: windowHeight } = useWindowDimensions();
   const { selectedMountainId } = useWildTrackStore();
-  const selectedMountain = getMountainById(selectedMountainId) || getMountainById('1');
+  const selectedMountain =
+    getMountainById(selectedMountainId) || getMountainById('219d0ca0-dba5-41cd-b6cd-414c5d7e98e6');
   const [weather, setWeather] = useState<WeatherCondition | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
