@@ -20,6 +20,10 @@ import { retryJournalWriteQueue } from '../services/journalService';
 import { flushSakagramLikeQueue } from '../services/sakagramService';
 import { flushTextMessageQueue } from '../services/offlineMessageQueue';
 import { flushProfileUpdateQueue } from '../services/offlineProfileService';
+import {
+  flushPendingSosAlert,
+  subscribeToSosAlertSent,
+} from '../services/sosService';
 import locationService from '../services/locationService';
 
 const EMPTY_SNAPSHOT: OfflineStatusSnapshot = { queues: [], savedData: [] };
@@ -106,6 +110,11 @@ export default function OfflineStatusIndicator() {
     };
   }, [refresh]);
 
+  useEffect(
+    () => subscribeToSosAlertSent(() => void refresh()),
+    [refresh],
+  );
+
   const pendingCount = useMemo(
     () => snapshot.queues.reduce((total, queue) => total + queue.count, 0),
     [snapshot.queues],
@@ -121,6 +130,7 @@ export default function OfflineStatusIndicator() {
       flushTextMessageQueue(),
       flushProfileUpdateQueue(),
       locationService.retryQueuedUploads(),
+      flushPendingSosAlert(),
     ]);
     const failed = results.filter((result) => result.status === 'rejected');
     if (failed.length > 0) {

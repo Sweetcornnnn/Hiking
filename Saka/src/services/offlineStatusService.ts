@@ -11,6 +11,8 @@ export interface OfflineStatusSnapshot {
   savedData: Array<{ label: string; updatedAt: string | null }>;
 }
 
+export const PENDING_SOS_ALERT_KEY = 'HIKING_PENDING_SOS_ALERT';
+
 export function isConnectionError(error: unknown): boolean {
   const message = error instanceof Error
     ? error.message
@@ -23,12 +25,13 @@ export function isConnectionError(error: unknown): boolean {
     .test(message);
 }
 
-const QUEUE_KEYS: Array<{ key: string; label: string }> = [
+const QUEUE_KEYS: Array<{ key: string; label: string; single?: boolean }> = [
   { key: 'saka.journal.writeQueue.v1', label: 'Journal entries and photos' },
   { key: 'saka.sakagram.likeQueue.v1', label: 'Sakagram likes' },
   { key: 'saka.chat.textQueue.v1', label: 'Text messages' },
   { key: 'saka.profile.writeQueue.v1', label: 'Profile changes' },
   { key: 'HIKING_LOCATION_UPLOAD_QUEUE', label: 'GPS track points' },
+  { key: PENDING_SOS_ALERT_KEY, label: 'Emergency SOS alerts', single: true },
   { key: 'saka.safety.respQueue.v1', label: 'Safety check responses' }, // <-- ADDED
 ];
 
@@ -84,8 +87,16 @@ export async function getOfflineStatusSnapshot(): Promise<OfflineStatusSnapshot>
   const requestedKeys = [...new Set([...QUEUE_KEYS.map(({ key }) => key), ...timestampKeys])];
   const values = new Map(await AsyncStorage.multiGet(requestedKeys));
 
-  const queues = QUEUE_KEYS.map(({ key, label }) => {
+  const queues = QUEUE_KEYS.map(({ key, label, single }) => {
     const raw = values.get(key);
+    if (single) {
+      const entry: unknown = raw ? JSON.parse(raw) : null;
+      if (entry !== null && (typeof entry !== 'object' || Array.isArray(entry))) {
+        throw new Error(`Saved ${label.toLowerCase()} data is invalid.`);
+      }
+      return { label, count: entry ? 1 : 0, failed: 0 };
+    }
+
     const entries: unknown = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(entries)) throw new Error(`Saved ${label.toLowerCase()} queue is invalid.`);
     return {

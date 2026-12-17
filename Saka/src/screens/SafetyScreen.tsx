@@ -15,6 +15,13 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import locationService from '../services/locationService';
 import weatherService, { WeatherCondition } from '../services/weatherService';
+import {
+  createSosAlert,
+  flushPendingSosAlert,
+  getPendingSosAlert,
+  savePendingSosAlert,
+  subscribeToSosAlertSent,
+} from '../services/sosService';
 
 // Get screen dimensions for responsive design
 const screenWidth = Dimensions.get('window').width;
@@ -68,6 +75,14 @@ export default function SafetyScreen() {
       loadWeather(lastLocation);
     }
   }, [lastLocation]);
+
+  useEffect(() => subscribeToSosAlertSent((alert) => {
+    if (sosLoading) return;
+    Alert.alert(
+      'Queued SOS sent',
+      `Your saved SOS location (${alert.latitude.toFixed(5)}, ${alert.longitude.toFixed(5)}) was sent to the SAKA system.`
+    );
+  }), [sosLoading]);
 
   const loadWeather = async (location: LocationData) => {
     try {
@@ -217,7 +232,7 @@ export default function SafetyScreen() {
 
       Alert.alert(
         '🚨 SOS Emergency Alert',
-        'Your current location will be immediately uploaded to emergency contacts.',
+        'Your current location will be uploaded to the SAKA system.',
         [
           {
             text: 'Cancel',
@@ -241,10 +256,19 @@ export default function SafetyScreen() {
   };
 
   /**
-   * Execute SOS - get current location and force upload
+   * Capture the current location, queue the alert, and attempt delivery.
    */
   const executeSOS = async () => {
     try {
+      const pendingAlert = await getPendingSosAlert();
+      if (pendingAlert) {
+        Alert.alert(
+          'SOS already queued',
+          'A previous SOS is saved on this device and will be retried automatically when the system is reachable.'
+        );
+        return;
+      }
+
       // Get the most accurate location possible
       const currentLocation = await locationService.getCurrentLocation();
 
@@ -257,28 +281,32 @@ export default function SafetyScreen() {
       const sosData = {
         latitude: currentLocation.coords.latitude,
         longitude: currentLocation.coords.longitude,
-        accuracy: currentLocation.coords.accuracy,
-        altitude: currentLocation.coords.altitude,
-        heading: currentLocation.coords.heading,
-        speed: currentLocation.coords.speed,
+        accuracy: currentLocation.coords.accuracy ?? 0,
+        altitude: currentLocation.coords.altitude ?? undefined,
+        heading: currentLocation.coords.heading ?? undefined,
+        speed: currentLocation.coords.speed ?? undefined,
         timestamp: new Date().toISOString(),
         is_sos: true, // Mark as SOS in database
       };
 
-      // Preserve the fix locally, but do not queue the emergency alert.
+      // Preserve the location and queue the alert before attempting delivery.
       await locationService.saveLocationLocally(sosData);
       setLastLocation(sosData);
 
-      // SOS is not queued: sending an emergency alert requires connectivity.
-      const { error: uploadError } = await require('../lib/supabase').supabase
-        .from('hiker_locations')
-        .insert(sosData);
+      const alertToSend = await createSosAlert(sosData);
+      await savePendingSosAlert(alertToSend);
 
-      if (uploadError) {
-        console.warn('SOS upload failed; location was saved locally:', uploadError);
+      let sentAlert;
+      try {
+        sentAlert = await flushPendingSosAlert();
+      } catch (error) {
+        console.warn('SOS delivery failed; alert remains queued:', error);
+      }
+
+      if (!sentAlert) {
         Alert.alert(
-          'SOS not sent',
-          'Your location was saved on this device, but the emergency alert could not be sent. Connect to the internet and try again.'
+          'SOS queued for delivery',
+          'Your location is saved on this device. SAKA will retry automatically when it can connect to the system. If you close the app, it will retry the next time you open it.'
         );
         updateTrackingStatus();
         return;
@@ -287,13 +315,17 @@ export default function SafetyScreen() {
       // Show success and coordinates
       Alert.alert(
         '✓ SOS Alert Sent',
-        `Location: ${sosData.latitude.toFixed(5)}, ${sosData.longitude.toFixed(5)}\n\nEmergency contacts have been notified of your location.`
+        `Location: ${sosData.latitude.toFixed(5)}, ${sosData.longitude.toFixed(5)}\n\nYour SOS location was sent to the SAKA system.`
       );
 
       updateTrackingStatus();
     } catch (error) {
       console.error('Error executing SOS:', error);
-      Alert.alert('SOS Error', 'Failed to send emergency alert. Try again.');
+      const detail = error instanceof Error ? error.message : String(error);
+      Alert.alert(
+        'SOS not queued',
+        `SAKA could not save or send the emergency alert. Please retry. ${detail}`
+      );
     }
   };
 

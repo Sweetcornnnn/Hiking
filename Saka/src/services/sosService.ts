@@ -1,8 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import type { LocationData } from '../hooks/useLocationTracking';
+import {
+  checkInternetConnection,
+  PENDING_SOS_ALERT_KEY,
+} from './offlineStatusService';
 
-const PENDING_SOS_KEY = 'HIKING_PENDING_SOS_ALERT';
+let pendingSosFlush: Promise<PendingSosAlert | null> | null = null;
+const sentListeners = new Set<(alert: PendingSosAlert) => void>();
 
 export interface PendingSosAlert extends LocationData {
   id: string;
@@ -30,7 +35,7 @@ function isPendingSosAlert(value: unknown): value is PendingSosAlert {
 }
 
 export async function getPendingSosAlert(): Promise<PendingSosAlert | null> {
-  const storedAlert = await AsyncStorage.getItem(PENDING_SOS_KEY);
+  const storedAlert = await AsyncStorage.getItem(PENDING_SOS_ALERT_KEY);
   if (!storedAlert) return null;
 
   const parsed: unknown = JSON.parse(storedAlert);
@@ -53,7 +58,26 @@ export async function createSosAlert(location: LocationData): Promise<PendingSos
 }
 
 export async function savePendingSosAlert(alert: PendingSosAlert): Promise<void> {
-  await AsyncStorage.setItem(PENDING_SOS_KEY, JSON.stringify(alert));
+  const pendingAlert = await getPendingSosAlert();
+  if (pendingAlert && pendingAlert.id !== alert.id) {
+    throw new Error('Another SOS alert is already waiting to be sent.');
+  }
+  await AsyncStorage.setItem(PENDING_SOS_ALERT_KEY, JSON.stringify(alert));
+}
+
+export function subscribeToSosAlertSent(listener: (alert: PendingSosAlert) => void): () => void {
+  sentListeners.add(listener);
+  return () => sentListeners.delete(listener);
+}
+
+function notifySosAlertSent(alert: PendingSosAlert): void {
+  for (const listener of sentListeners) {
+    try {
+      listener(alert);
+    } catch (error) {
+      console.warn('[SOS] Sent listener failed:', error);
+    }
+  }
 }
 
 export async function sendSosAlert(alert: PendingSosAlert): Promise<void> {
@@ -85,9 +109,27 @@ export async function sendSosAlert(alert: PendingSosAlert): Promise<void> {
   throw new Error(error.message || 'The SOS alert could not be uploaded.');
 }
 
+async function flushPendingSosAlertImpl(): Promise<PendingSosAlert | null> {
+  const alert = await getPendingSosAlert();
+  if (!alert || !(await checkInternetConnection())) return null;
+
+  await sendSosAlert(alert);
+  await clearPendingSosAlert(alert.id);
+  notifySosAlertSent(alert);
+  return alert;
+}
+
+export function flushPendingSosAlert(): Promise<PendingSosAlert | null> {
+  if (pendingSosFlush) return pendingSosFlush;
+  pendingSosFlush = flushPendingSosAlertImpl().finally(() => {
+    pendingSosFlush = null;
+  });
+  return pendingSosFlush;
+}
+
 export async function clearPendingSosAlert(alertId: string): Promise<void> {
   const pendingAlert = await getPendingSosAlert();
   if (pendingAlert?.id === alertId) {
-    await AsyncStorage.removeItem(PENDING_SOS_KEY);
+    await AsyncStorage.removeItem(PENDING_SOS_ALERT_KEY);
   }
 }

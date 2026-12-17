@@ -21,9 +21,10 @@ import locationService from '../services/locationService';
 import {
   clearPendingSosAlert,
   createSosAlert,
+  flushPendingSosAlert,
   getPendingSosAlert,
   savePendingSosAlert,
-  sendSosAlert,
+  subscribeToSosAlertSent,
 } from '../services/sosService';
 import type { PendingSosAlert } from '../services/sosService';
 import { useProfileCardStore } from '../store/profileCardStore';
@@ -653,6 +654,23 @@ export default function LocationScreen() {
   }, []);
 
   useEffect(() => {
+    if (!pendingSos) return;
+    const alertToWatch = pendingSos;
+    return subscribeToSosAlertSent((sentAlert) => {
+      if (sentAlert.id !== alertToWatch.id || sosSendingRef.current) return;
+      setPendingSos(null);
+      setPendingSosPersisted(false);
+      show({
+        kind: 'success',
+        eyebrow: 'Emergency',
+        title: 'SOS alert sent',
+        message: 'Your saved location and account were sent to the SAKA admin Emergencies view.',
+        note: 'Emergency contacts and public authorities were not automatically contacted.',
+      });
+    });
+  }, [pendingSos, show]);
+
+  useEffect(() => {
     if (lastLocation) void loadHistory();
   }, [lastLocation?.timestamp, loadHistory]);
 
@@ -722,11 +740,31 @@ export default function LocationScreen() {
       }
 
       try {
-        await sendSosAlert(alertToSend);
+        const sentAlert = retrySaved ? await flushPendingSosAlert() : null;
+        if (!retrySaved) {
+          throw new Error('The SOS retry copy was not saved on this device.');
+        }
+        if (!sentAlert) {
+          show({
+            kind: 'warning',
+            eyebrow: 'Emergency',
+            title: 'SOS queued for delivery',
+            message: 'Your location is saved on this device. SAKA will retry automatically when it can connect to the system.',
+            note: 'If you close the app, the saved alert will be retried the next time you open it.',
+            facts: [
+              {
+                icon: 'location-outline',
+                label: 'Saved location',
+                value: `${formatCoord(alertToSend.latitude)}, ${formatCoord(alertToSend.longitude)}`,
+              },
+            ],
+          });
+          return;
+        }
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         const retryMessage = retrySaved
-          ? 'The alert is saved on this device. Check your connection, then tap Retry Unsent SOS to retry the same alert safely.'
+          ? 'The alert is saved on this device and will be retried automatically when the system is reachable. You can also tap Retry Unsent SOS.'
           : `A retry copy could not be saved (${storageError ?? 'storage unavailable'}). Keep this screen open and retry; the alert may not survive closing the app.`;
         show({
           kind: 'error',
