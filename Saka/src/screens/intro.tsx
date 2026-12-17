@@ -768,77 +768,158 @@ function Streak({
 //  Credits house: appears once the opening animation is done, tap to open the credits
 // ─────────────────────────────────────────────────────────────────────────
 const CREDITS_TITLE = 'Credits';
-const CREDITS_FOOTER = 'All content remains the property of its respective owners.';
-const CREDITS_BLURB = 'With thanks to the people and organizations whose work and information appear in Saka. Tap a link to visit their page.';
+const CREDITS_FOOTER = 'Content remains the property of its respective owners.';
+const CREDITS_BLURB = 'Credits for app contributions and references used during SAKA’s development. Tap a link to visit its source.';
 
 type CreditLink = { kind: 'youtube' | 'facebook' | 'website'; label: string; url: string };
 type CreditItem = {
   name: string;
-  /** Organization they belong to (optional). */
   org?: string;
-  /** What we used from them. */
   work: string;
-  /** Their channels / pages / sites. Leave out any they don't have. */
+  workLines?: 1 | 2;
   links: CreditLink[];
 };
+type CreditSection = { title: string; items: CreditItem[] };
 
-// Placeholder names and links: replace with the real people, organizations and sources the app uses.
-const CREDITS_LIST: CreditItem[] = [
+const CREDITS_SECTIONS: CreditSection[] = [
   {
-    name: 'Maria Santos',
-    work: 'Mountain and trail photography',
-    links: [{ kind: 'youtube', label: 'Maria Santos', url: 'https://www.youtube.com/@mariasantos' }],
-  },
-  {
-    name: 'Juan Dela Cruz',
-    org: 'Aklan Hiking Society',
-    work: 'Trail route and distance data',
-    links: [
-      { kind: 'facebook', label: 'Aklan Hiking Society', url: 'https://www.facebook.com/aklanhikingsociety' },
-      { kind: 'website', label: 'aklanhiking.example', url: 'https://aklanhiking.example' },
+    title: 'App Credits',
+    items: [
+      {
+        name: 'Neil Bagasa',
+        work: 'Mountain and trail videos',
+        links: [{ kind: 'youtube', label: 'YouTube channel', url: 'https://www.youtube.com/@neilbegasa' }],
+      },
+      {
+        name: 'Jemly Lumaque',
+        org: 'Peakseekers',
+        work: 'Mountain information and itineraries',
+        links: [{ kind: 'facebook', label: 'Peakseekers Facebook', url: 'https://www.facebook.com/Peakseekers02/' }],
+      },
+      {
+        name: 'Denmark Espino',
+        work: 'SAKA app logo',
+        links: [{ kind: 'facebook', label: 'Facebook page', url: 'https://www.facebook.com/denm7rk' }],
+      },
+      {
+        name: 'Bria',
+        work: 'Mountain videos',
+        links: [{ kind: 'youtube', label: 'YouTube channel', url: 'https://www.youtube.com/@briamotovlog' }],
+      },
+      {
+        name: 'Johnson Sy',
+        org: 'Facebook',
+        work: 'Mount M golden-hour reel',
+        workLines: 1,
+        links: [{ kind: 'facebook', label: 'Watch reel', url: 'https://www.facebook.com/reel/1036214568930734' }],
+      },
+      {
+        name: 'Zoren Iledan',
+        org: 'Facebook',
+        work: 'Mount M road-end adventure reel',
+        workLines: 1,
+        links: [{ kind: 'facebook', label: 'Watch reel', url: 'https://www.facebook.com/reel/1680483880748220' }],
+      },
+      {
+        name: 'Riley',
+        org: 'Riley.ph',
+        work: 'Pandan Hills Travel Guide',
+        links: [{ kind: 'website', label: 'Riley.ph', url: 'https://riley.ph' }],
+      },
+      {
+        name: 'Pepin',
+        org: 'Its My Panay',
+        work: 'Feature post',
+        links: [{ kind: 'website', label: 'Its My Panay', url: 'https://itsmypanay.blogspot.com' }],
+      },
+      {
+        name: 'Carmie Dulguime',
+        org: 'BeingKirei.com',
+        work: 'Personal blog',
+        links: [{ kind: 'website', label: 'Being Kirei', url: 'https://beingkirei.com' }],
+      },
+      {
+        name: 'Gideon Lasco',
+        org: 'Pinoy Mountaineer',
+        work: 'Antique mountaineers summit Mt. Nausang',
+        links: [{ kind: 'website', label: 'Pinoy Mountaineer', url: 'https://pinoymountaineer.com' }],
+      },
     ],
   },
   {
-    name: 'Ana Reyes',
-    work: 'Illustrations and artwork',
-    links: [{ kind: 'facebook', label: 'Ana Reyes Art', url: 'https://www.facebook.com/anareyesart' }],
-  },
-  {
-    name: 'Provincial Tourism Office',
-    work: 'Mountain information and local guidelines',
-    links: [
-      { kind: 'website', label: 'tourism.example.gov.ph', url: 'https://tourism.example.gov.ph' },
-      { kind: 'facebook', label: 'Tourism Office', url: 'https://www.facebook.com/tourismoffice' },
+    title: 'Website & Page References',
+    items: [
+      {
+        name: 'Batan LGU Official Website',
+        work: 'Tourism Sites page',
+        links: [{ kind: 'website', label: 'Batan LGU', url: 'https://batan-aklan.gov.ph' }],
+      },
+      {
+        name: 'Aklan Provincial Government',
+        work: 'Tourism Contacts page; Libacao',
+        links: [{ kind: 'website', label: 'Aklan.gov.ph', url: 'https://aklan.gov.ph' }],
+      },
+      {
+        name: 'Wanderlog',
+        work: 'Pandan Hills listing',
+        links: [{ kind: 'website', label: 'Wanderlog', url: 'https://wanderlog.com' }],
+      },
+      {
+        name: 'Sygic Travel / Wikivoyage',
+        work: 'Batan guide',
+        links: [{ kind: 'website', label: 'Travel guide', url: 'https://guides.travel.sygic.com' }],
+      },
+      {
+        name: 'Trip.com',
+        work: 'Pandan Hills cross-listing',
+        links: [{ kind: 'website', label: 'Trip.com', url: 'https://jp.trip.com' }],
+      },
+      {
+        name: 'PhilAtlas / Philippine Statistics Authority',
+        work: 'Pudiot, Tangalan, Aklan; Municipality of Tangalan / Barangay Pudiot 2024 POPCEN',
+        links: [{ kind: 'website', label: 'PhilAtlas', url: 'https://www.philatlas.com/luzon/r06/aklan/tangalan/pudiot.html' }],
+      },
+      {
+        name: 'Mapcarta',
+        work: 'Pudiot map/location; Mount Nausang',
+        links: [
+          { kind: 'website', label: 'Pudiot map', url: 'https://mapcarta.com/Pudiot' },
+          { kind: 'website', label: 'Mount Nausang', url: 'https://mapcarta.com/Mount_Nausang' },
+        ],
+      },
+      {
+        name: 'Sangguniang Bayan of Tangalan',
+        work: 'About Tangalan; Civil Society Organizations; Contact Us',
+        links: [
+          { kind: 'website', label: 'About Tangalan', url: 'https://sbtangalan.ph/about-us/' },
+          { kind: 'website', label: 'Civil Society Organizations', url: 'https://sbtangalan.ph/news-and-updates/' },
+          { kind: 'website', label: 'Contact Us', url: 'https://sbtangalan.ph/contact-us/' },
+        ],
+      },
+      {
+        name: 'Cebuano Wikipedia',
+        work: 'Mount Nausang',
+        links: [{ kind: 'website', label: 'Wikipedia article', url: 'https://ceb.wikipedia.org/wiki/Mount_Nausang' }],
+      },
+      {
+        name: 'AKLAN FORUM Journal',
+        work: 'Aklan hikers are safe',
+        links: [{ kind: 'website', label: 'Journal post', url: 'https://aklanforum.blogspot.com' }],
+      },
+      {
+        name: 'TheFreeDictionary',
+        work: 'Aklan reference',
+        links: [{ kind: 'website', label: 'TheFreeDictionary', url: 'https://encyclopedia.thefreedictionary.com' }],
+      },
+      {
+        name: 'Wayback Machine',
+        work: 'Aklan archived reference',
+        links: [{ kind: 'website', label: 'Web Archive', url: 'https://web.archive.org' }],
+      },
     ],
-  },
-  {
-    name: 'Miguel Torres',
-    org: 'Peak Trails PH',
-    work: 'Map data and navigation guides',
-    links: [
-      { kind: 'youtube', label: 'Peak Trails PH', url: 'https://www.youtube.com/@peaktrailsph' },
-      { kind: 'website', label: 'peaktrails.example', url: 'https://peaktrails.example' },
-    ],
-  },
-  {
-    name: 'Sofia Mendoza',
-    work: 'Written trail descriptions',
-    links: [{ kind: 'website', label: 'sofiahikes.example', url: 'https://sofiahikes.example' }],
-  },
-  {
-    name: 'Mountain Safety Council',
-    work: 'Safety and preparation guidance',
-    links: [
-      { kind: 'website', label: 'safety.example.org', url: 'https://safety.example.org' },
-      { kind: 'youtube', label: 'Mountain Safety Council', url: 'https://www.youtube.com/@mountainsafety' },
-    ],
-  },
-  {
-    name: 'Rafael Bautista',
-    work: 'Music and sound',
-    links: [{ kind: 'youtube', label: 'Rafael Bautista', url: 'https://www.youtube.com/@rafaelbautista' }],
   },
 ];
+const CREDIT_ITEM_COUNT = CREDITS_SECTIONS.reduce((count, section) => count + section.items.length, 0);
 const HOUSE_X = 352;     // x position on the NEAR ridge (scene units), beside the mountain
 const PLANE_H = 22;      // plane height before screen scaling
 const PLANE_RATIO = 40 / 24;
@@ -1062,7 +1143,7 @@ function CreditsPlane({
 
 // ─────────────────────────────────────────────────────────────────────────
 //  Credits screen: full screen, opens from the house. Shows the people whose
-//  content is used in the app. Edit CREDITS_LIST above to change who appears.
+//  content is used in the app. Edit CREDITS_SECTIONS above to change who appears.
 // ─────────────────────────────────────────────────────────────────────────
 function LinkIcon({ kind }: { kind: CreditLink['kind'] }) {
   const common = { stroke: GOLD, strokeWidth: 1.2, fill: 'none' as const };
@@ -1113,6 +1194,15 @@ function LinkChip({ link }: { link: CreditLink }) {
   );
 }
 
+function CreditSectionHeading({ title }: { title: string }) {
+  return (
+    <View style={creditsStyles.sectionHeader}>
+      <Text style={creditsStyles.sectionTitle}>{title}</Text>
+      <View style={creditsStyles.sectionRule} />
+    </View>
+  );
+}
+
 function CreditEntry({
   item, index, content, wide,
 }: {
@@ -1121,8 +1211,10 @@ function CreditEntry({
   content: Animated.Value;
   wide: boolean;
 }) {
-  const s = 0.12 + index * 0.06;
+  const progress = index / Math.max(1, CREDIT_ITEM_COUNT - 1);
+  const s = 0.12 + progress * 0.64;
   const e = s + 0.24;
+  const barEnd = Math.min(1, e + 0.1);
   const clamp = 'clamp' as const;
   return (
     <Animated.View
@@ -1140,13 +1232,13 @@ function CreditEntry({
         <Animated.View
           style={[
             creditsStyles.entryBar,
-            { transform: [{ scaleY: content.interpolate({ inputRange: [s + 0.04, e + 0.1], outputRange: [0, 1], extrapolate: clamp }) }] },
+            { transform: [{ scaleY: content.interpolate({ inputRange: [s + 0.04, barEnd], outputRange: [0, 1], extrapolate: clamp }) }] },
           ]}
         />
         <View style={creditsStyles.entryText}>
           <Text style={creditsStyles.entryName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65}>{item.name}</Text>
           {item.org ? <Text style={creditsStyles.entryOrg} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{item.org}</Text> : null}
-          <Text style={creditsStyles.entryWork} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>{item.work}</Text>
+          <Text style={creditsStyles.entryWork} numberOfLines={item.workLines ?? 2} adjustsFontSizeToFit minimumFontScale={0.8}>{item.work}</Text>
         </View>
         {item.links.length > 0 ? (
           <View style={creditsStyles.linkCol}>
@@ -1253,9 +1345,23 @@ function CreditsScreen({ visible, onClose }: { visible: boolean; onClose: () => 
     </View>
   );
 
-  const entries = CREDITS_LIST.map((item, i) => (
-    <CreditEntry key={item.name} item={item} index={i} content={content} wide={twoCols} />
-  ));
+  const entries: React.ReactNode[] = [];
+  let creditIndex = 0;
+  CREDITS_SECTIONS.forEach((section) => {
+    entries.push(<CreditSectionHeading key={`section:${section.title}`} title={section.title} />);
+    section.items.forEach((item) => {
+      entries.push(
+        <CreditEntry
+          key={`credit:${creditIndex}`}
+          item={item}
+          index={creditIndex}
+          content={content}
+          wide={twoCols}
+        />
+      );
+      creditIndex += 1;
+    });
+  });
 
   const footer = <Animated.Text style={[creditsStyles.footer, { opacity: seg(0.8, 1) }]}>{CREDITS_FOOTER}</Animated.Text>;
 
@@ -2245,6 +2351,16 @@ const creditsStyles = StyleSheet.create({
   },
 
   // ── Entries ──
+  sectionHeader: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 16,
+    marginBottom: 2,
+  },
+  sectionTitle: { color: GOLD, fontSize: 12, fontWeight: '700', letterSpacing: 1.4, textTransform: 'uppercase' },
+  sectionRule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(201, 169, 110, 0.35)' },
   entryInner: {
     flexDirection: 'row',
     alignItems: 'center',
