@@ -537,6 +537,7 @@ function EventsPill({
   const progress = useNoticePeek({ enabled: eventCount > 0, active, reduceMotion, delay: 500, textWidth });
   const wiggle = useRef(new Animated.Value(0)).current; // 0..1 timeline of one wiggle
   const dust = useRef(new Animated.Value(0)).current; // 0..1 timeline of one dust burst
+  const marqueeOffset = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     wiggle.setValue(0);
@@ -572,6 +573,48 @@ function EventsPill({
   }, [eventCount, active, reduceMotion, wiggle, dust]);
 
   const visibleNoteWidth = Math.min(textWidth + 2, 52);
+
+  useEffect(() => {
+    marqueeOffset.stopAnimation();
+    marqueeOffset.setValue(0);
+    if (
+      eventCount === 0
+      || !active
+      || reduceMotion
+      || textWidth <= visibleNoteWidth
+      || visibleNoteWidth === 0
+    ) return;
+
+    let loop: Animated.CompositeAnimation | undefined;
+    const listenerId = progress.addListener(({ value }) => {
+      if (value >= 0.999 && !loop) {
+        loop = Animated.loop(
+          Animated.sequence([
+            Animated.delay(500),
+            Animated.timing(marqueeOffset, {
+              toValue: visibleNoteWidth - textWidth,
+              duration: Math.max(1400, (textWidth + visibleNoteWidth) * 32),
+              easing: Easing.linear,
+              useNativeDriver: true,
+            }),
+            Animated.delay(700),
+            Animated.timing(marqueeOffset, { toValue: 0, duration: 0, useNativeDriver: true }),
+          ])
+        );
+        loop.start();
+      } else if (value <= 0.001 && loop) {
+        loop.stop();
+        loop = undefined;
+        marqueeOffset.setValue(0);
+      }
+    });
+
+    return () => {
+      progress.removeListener(listenerId);
+      loop?.stop();
+    };
+  }, [eventCount, active, reduceMotion, textWidth, visibleNoteWidth, progress, marqueeOffset]);
+
   const noteWidth = progress.interpolate({ inputRange: [0, 1], outputRange: [0, visibleNoteWidth + 13] });
   // The pill has a 5px gap between children; cancel it while the note is folded away.
   const noteMargin = progress.interpolate({ inputRange: [0, 1], outputRange: [-5, 0], ...CLAMP });
@@ -612,13 +655,17 @@ function EventsPill({
               ]}
             >
               <Animated.View style={[styles.noticeDivider, { opacity: textOpacity }]} />
-              <Animated.Text
-                numberOfLines={1}
-                ellipsizeMode="tail"
-                style={[styles.eventsNoteText, { width: visibleNoteWidth, opacity: textOpacity }]}
-              >
-                {note}
-              </Animated.Text>
+              <View style={{ width: visibleNoteWidth, overflow: 'hidden' }}>
+                <Animated.View style={{ transform: [{ translateX: marqueeOffset }] }}>
+                  <Animated.Text
+                    numberOfLines={1}
+                    ellipsizeMode="clip"
+                    style={[styles.eventsNoteText, { width: textWidth, opacity: textOpacity }]}
+                  >
+                    {note}
+                  </Animated.Text>
+                </Animated.View>
+              </View>
             </Animated.View>
           </Animated.View>
         </Animated.View>
