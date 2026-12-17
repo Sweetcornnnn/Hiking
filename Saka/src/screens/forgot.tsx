@@ -1,9 +1,19 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../store/authStore';
 import { supabase } from '../lib/supabase';
 import { getAuthErrorMessage } from '../utils/authErrorMessage';
 import OfflineActionModal from '../components/OfflineActionModal';
+import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../components/ModalScrim';
 import { isConnectionError } from '../services/offlineStatusService';
 import {
   AUTH,
@@ -13,11 +23,13 @@ import {
   FieldRow,
   FooterLink,
   PrimaryButton,
+  SERIF,
   type ToastConfig,
 } from '../components/auth/AuthKit';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const params = useLocalSearchParams<{ reset?: string }>();
   const { resetPassword } = useAuthStore();
   const [mode, setMode] = useState<'request' | 'reset'>(
@@ -30,6 +42,7 @@ export default function ForgotPasswordScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [offlineAction, setOfflineAction] = useState<'request' | 'update' | null>(null);
   const [toast, setToast] = useState<ToastConfig | null>(null);
+  const [showResetLinkModal, setShowResetLinkModal] = useState(false);
   const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showToast = useCallback((type: ToastConfig['type'], title: string, message: string) => {
     setToast({ type, title, message });
@@ -105,10 +118,7 @@ export default function ForgotPasswordScreen() {
 
       setIsLoading(false);
       setOfflineAction(null);
-      showSuccessToast(
-        'Reset link sent',
-        'Check your email and follow the secure link to continue.',
-      );
+      setShowResetLinkModal(true);
     } catch (error: any) {
       setIsLoading(false);
       if (isConnectionError(error)) {
@@ -260,6 +270,40 @@ export default function ForgotPasswordScreen() {
         )}
       </AuthShell>
 
+      <Modal
+        {...FULLSCREEN_MODAL_PROPS}
+        visible={showResetLinkModal}
+        animationType="fade"
+        onRequestClose={() => setShowResetLinkModal(false)}
+      >
+        <View style={styles.overlay}>
+          <ModalScrim color="rgba(4,8,13,0.72)" />
+          <View style={[styles.successCard, { width: Math.min(width - 48, 340) }]}>
+            <View style={styles.successRing}>
+              <View style={styles.successCircle}>
+                <Ionicons name="checkmark" size={26} color={AUTH.green} />
+              </View>
+            </View>
+            <Text style={styles.successTitle} accessibilityRole="header">
+              Reset link sent
+            </Text>
+            <Text style={styles.successMessage}>
+              We sent a secure password-reset link to {email.trim()}. Open it and follow the instructions to reset your password.
+            </Text>
+            <Pressable
+              onPress={() => {
+                setShowResetLinkModal(false);
+                router.replace('/Login');
+              }}
+              style={({ pressed }) => [styles.successButton, pressed && { opacity: 0.88, transform: [{ scale: 0.98 }] }]}
+              accessibilityRole="button"
+            >
+              <Text style={styles.successButtonText}>Go to sign in</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
       <OfflineActionModal
         visible={offlineAction !== null}
         message={offlineAction === 'update'
@@ -278,3 +322,73 @@ export default function ForgotPasswordScreen() {
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+  },
+  successCard: {
+    alignItems: 'center',
+    paddingTop: 28,
+    paddingBottom: 22,
+    paddingHorizontal: 22,
+    borderRadius: 24,
+    backgroundColor: AUTH.ink,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.5,
+    shadowRadius: 28,
+    elevation: 24,
+  },
+  successRing: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: 'rgba(111,175,138,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(111,175,138,0.24)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  successCircle: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: 'rgba(111,175,138,0.14)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(111,175,138,0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  successTitle: {
+    marginTop: 16,
+    color: '#FFFFFF',
+    fontFamily: SERIF,
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  successMessage: {
+    marginTop: 6,
+    color: 'rgba(255,255,255,0.62)',
+    fontSize: 14.5,
+    lineHeight: 21,
+    textAlign: 'center',
+  },
+  successButton: {
+    alignSelf: 'stretch',
+    height: 50,
+    marginTop: 20,
+    borderRadius: 25,
+    backgroundColor: AUTH.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  successButtonText: { color: AUTH.ink, fontSize: 15.5, fontWeight: '800' },
+});
