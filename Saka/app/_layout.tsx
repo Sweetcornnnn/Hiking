@@ -15,6 +15,7 @@ import { flushJournalWriteQueue } from '../src/services/journalService';
 import { flushSakagramLikeQueue } from '../src/services/sakagramService';
 import { flushTextMessageQueue } from '../src/services/offlineMessageQueue';
 import { flushProfileUpdateQueue } from '../src/services/offlineProfileService';
+import { flushPendingSosAlert } from '../src/services/sosService';
 import { useAuthStore } from '../src/store/authStore';
 import {
   attachEventRsvpNotificationResponseListener,
@@ -78,6 +79,9 @@ export default function RootLayout() {
     void flushTextMessageQueue().catch((error) => {
       console.warn('[OfflineSync] Message queue flush failed:', error);
     });
+    void flushPendingSosAlert().catch((error) => {
+      console.warn('[OfflineSync] SOS queue flush failed:', error);
+    });
     syncQueuedProfiles();
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
@@ -91,6 +95,9 @@ export default function RootLayout() {
         void flushTextMessageQueue().catch((error) => {
           console.warn('[OfflineSync] Message queue flush failed:', error);
         });
+        void flushPendingSosAlert().catch((error) => {
+          console.warn('[OfflineSync] SOS queue flush failed:', error);
+        });
         syncQueuedProfiles();
       }
     });
@@ -103,6 +110,9 @@ export default function RootLayout() {
       });
       void flushTextMessageQueue().catch((error) => {
         console.warn('[OfflineSync] Message queue flush failed:', error);
+      });
+      void flushPendingSosAlert().catch((error) => {
+        console.warn('[OfflineSync] SOS queue flush failed:', error);
       });
       syncQueuedProfiles();
       if (locationService.getTrackingStatus().queuedUploads > 0) {

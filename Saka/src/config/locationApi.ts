@@ -221,36 +221,6 @@ export function getAccuracyLevel(accuracy: number): string {
   return 'Very Poor';
 }
 
-/**
- * Share location via URL (for emergency contacts)
- * Generates a Google Maps link to current location
- * 
- * @param location - Location data
- * @returns Google Maps URL
- */
-export function generateMapsShareUrl(location: LocationData): string {
-  return `https://maps.google.com/?q=${location.latitude},${location.longitude}`;
-}
-
-/**
- * Create emergency contact notification payload
- * Used when SOS is triggered
- * 
- * @param location - Location data
- * @returns Notification payload
- */
-export function createSOSNotification(location: LocationData) {
-  return {
-    title: '🚨 SOS Emergency Alert',
-    body: `Hiker emergency at ${formatLocation(location)}`,
-    latitude: location.latitude,
-    longitude: location.longitude,
-    timestamp: location.timestamp,
-    mapUrl: generateMapsShareUrl(location),
-    accuracy: `±${location.accuracy.toFixed(1)}m`,
-  };
-}
-
 export default {
   uploadLocationToSupabase,
   getLocationHistory,
@@ -261,6 +231,4 @@ export default {
   formatTimestamp,
   isAccuracyGood,
   getAccuracyLevel,
-  generateMapsShareUrl,
-  createSOSNotification,
 };
