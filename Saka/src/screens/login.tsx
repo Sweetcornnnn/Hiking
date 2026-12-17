@@ -204,9 +204,9 @@ export default function LoginScreen() {
         subtitle={
           isAdminLogin
             ? 'Hidden sign in for administrators only.'
-            : 'Ready for your climb? Sign in to explore five featured mountains in Aklan.'
+            : 'Ready for your climb? Sign in to explore five featured mountains around Aklan.'
         }
-        note={isAdminLogin ? 'Admin ka Gale?' : undefined}
+        note={isAdminLogin ? 'Authorized administrator access' : undefined}
         onLogoPress={handleLogoPress}
         logoGrid={LOGO_GRID}
         toast={toast}
