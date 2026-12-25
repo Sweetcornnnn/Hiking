@@ -3,7 +3,7 @@
     "name": "Saka",
     "slug": "saka",
     "version": "1.0.0",
-    "orientation": "landscape",
+    "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "saka",
     "userInterfaceStyle": "automatic",
