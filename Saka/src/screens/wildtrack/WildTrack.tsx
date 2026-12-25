@@ -23,22 +23,7 @@ import { mountainService, Mountain } from '../../services/mountainService';
 import { getSpeciesByMountain } from '../../data/curatedSpecies';
 import Toast, { ToastHandle } from '../../components/Toast';
 import { TutorialHelpButton, useTutorial } from '../../components/TutorialModal';
-
-const C = {
-  bg: '#09111F',
-  surface: '#0F1A2B',
-  surfaceAlt: '#141F30',
-  border: '#1A2840',
-  accent: '#C8975A',
-  accentDim: 'rgba(200,151,90,0.12)',
-  accentDimBorder: 'rgba(200,151,90,0.28)',
-  textPrimary: '#EFF3F8',
-  textSecondary: '#8A9BB5',
-  textMuted: '#4E6280',
-  green: '#22C55E',
-  greenDim: 'rgba(34,197,94,0.10)',
-  greenBorder: 'rgba(34,197,94,0.22)',
-};
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
 const MOUNTAIN_DESCRIPTION_PREVIEW_LENGTH = 180;
 
@@ -54,12 +39,10 @@ const normalizeMountainName = (name: string): string =>
   name.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 export default function WildTrackScreen() {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  // Cap the top inset instead of letting SafeAreaView pass through the full
-  // value — on devices with a front-camera cutout / Dynamic Island this can
-  // be quite large and pushes the header down further than it needs to.
-  const headerTopPadding = Math.min(insets.top, 14);
 
   const {
     selectedMountainId,
@@ -277,57 +260,59 @@ export default function WildTrackScreen() {
     currentMountain?.id != null && expandedDescriptionMountainId === currentMountain.id;
 
   return (
-    <SafeAreaView style={styles.container} edges={['bottom']}>
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={[
-          styles.scrollContent,
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <View
+        style={[
+          styles.header,
           {
-            paddingTop: headerTopPadding + 8,
+            paddingLeft: insets.left + 16,
+            paddingRight: insets.right + 16,
           },
         ]}
-        showsVerticalScrollIndicator={false}
       >
-        <View style={styles.pageContent}>
-        {/* TOP NAV */}
-        <View style={styles.navRow}>
           <TouchableOpacity
             onPress={() => router.replace('/Home')}
             style={styles.navIconBtn}
             activeOpacity={0.85}
           >
-            <Ionicons name="home-outline" size={18} color={C.textPrimary} />
+            <Ionicons name="home-outline" size={18} color={colors.text} />
           </TouchableOpacity>
 
           <View style={styles.navTitleBlock}>
             <View style={styles.navBrandRow}>
-              <Ionicons name="leaf" size={28} color={C.accent} />
+              <Ionicons name="leaf" size={22} color={colors.accent} />
               <Text style={styles.navBrand}>WILDTRACK</Text>
             </View>
-            <Text style={styles.navTitle}>Biodiversity Tracker</Text>
+            <View style={styles.navSubtitleRow}>
+              <Text style={styles.navTitle}>Biodiversity Tracker</Text>
+              <TutorialHelpButton onPress={tutorial.open} />
+            </View>
           </View>
 
           <View style={styles.navActions}>
-            <TutorialHelpButton onPress={tutorial.open} />
             <TouchableOpacity
               onPress={() => router.push('/wildtrack/SpeciesSearch')}
               style={styles.navIconBtnFancy}
               activeOpacity={0.85}
             >
-              <Ionicons name="search" size={17} color="#FFF" />
+              <Ionicons name="search" size={17} color={colors.background} />
             </TouchableOpacity>
           </View>
-        </View>
+      </View>
 
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.pageContent}>
         {/* HERO: mountain tabs + info (left) + discoveries (right) */}
         <View style={styles.hero}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={[
-              styles.selectorContent,
-              { minWidth: '100%', justifyContent: 'center' },
-            ]}
+            style={styles.selectorScroll}
+            contentContainerStyle={styles.selectorContent}
           >
             {mountains.map((m) => {
               const active = selectedMountainId === m.id;
@@ -427,7 +412,7 @@ export default function WildTrackScreen() {
           </View>
 
           {isLoading && featuredSpecies.length === 0 ? (
-            <ActivityIndicator color={C.accent} style={styles.loader} />
+            <ActivityIndicator color={colors.accent} style={styles.loader} />
           ) : featuredSpecies.length > 0 ? (
             <SpeciesCarousel
               species={featuredSpecies}
@@ -485,7 +470,7 @@ export default function WildTrackScreen() {
                     />
                   ) : (
                     <View style={styles.modalImgFallback}>
-                      <Ionicons name="leaf-outline" size={34} color={C.textMuted} />
+                      <Ionicons name="leaf-outline" size={34} color={colors.textMuted} />
                     </View>
                   )}
                 </View>
@@ -509,7 +494,7 @@ export default function WildTrackScreen() {
                       disabled={isDiscoveryActionLoading}
                       activeOpacity={0.8}
                     >
-                      <Ionicons name="close-circle-outline" size={15} color={C.green} />
+                      <Ionicons name="close-circle-outline" size={15} color={colors.success} />
                       <Text style={styles.undiscoverBtnText}>
                         {isDiscoveryActionLoading ? 'Updating...' : 'Undiscover'}
                       </Text>
@@ -521,7 +506,7 @@ export default function WildTrackScreen() {
                         style={styles.discoverBtn}
                         disabled={isDiscoveryActionLoading}
                       >
-                        <Ionicons name="leaf" size={15} color="#FFF" />
+                        <Ionicons name="leaf" size={15} color={colors.background} />
                         <Text style={styles.discoverBtnText}>
                           {isDiscoveryActionLoading ? 'Saving...' : 'Mark discovered'}
                         </Text>
@@ -543,186 +528,175 @@ export default function WildTrackScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg },
-  scrollView: { flex: 1 },
-  scrollContent: { paddingBottom: 28 },
-  pageContent: { paddingHorizontal: 46, gap: 12 },
-
-  navRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  navIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: C.surfaceAlt,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: C.border,
-  },
-  navIconBtnFancy: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: C.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: C.accent,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  navActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  navTitleBlock: { flex: 1, alignItems: 'center', gap: 3 },
-  navBrandRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  navBrand: { color: C.accent, fontSize: 27, fontWeight: '800', letterSpacing: 1.4 },
-  navTitle: {
-    color: C.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 0.3,
-  },
-
-  hero: {
-    backgroundColor: C.surface,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: C.border,
-    padding: 12,
-    gap: 12,
-  },
-  // Left info : right discoveries = 4 : 6 (discoveries is the bigger one)
-  heroRow: { flexDirection: 'row', alignItems: 'stretch', gap: 10 },
-  progressWrap: { flex: 6 },
-
-  selectorContent: { gap: 8, paddingVertical: 2 },
-  chip: {
-    backgroundColor: C.surfaceAlt,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: C.border,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  chipActive: { borderColor: C.accent, backgroundColor: C.accentDim },
-  chipText: { color: C.textSecondary, fontSize: 12, fontWeight: '600' },
-  chipTextActive: { color: C.textPrimary },
-
-  infoCard: {
-    flex: 4,
-    backgroundColor: C.surfaceAlt,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: C.border,
-    padding: 10,
-  },
-  infoHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 },
-  infoTitleBlock: { flex: 1 },
-  infoEyebrow: {
-    color: C.textMuted,
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 0.7,
-    marginBottom: 3,
-  },
-  infoTitle: { color: C.textPrimary, fontSize: 13, fontWeight: '700' },
-  infoDescription: { color: C.textSecondary, fontSize: 11, lineHeight: 16, marginTop: 5 },
-  descriptionToggle: { alignSelf: 'flex-start', marginTop: 3 },
-  descriptionToggleText: { color: C.accent, fontSize: 10, fontWeight: '700' },
-  infoMetaRow: { flexDirection: 'column', gap: 2, marginTop: 5 },
-  infoMetaText: { color: C.textMuted, fontSize: 10 },
-
-  featuredCard: {
-    backgroundColor: C.surface,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: C.border,
-    padding: 14,
-  },
-  featuredHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  featuredTitle: { color: C.textPrimary, fontSize: 14, fontWeight: '700' },
-  featuredSubtitle: { color: C.textSecondary, fontSize: 11, marginTop: 2 },
-  seeAllText: { color: C.accent, fontSize: 11, fontWeight: '700' },
-  loader: { marginVertical: 28 },
-  emptyFeaturedText: {
-    color: C.textSecondary,
-    fontSize: 12,
-    lineHeight: 17,
-    paddingVertical: 24,
-    textAlign: 'center',
-  },
-
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'transparent',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalCard: {
-    flexDirection: 'row',
-    width: '92%',
-    maxWidth: 460,
-    height: 240,
-    backgroundColor: C.surface,
-    borderRadius: 26,
-    borderWidth: 1,
-    borderColor: C.border,
-    padding: 16,
-    gap: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 24,
-    elevation: 12,
-  },
-  modalImgWrap: {
-    flex: 1.3,
-    height: '100%',
-    borderRadius: 18,
-    overflow: 'hidden',
-    backgroundColor: C.bg,
-    borderWidth: 1,
-    borderColor: C.border,
-  },
-  modalImg: { width: '100%', height: '100%' },
-  modalImgFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  modalTextBlock: { flex: 1, justifyContent: 'center', gap: 4 },
-  modalName: { color: C.textPrimary, fontSize: 17, fontWeight: '700' },
-  modalScientific: { color: C.accent, fontSize: 12, fontStyle: 'italic' },
-  modalDescription: { color: C.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 6 },
-  discoverBtn: {
-    marginTop: 14,
-    backgroundColor: C.accent,
-    borderRadius: 13,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  discoverBtnText: { color: '#FFF', fontSize: 13, fontWeight: '700' },
-  discoveryError: { color: '#E07070', fontSize: 11, lineHeight: 15, marginTop: 6 },
-  undiscoverBtn: {
-    marginTop: 14,
-    backgroundColor: C.greenDim,
-    borderRadius: 13,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderColor: C.greenBorder,
-  },
-  undiscoverBtnText: { color: C.green, fontSize: 13, fontWeight: '700' },
-});
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    scrollView: { flex: 1 },
+    scrollContent: { paddingTop: 8, paddingBottom: 12 },
+    pageContent: { gap: 12 },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingTop: 8,
+      paddingBottom: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      backgroundColor: colors.background,
+    },
+    navIconBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 13,
+      backgroundColor: colors.surfaceAlt,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    navIconBtnFancy: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.accent,
+      alignItems: 'center',
+      justifyContent: 'center',
+      shadowColor: colors.accent,
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.4,
+      shadowRadius: 8,
+      elevation: 4,
+    },
+    navActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    navTitleBlock: { flex: 1, alignItems: 'center', gap: 3 },
+    navBrandRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+    navBrand: { color: colors.accent, fontSize: 20, fontWeight: '800', letterSpacing: 1 },
+    navSubtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    navTitle: { color: colors.textSecondary, fontSize: 12, fontWeight: '600', letterSpacing: 0.3 },
+    hero: { gap: 12 },
+    heroRow: { flexDirection: 'column', alignItems: 'stretch', gap: 10, paddingHorizontal: 16 },
+    progressWrap: { width: '100%' },
+    selectorScroll: { marginHorizontal: 0, width: '100%' },
+    selectorContent: { gap: 8, paddingVertical: 2, paddingHorizontal: 16 },
+    chip: {
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+    },
+    chipActive: { borderColor: colors.accent, backgroundColor: colors.accentSubtle },
+    chipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+    chipTextActive: { color: colors.text },
+    infoCard: {
+      width: '100%',
+      backgroundColor: 'transparent',
+      padding: 0,
+    },
+    infoHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-start',
+      gap: 6,
+    },
+    infoTitleBlock: { flex: 1 },
+    infoEyebrow: {
+      color: colors.textMuted,
+      fontSize: 9,
+      fontWeight: '700',
+      letterSpacing: 0.7,
+      marginBottom: 3,
+    },
+    infoTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
+    infoDescription: { color: colors.textSecondary, fontSize: 13, lineHeight: 19, marginTop: 5 },
+    descriptionToggle: { alignSelf: 'flex-start', marginTop: 3 },
+    descriptionToggleText: { color: colors.accent, fontSize: 12, fontWeight: '700' },
+    infoMetaRow: { flexDirection: 'column', gap: 2, marginTop: 5 },
+    infoMetaText: { color: colors.textMuted, fontSize: 12 },
+    featuredCard: {
+      backgroundColor: 'transparent',
+      paddingHorizontal: 0,
+    },
+    featuredHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 8,
+      paddingHorizontal: 16,
+    },
+    featuredTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
+    featuredSubtitle: { color: colors.textSecondary, fontSize: 11, marginTop: 2 },
+    seeAllText: { color: colors.accent, fontSize: 11, fontWeight: '700' },
+    loader: { marginVertical: 28 },
+    emptyFeaturedText: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      lineHeight: 17,
+      paddingVertical: 12,
+      textAlign: 'center',
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: 'transparent',
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    modalCard: {
+      flexDirection: 'column',
+      width: '92%',
+      maxWidth: 400,
+      backgroundColor: colors.surface,
+      borderRadius: 26,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 16,
+      gap: 16,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: 0.5,
+      shadowRadius: 24,
+      elevation: 12,
+    },
+    modalImgWrap: {
+      height: 220,
+      width: '100%',
+      borderRadius: 18,
+      overflow: 'hidden',
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    modalImg: { width: '100%', height: '100%' },
+    modalImgFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    modalTextBlock: { gap: 4 },
+    modalName: { color: colors.text, fontSize: 17, fontWeight: '700' },
+    modalScientific: { color: colors.accent, fontSize: 12, fontStyle: 'italic' },
+    modalDescription: { color: colors.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 6 },
+    discoverBtn: {
+      marginTop: 14,
+      backgroundColor: colors.accent,
+      borderRadius: 13,
+      paddingVertical: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+    },
+    discoverBtnText: { color: colors.background, fontSize: 13, fontWeight: '700' },
+    discoveryError: { color: colors.danger, fontSize: 11, lineHeight: 15, marginTop: 6 },
+    undiscoverBtn: {
+      marginTop: 14,
+      backgroundColor: colors.dangerSubtle,
+      borderRadius: 13,
+      paddingVertical: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      borderWidth: 1,
+      borderColor: colors.dangerBorder,
+    },
+    undiscoverBtnText: { color: colors.danger, fontSize: 13, fontWeight: '700' },
+  });
+}

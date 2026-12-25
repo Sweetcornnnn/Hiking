@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   StyleSheet,
@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { Species } from '../../store/wildtrackStore';
 import { SpeciesCard } from './SpeciesCard';
-import { BG_SUBTLE, BORDER_DEFAULT, ACCENT_GOLD } from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
 interface SpeciesCarouselProps {
   species: Species[];
@@ -24,6 +24,8 @@ export const SpeciesCarousel: React.FC<SpeciesCarouselProps> = ({
   onDiscoveryChange,
   discoveredSpecies = new Set(),
 }) => {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { width } = useWindowDimensions();
   const [activeIndex, setActiveIndex] = useState(0);
   const [carouselWidth, setCarouselWidth] = useState(0);
@@ -34,15 +36,25 @@ export const SpeciesCarousel: React.FC<SpeciesCarouselProps> = ({
   const viewportWidth = carouselWidth || width;
   const cardWidth = Math.min(220, viewportWidth * 0.55);
   const snapInterval = cardWidth + itemSpacing;
-  const trailingPadding = Math.max(0, viewportWidth - cardWidth - 2);
+  const edgeGap = 16;
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const centerOffset = event.nativeEvent.contentOffset.x + viewportWidth / 2;
+    const cardCenterBase = edgeGap + cardWidth / 2;
     const index = Math.min(
       species.length - 1,
-      Math.round(event.nativeEvent.contentOffset.x / snapInterval),
+      Math.max(0, Math.round((centerOffset - cardCenterBase) / snapInterval)),
     );
     if (index !== activeIndex) setActiveIndex(index);
   };
+
+  const snapOffsets = species.map(
+    (_, index) =>
+      Math.max(
+        0,
+        edgeGap + index * snapInterval + cardWidth / 2 - viewportWidth / 2,
+      ),
+  );
 
   if (!species || species.length === 0) {
     return null;
@@ -55,7 +67,7 @@ export const SpeciesCarousel: React.FC<SpeciesCarouselProps> = ({
         nestedScrollEnabled
         bounces={false}
         showsHorizontalScrollIndicator={false}
-        snapToInterval={snapInterval}
+        snapToOffsets={snapOffsets}
         snapToAlignment="start"
         decelerationRate="fast"
         scrollEventThrottle={16}
@@ -64,7 +76,10 @@ export const SpeciesCarousel: React.FC<SpeciesCarouselProps> = ({
           const nextWidth = event.nativeEvent.layout.width;
           if (nextWidth !== carouselWidth) setCarouselWidth(nextWidth);
         }}
-        contentContainerStyle={[styles.scrollContent, { paddingRight: trailingPadding }]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingHorizontal: edgeGap },
+        ]}
       >
         {species.map((item, index) => (
           <View
@@ -102,12 +117,13 @@ export const SpeciesCarousel: React.FC<SpeciesCarouselProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   container: {
     marginTop: 2,
   },
   scrollContent: {
-    paddingHorizontal: 2,
+    paddingHorizontal: 16,
   },
   paginationContainer: {
     alignItems: 'center',
@@ -120,9 +136,9 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     paddingHorizontal: 9,
     borderRadius: 999,
-    backgroundColor: BG_SUBTLE,
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
+    borderColor: colors.border,
   },
   dot: {
     height: 6,
@@ -130,10 +146,11 @@ const styles = StyleSheet.create({
   },
   dotActive: {
     width: 18,
-    backgroundColor: ACCENT_GOLD,
+    backgroundColor: colors.accent,
   },
   dotInactive: {
     width: 6,
-    backgroundColor: '#6E6E6E',
+    backgroundColor: colors.textMuted,
   },
-});
+  });
+}

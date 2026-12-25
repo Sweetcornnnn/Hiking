@@ -1,18 +1,10 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
+import React, { useMemo } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { WildTrackStats } from '../../store/wildtrackStore';
 
-import {
-  BG_PANEL,
-  BG_SUBTLE,
-  BORDER_DEFAULT,
-  TEXT_PRIMARY,
-  TEXT_MUTED,
-  ACCENT_GOLD,
-  ACCENT_GREEN,
-  RADIUS_CARD,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
+import { RADIUS_CARD } from '../../theme/designTokens';
 
 interface ProgressCardProps {
   stats: WildTrackStats | null;
@@ -27,12 +19,15 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({
   onExplorePress,
   onDiscoveriesPress,
 }) => {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   if (!stats) {
     return (
       <View style={styles.container}>
         <View style={styles.emptyState}>
           <View style={styles.emptyIcon}>
-            <Ionicons name="leaf-outline" size={30} color={ACCENT_GOLD} />
+            <Ionicons name="leaf-outline" size={30} color={colors.accent} />
           </View>
 
           <Text style={styles.emptyTitle}>Start Your WildTrack Journey</Text>
@@ -44,7 +39,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({
 
           {onExplorePress && (
             <TouchableOpacity onPress={onExplorePress} style={styles.exploreButton}>
-              <Ionicons name="compass-outline" size={17} color="#FFF" />
+              <Ionicons name="compass-outline" size={17} color={colors.background} />
               <Text style={styles.exploreButtonText}>Explore Species</Text>
             </TouchableOpacity>
           )}
@@ -73,7 +68,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({
                 activeOpacity={0.7}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
-                <Ionicons name="arrow-forward" size={14} color={ACCENT_GOLD} />
+                <Ionicons name="arrow-forward" size={14} color={colors.accent} />
               </TouchableOpacity>
             )}
           </View>
@@ -115,24 +110,15 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   container: {
-    flex: 1,
-    backgroundColor: BG_PANEL,
+    backgroundColor: colors.surface,
     borderRadius: RADIUS_CARD,
     borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
+    borderColor: colors.border,
     overflow: 'hidden',
     padding: 15,
-
-    ...(Platform.OS === 'android'
-      ? { elevation: 2 }
-      : {
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 0.12,
-          shadowRadius: 10,
-        }),
   },
 
   emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 18 },
@@ -142,15 +128,15 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: BG_SUBTLE,
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
+    borderColor: colors.border,
     marginBottom: 14,
   },
-  emptyTitle: { fontSize: 14, fontWeight: '700', color: TEXT_PRIMARY, textAlign: 'center', marginBottom: 8 },
+  emptyTitle: { fontSize: 14, fontWeight: '700', color: colors.text, textAlign: 'center', marginBottom: 8 },
   emptySubtitle: {
     fontSize: 11,
-    color: TEXT_MUTED,
+    color: colors.textMuted,
     textAlign: 'center',
     lineHeight: 16,
     maxWidth: 300,
@@ -160,13 +146,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: ACCENT_GREEN,
+    backgroundColor: colors.success,
     paddingHorizontal: 18,
     paddingVertical: 12,
     borderRadius: 999,
     gap: 8,
   },
-  exploreButtonText: { color: '#FFF', fontSize: 12, fontWeight: '600' },
+  exploreButtonText: { color: colors.background, fontSize: 12, fontWeight: '600' },
 
   header: {
     flexDirection: 'row',
@@ -176,41 +162,41 @@ const styles = StyleSheet.create({
   },
   headerText: { flex: 1, paddingRight: 10 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { fontSize: 14, fontWeight: '800', color: TEXT_PRIMARY, letterSpacing: 0.2 },
+  title: { fontSize: 14, fontWeight: '800', color: colors.text, letterSpacing: 0.2 },
   discoveriesIconBtn: {
     width: 24,
     height: 24,
     borderRadius: 8,
-    backgroundColor: BG_SUBTLE,
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: ACCENT_GOLD,
+    borderColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  subtitle: { fontSize: 11, color: ACCENT_GOLD, marginTop: 3 },
+  subtitle: { fontSize: 11, color: colors.accent, marginTop: 3 },
   percentageBadge: {
     minWidth: 68,
     height: 44,
     borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: BG_SUBTLE,
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
+    borderColor: colors.border,
   },
-  percentageText: { color: ACCENT_GREEN, fontWeight: '800', fontSize: 17 },
+  percentageText: { color: colors.success, fontWeight: '800', fontSize: 17 },
 
   progressContainer: { marginBottom: 14 },
   progressBar: {
     height: 10,
     borderRadius: 999,
-    backgroundColor: BG_SUBTLE,
+    backgroundColor: colors.surfaceSubtle,
     overflow: 'hidden',
     marginBottom: 8,
   },
-  progressFill: { height: '100%', borderRadius: 999, backgroundColor: ACCENT_GREEN },
+  progressFill: { height: '100%', borderRadius: 999, backgroundColor: colors.success },
   progressLabels: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  progressLabel: { fontSize: 10, color: TEXT_MUTED, fontWeight: '600' },
+  progressLabel: { fontSize: 10, color: colors.textMuted, fontWeight: '600' },
 
   categoryStats: {
     flexDirection: 'row',
@@ -221,7 +207,7 @@ const styles = StyleSheet.create({
     rowGap: 8,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: BORDER_DEFAULT,
+    borderTopColor: colors.border,
   },
   categoryItem: {
     flexDirection: 'row',
@@ -231,9 +217,10 @@ const styles = StyleSheet.create({
   },
   categoryText: {
     fontSize: 10,
-    color: TEXT_PRIMARY,
+    color: colors.text,
     fontWeight: '600',
     textAlign: 'center',
     letterSpacing: 0.2,
   },
-});
+  });
+}
