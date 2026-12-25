@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -13,10 +13,13 @@ import {
   FormInput,
   FormRow,
   FS,
+  useOrgUi,
 } from '../../components/organizations/OrgLandscapeShell';
 import Toast, { type ToastHandle } from '../../components/Toast';
 
 export default function BecomeOrganizer() {
+  const { PC } = useOrgUi();
+  const styles = useMemo(() => createStyles(PC), [PC]);
   useRequireAuth();
   const router = useRouter();
   const { profile, loadProfile } = useAuthStore();
@@ -307,7 +310,7 @@ export default function BecomeOrganizer() {
             <Ionicons
               name={safetyAgreed ? 'checkbox' : 'square-outline'}
               size={20}
-              color={safetyAgreed ? '#C9A96E' : 'rgba(255,255,255,0.5)'}
+              color={safetyAgreed ? PC.gold : PC.textMuted}
             />
             <Text style={styles.agreementText}>
               I agree to follow Saka&apos;s organizer safety requirements, provide accurate information, and cooperate with reports or safety reviews.
@@ -325,12 +328,13 @@ export default function BecomeOrganizer() {
   );
 }
 
-const styles = StyleSheet.create({
-  footnote: { color: 'rgba(255,255,255,0.4)', fontSize: FS.micro + 1, lineHeight: 15 },
-  error: { color: '#E07070', fontSize: FS.small, textAlign: 'center', lineHeight: 15 },
+function createStyles(PC: ReturnType<typeof useOrgUi>['PC']) {
+  return StyleSheet.create({
+  footnote: { color: PC.textFaint, fontSize: FS.micro + 1, lineHeight: 15 },
+  error: { color: PC.danger, fontSize: FS.small, textAlign: 'center', lineHeight: 15 },
   agreementContainer: {
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderColor: 'rgba(201,169,110,0.3)',
+    backgroundColor: PC.bgSubtle,
+    borderColor: PC.borderGold,
     borderRadius: 10,
     borderWidth: 1,
     padding: 12,
@@ -338,8 +342,9 @@ const styles = StyleSheet.create({
   agreementRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   agreementText: {
     flex: 1,
-    color: 'rgba(255,255,255,0.78)',
+    color: PC.textBody,
     fontSize: FS.small + 1,
     lineHeight: 16,
   },
-});
+  });
+}

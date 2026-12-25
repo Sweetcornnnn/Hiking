@@ -11,6 +11,7 @@ import { getMountainMap } from '../data/mountainMaps';
 import LoadingScreen from './Loading';
 import ZoomableView from '../components/ZoomableView';
 import OfflineStatusIndicator from '../components/OfflineStatusIndicator';
+import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 
 type TableViewpoint = {
   id: string;
@@ -29,6 +30,8 @@ const VIEWPOINTS_CACHE_PREFIX = 'SAKA_VIEWPOINTS_CACHE:';
 const VIEWPOINTS_CACHE_UPDATED_PREFIX = 'SAKA_VIEWPOINTS_CACHE_UPDATED:';
 
 export default function MountainTopScreen() {
+  const themeColors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(themeColors), [themeColors]);
   const { mountainId } = useLocalSearchParams<{ mountainId: string }>();
   const cachedMountain = mountainId
     ? mountainService.getCachedMountainById(mountainId)
@@ -289,7 +292,7 @@ export default function MountainTopScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
               >
-                <Ionicons name="chevron-back" size={18} color="#FFFFFF" />
+                <Ionicons name="chevron-back" size={18} color={themeColors.text} />
               </TouchableOpacity>
 
               <View style={styles.titlePill}>
@@ -337,7 +340,7 @@ export default function MountainTopScreen() {
 
           {!PLACEMENT_MODE && points.length < 2 && (
             <View style={styles.fallbackMessage} pointerEvents="none">
-              <Ionicons name="map-outline" size={20} color="rgba(255,255,255,0.6)" />
+              <Ionicons name="map-outline" size={20} color={themeColors.textMuted} />
               <Text style={styles.fallbackText}>
                 {viewpointsError ? 'Trail data unavailable' : 'No trail data yet'}
               </Text>
@@ -359,14 +362,15 @@ export default function MountainTopScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0E1520' },
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
   loadingOverlay: { ...StyleSheet.absoluteFill, zIndex: 20 },
   mapError: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0E1520',
+    backgroundColor: colors.background,
   },
 
   headerSafeArea: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10 },
@@ -383,9 +387,9 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(14, 21, 32, 0.78)',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderColor: colors.border,
   },
   titlePill: {
     flexShrink: 1,
@@ -394,13 +398,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 14,
     borderRadius: 17,
-    backgroundColor: 'rgba(14, 21, 32, 0.78)',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderColor: colors.border,
   },
   titleText: {
     flexShrink: 1,
-    color: '#FFFFFF',
+    color: colors.text,
     fontSize: 13,
     fontWeight: '700',
     letterSpacing: 0.2,
@@ -409,9 +413,9 @@ const styles = StyleSheet.create({
     width: 1,
     height: 12,
     marginHorizontal: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    backgroundColor: colors.border,
   },
-  difficultyText: { color: '#C9A96E', fontSize: 11, fontWeight: '600' },
+  difficultyText: { color: colors.accent, fontSize: 11, fontWeight: '600' },
   placeBar: {
     position: 'absolute',
     bottom: 24,
@@ -427,20 +431,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 14,
-    backgroundColor: 'rgba(18, 26, 38, 0.92)',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(201, 169, 110, 0.4)',
+    borderColor: colors.accentBorder,
   },
-  placeText: { color: '#FFFFFF', fontSize: 13, fontWeight: '500', maxWidth: 320 },
+  placeText: { color: colors.text, fontSize: 13, fontWeight: '500', maxWidth: 320 },
   placeBtn: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 10,
-    backgroundColor: 'rgba(201, 169, 110, 0.15)',
+    backgroundColor: colors.accentSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(201, 169, 110, 0.3)',
+    borderColor: colors.accentBorder,
   },
-  placeBtnText: { color: '#C9A96E', fontSize: 12, fontWeight: '600' },
+  placeBtnText: { color: colors.accent, fontSize: 12, fontWeight: '600' },
 
   fallbackMessage: {
     position: 'absolute',
@@ -453,10 +457,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   fallbackText: {
-    color: 'rgba(255,255,255,0.6)',
+    color: colors.textMuted,
     fontSize: 12,
     fontWeight: '500',
     letterSpacing: 0.5,
   },
-  errorText: { color: '#FFFFFF', textAlign: 'center', margin: 20 },
-});
+  errorText: { color: colors.text, textAlign: 'center', margin: 20 },
+  });
+}

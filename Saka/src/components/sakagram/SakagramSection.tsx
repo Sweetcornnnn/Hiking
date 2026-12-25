@@ -43,6 +43,7 @@ interface Props {
   mountainName?: string;
   mountainId?: string;
   focused?: boolean;
+  fullWidth?: boolean;
   onPressAuthor?: (userId: string) => void;
 }
 
@@ -52,6 +53,7 @@ export default function SakagramSection({
   mountainName,
   mountainId,
   focused = false,
+  fullWidth = false,
   onPressAuthor,
 }: Props) {
   const router = useRouter();
@@ -270,7 +272,7 @@ export default function SakagramSection({
                 <View style={s.skeletonAvatar} />
                 <View style={s.skeletonText} />
               </View>
-              <View style={s.skeletonPhoto} />
+              <View style={[s.skeletonPhoto, fullWidth && s.fullBleedImage]} />
               <View style={s.skeletonTextWide} />
             </View>
           ))}
@@ -312,6 +314,7 @@ export default function SakagramSection({
               isOwnPost={post.user_id === currentUserId}
               locationLabel={viewpointName}
               focused={focused}
+              fullWidth={fullWidth}
             />
           ))}
           {visiblePostCount < posts.length && (
@@ -336,7 +339,8 @@ function makeStyles(focused: boolean) {
   const f = (n: number) => Math.round(n * (focused ? 1.3 : 1));
 
   return StyleSheet.create({
-    section: { marginHorizontal: 12, marginTop: 14, marginBottom: 4 },
+    fullBleedImage: { marginHorizontal: -8, borderRadius: 0 },
+    section: { marginHorizontal: 8, marginTop: 14, marginBottom: 4 },
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: f(14), paddingBottom: f(12), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER_SUBTLE },
     headingGroup: { flex: 1, minWidth: 0 },
     titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

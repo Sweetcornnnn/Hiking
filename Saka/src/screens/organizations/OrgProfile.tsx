@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
@@ -12,13 +12,15 @@ import {
   FormInput,
   FormRow,
   Pill,
-  PC,
+  useOrgUi,
   FS,
 } from '../../components/organizations/OrgLandscapeShell';
 import { ProfileSkeleton } from '../../components/organizations/OrgSkeletons';
 import Toast, { type ToastHandle } from '../../components/Toast';
 
 export default function OrgProfile() {
+  const { PC } = useOrgUi();
+  const styles = useMemo(() => createStyles(PC), [PC]);
   useRequireOrganization();
   const router = useRouter();
   const { loadProfile } = useAuthStore();
@@ -145,16 +147,18 @@ export default function OrgProfile() {
           <Pill
             label="Verified organizer"
             icon="shield-checkmark"
-            bg="rgba(63,214,157,0.12)"
+            bg={PC.greenSoft}
             color={PC.green}
+            border={PC.borderGreen}
             uppercase={false}
           />
         ) : (
           <Pill
             label="Pending verification"
             icon="time-outline"
-            bg="rgba(201,169,110,0.12)"
+            bg={PC.goldSoft}
             color={PC.gold}
+            border={PC.borderGold}
             uppercase={false}
           />
         )
@@ -249,16 +253,18 @@ export default function OrgProfile() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(PC: ReturnType<typeof useOrgUi>['PC']) {
+  return StyleSheet.create({
   footnote: { color: PC.textMuted, fontSize: FS.small, lineHeight: 14 },
   readonlyInput: {
     minHeight: 32,
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: PC.bgSubtle,
     borderRadius: PC.radiusControl,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: PC.borderCtrl,
     paddingHorizontal: 12,
   },
   readonlyText: { color: PC.textMuted, fontSize: FS.body },
-});
+  });
+}

@@ -73,7 +73,7 @@ export type SceneKind =
   | 'cardTap' // tap a hike card to edit
   | 'cardHold' // hold a hike card to delete (tryable)
   | 'cardShared' // blue read-only card
-  | 'photos' // swipe the photo stack
+  | 'photos' // swipe the photos sideways
   | 'photoZoom' // tap the front photo
   | 'button' // tap Schedule Hike
   | 'profileAvatar' // tap your photo on the profile card
@@ -161,7 +161,7 @@ export const TUTORIAL_STEPS: Record<TutorialId, TutorialStep[]> = {
     {
       scene: 'photos',
       title: 'Flip through the photos',
-      body: 'Swipe the photo stack up or down to browse this stop.',
+      body: 'Swipe the photo left or right to browse this stop.',
     },
     {
       scene: 'photoZoom',
@@ -1324,7 +1324,7 @@ function Stage({ step, reduceMotion }: { step: TutorialStep; reduceMotion: boole
       break;
     }
 
-    // ── Viewpoint: photo stack ─────────────────────────────────────────
+    // ── Viewpoint: photo gallery ───────────────────────────────────────
     case 'photos':
     case 'photoZoom': {
       const isZoom = scene === 'photoZoom';
@@ -1334,21 +1334,18 @@ function Stage({ step, reduceMotion }: { step: TutorialStep; reduceMotion: boole
       const top = 24;
 
       const stackOpacity = isZoom ? 1 : map([0, 0.06, 0.9, 1], [0, 1, 1, 0]);
-      const frontY = isZoom ? 0 : map([0, 0.18, 0.72, 1], [0, 0, -46, -46]);
-      const frontOpacity = isZoom ? 1 : map([0, 0.18, 0.62, 0.72, 1], [1, 1, 1, 0, 0]);
-      const midScale = isZoom ? 0.92 : map([0, 0.18, 0.72, 1], [0.92, 0.92, 1, 1]);
-      const midY = isZoom ? 10 : map([0, 0.18, 0.72, 1], [10, 10, 0, 0]);
-      const backScale = isZoom ? 0.84 : map([0, 0.18, 0.72, 1], [0.84, 0.84, 0.92, 0.92]);
-      const backY = isZoom ? 20 : map([0, 0.18, 0.72, 1], [20, 20, 10, 10]);
+      const step = PW + 10;
+      const slide = map([0, 0.18, 0.72, 1], [0, 0, -step, -step]);
+      const nextSlide = map([0, 0.18, 0.72, 1], [step, step, 0, 0]);
       const zoomScale = map([0, 0.4, 0.55, 0.85, 1], [1, 1, 1.32, 1.32, 1]);
       const zoomBorder = map([0, 0.4, 0.55, 0.85, 1], [rgba(tone, 0.55), rgba(tone, 0.55), rgba(tone, 1), rgba(tone, 1), rgba(tone, 0.55)]);
 
-      const photo = (key: string, scale: any, ty: any, opacity: any, borderColor: any, withSun: boolean, extra?: React.ReactNode) => (
+      const photo = (key: string, scale: any, tx: any, borderColor: any, withSun: boolean, extra?: React.ReactNode) => (
         <Animated.View
           key={key}
           style={[
             styles.photo,
-            { left, top, width: PW, height: PH, borderColor, opacity, transform: [{ translateY: ty }, { scale }] },
+            { left, top, width: PW, height: PH, borderColor, transform: [{ translateX: tx }, { scale }] },
           ]}
         >
           {withSun ? <View style={[styles.sun, { backgroundColor: rgba(tone, 0.85) }]} /> : null}
@@ -1360,13 +1357,11 @@ function Stage({ step, reduceMotion }: { step: TutorialStep; reduceMotion: boole
       body = (
         <>
           <Animated.View style={{ position: 'absolute', left: 0, top: 0, width: SCENE_W, height: SCENE_H, opacity: stackOpacity }} pointerEvents="none">
-            {photo('c', backScale, backY, 1, rgba(tone, 0.3), false)}
-            {photo('b', midScale, midY, 1, rgba(tone, 0.4), false)}
+            {isZoom ? null : photo('b', 1, nextSlide, rgba(tone, 0.5), false)}
             {photo(
               'a',
               isZoom ? zoomScale : 1,
-              frontY,
-              frontOpacity,
+              isZoom ? 0 : slide,
               isZoom ? zoomBorder : rgba(tone, 0.8),
               true,
               isZoom ? (
@@ -1383,8 +1378,8 @@ function Stage({ step, reduceMotion }: { step: TutorialStep; reduceMotion: boole
             : finger(
                 SCENE_W / 2,
                 top + PH / 2 + 12,
-                map([0, 0.18, 0.72, 0.88, 1], [14, 0, -36, -36, -36]),
                 0,
+                map([0, 0.18, 0.72, 0.88, 1], [30, 30, -30, -30, -30]),
                 map([0, 0.18, 0.26, 0.72, 1], [1, 1, 0.82, 0.82, 1])
               )}
         </>

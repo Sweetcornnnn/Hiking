@@ -30,15 +30,9 @@ import ChatPaneHeader from '../../components/chat/ChatPaneHeader';
 import MessageInput from '../../components/chat/MessageInput';
 import { ChatDialog } from '../../components/chat/ChatPanels';
 import {
-  ACCENT_GOLD,
-  TEXT_MUTED,
-  CHAT_PANEL,
-  CHAT_BORDER,
-  CHAT_ONLINE,
-  CHAT_DANGER,
   CHAT_RADIUS_BTN,
-  CHAT_OFFLINE,
 } from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import { ReactionRow, summarizeReactions } from '../../utils/reactions';
 import {
   getQueuedTextMessages,
@@ -204,6 +198,8 @@ function SwipeableRow({
   disabled?: boolean;
   children: React.ReactNode;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const translateX = useRef(new Animated.Value(0)).current;
 
   const springBack = () => {
@@ -248,7 +244,7 @@ function SwipeableRow({
 
   const iconBg = translateX.interpolate({
     inputRange: [0, REPLY_THRESHOLD],
-    outputRange: ['rgba(201,169,110,0.10)', 'rgba(201,169,110,0.22)'],
+    outputRange: [colors.accentSubtle, colors.accentBorder],
     extrapolate: 'clamp',
   });
 
@@ -262,7 +258,7 @@ function SwipeableRow({
         ]}
       >
         <Animated.View style={{ transform: [{ scale: iconScale }] }}>
-          <Ionicons name="arrow-undo" size={16} color={ACCENT_GOLD} />
+          <Ionicons name="arrow-undo" size={16} color={colors.accent} />
         </Animated.View>
       </Animated.View>
 
@@ -285,6 +281,8 @@ export default function ConversationScreen({
   overrideUserId?: string;
   onClose?: () => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
   const params = useLocalSearchParams();
   const userId = overrideUserId || (params.userId as string);
@@ -1172,7 +1170,7 @@ export default function ConversationScreen({
       <ChatPaneHeader
         title={otherUser?.full_name || otherUser?.username || 'Unknown User'}
         subtitle={otherUser?.is_online ? 'Online' : 'Offline'}
-        statusColor={otherUser?.is_online ? CHAT_ONLINE : CHAT_OFFLINE}
+        statusColor={otherUser?.is_online ? colors.success : colors.textFaint}
         avatar={{
           uri: otherUser?.avatar_url,
           label: otherUser?.full_name || otherUser?.username || '?',
@@ -1212,8 +1210,8 @@ export default function ConversationScreen({
                 loadMessages(true);
                 loadUserProfile();
               }}
-              tintColor={ACCENT_GOLD}
-              colors={[ACCENT_GOLD]}
+              tintColor={colors.accent}
+              colors={[colors.accent]}
             />
           }
           onContentSizeChange={handleContentSizeChange}
@@ -1323,22 +1321,23 @@ export default function ConversationScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: CHAT_PANEL },
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.surface },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  loadingText: { fontSize: 11, color: TEXT_MUTED, marginTop: 6 },
+  loadingText: { fontSize: 11, color: colors.textMuted, marginTop: 6 },
 
 
   errorBanner: {
-    backgroundColor: 'rgba(224,112,112,0.10)',
+    backgroundColor: colors.dangerSubtle,
     padding: 8,
     marginHorizontal: 12,
     marginTop: 8,
     borderRadius: CHAT_RADIUS_BTN,
     borderWidth: 1,
-    borderColor: 'rgba(224,112,112,0.22)',
+    borderColor: colors.dangerBorder,
   },
-  errorText: { color: CHAT_DANGER, fontSize: 11, textAlign: 'center' },
+  errorText: { color: colors.danger, fontSize: 11, textAlign: 'center' },
 
   keyboardContainer: { flex: 1 },
   messageList: {
@@ -1380,20 +1379,20 @@ const styles = StyleSheet.create({
   dateDividerLine: {
     flex: 1,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: CHAT_BORDER,
+    backgroundColor: colors.border,
   },
   datePill: {
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
+    borderColor: colors.border,
   },
   datePillText: {
     fontSize: 10.5,
     fontWeight: '600',
-    color: TEXT_MUTED,
+    color: colors.textMuted,
   },
 
   unreadDivider: {
@@ -1406,15 +1405,16 @@ const styles = StyleSheet.create({
   unreadDividerLine: {
     flex: 1,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(201,169,110,0.30)',
+    backgroundColor: colors.accentBorder,
   },
   unreadDividerText: {
     fontSize: 9,
     fontWeight: '800',
-    color: ACCENT_GOLD,
+    color: colors.accent,
     letterSpacing: 1.2,
   },
 
 
 
-});
+  });
+}

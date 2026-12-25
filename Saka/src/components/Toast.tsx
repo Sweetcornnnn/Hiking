@@ -1,6 +1,7 @@
-import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Modal, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info' | 'loading';
 
@@ -32,13 +33,13 @@ export interface ToastHandle {
 // loading stays until you call hide() or show() something else.
 const THEME: Record<
   ToastType,
-  { color: string; icon: React.ComponentProps<typeof Ionicons>['name']; duration: number }
+  { icon: React.ComponentProps<typeof Ionicons>['name']; duration: number }
 > = {
-  success: { color: '#6EAF8A', icon: 'checkmark-circle', duration: 2400 },
-  error: { color: '#E07070', icon: 'close-circle', duration: 4000 },
-  warning: { color: '#E3B35C', icon: 'warning', duration: 3600 },
-  info: { color: '#6FA8DC', icon: 'information-circle', duration: 3000 },
-  loading: { color: '#9AA7BD', icon: 'time', duration: 0 },
+  success: { icon: 'checkmark-circle', duration: 2400 },
+  error: { icon: 'close-circle', duration: 4000 },
+  warning: { icon: 'warning', duration: 3600 },
+  info: { icon: 'information-circle', duration: 3000 },
+  loading: { icon: 'time', duration: 0 },
 };
 
 const HIDDEN_Y = -80;
@@ -56,7 +57,9 @@ const getDisplayMessage = (message?: string): string | undefined => {
 // Usage: keep a ref, render <Toast ref={toastRef} /> once in the screen, then
 //   toastRef.current?.show({ type: 'warning', title: 'Low stock', message: '3 items left' })
 //   toastRef.current?.hide()   // e.g. to dismiss a 'loading' toast
-const Toast = forwardRef<ToastHandle, ToastProps>(({ topOffset = 14, widthRatio = 0.5 }, ref) => {
+const Toast = forwardRef<ToastHandle, ToastProps>(({ topOffset = 14, widthRatio = 0.92 }, ref) => {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [content, setContent] = useState<ToastOptions | null>(null);
   const translateY = useRef(new Animated.Value(HIDDEN_Y)).current;
   const opacity = useRef(new Animated.Value(0)).current;
@@ -119,7 +122,14 @@ const Toast = forwardRef<ToastHandle, ToastProps>(({ topOffset = 14, widthRatio 
   useEffect(() => clearTimer, []);
 
   const type = content?.type ?? 'success';
-  const { color, icon } = THEME[type];
+  const color = type === 'success'
+    ? colors.success
+    : type === 'error'
+      ? colors.danger
+      : type === 'warning'
+        ? colors.accent
+        : colors.textMuted;
+  const icon = THEME[type].icon;
   const displayMessage = getDisplayMessage(content?.message);
 
   return (
@@ -172,7 +182,8 @@ const Toast = forwardRef<ToastHandle, ToastProps>(({ topOffset = 14, widthRatio 
 
 export default Toast;
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   anchor: {
     position: 'absolute',
     left: 0,
@@ -182,11 +193,10 @@ const styles = StyleSheet.create({
   },
   toast: {
     flexDirection: 'row',
-    minWidth: 260, // stays readable if the screen is narrow (portrait)
     maxWidth: 520,
     alignItems: 'flex-start',
     gap: 10,
-    backgroundColor: '#0E1520',
+    backgroundColor: colors.surface,
     borderRadius: 14,
     borderWidth: 1,
     borderLeftWidth: 4,
@@ -205,13 +215,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   toastTitle: {
-    color: '#FFFFFF',
+    color: colors.text,
     fontSize: 13,
     fontWeight: '700',
   },
   toastMessage: {
-    color: 'rgba(255,255,255,0.5)',
+    color: colors.textSecondary,
     fontSize: 11,
     marginTop: 2,
   },
-});
+  });
+}

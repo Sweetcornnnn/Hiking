@@ -30,13 +30,9 @@ import ChatPaneHeader, { ChatHeaderButton } from '../../components/chat/ChatPane
 import MessageInput from '../../components/chat/MessageInput';
 import { ChatPanel, ChatDialog, MenuRow, PersonRow, ChatPanelButton } from '../../components/chat/ChatPanels';
 import {
-  ACCENT_GOLD,
-  TEXT_MUTED,
-  CHAT_PANEL,
-  CHAT_BORDER,
-  CHAT_DANGER,
   CHAT_RADIUS_BTN,
 } from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import UserSearch from '../../components/chat/UserSearch';
 import {
   ReactionRow,
@@ -246,6 +242,8 @@ function SwipeableRow({
   disabled?: boolean;
   children: React.ReactNode;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const translateX = useRef(new Animated.Value(0)).current;
 
   const springBack = () => {
@@ -290,7 +288,7 @@ function SwipeableRow({
 
   const iconBg = translateX.interpolate({
     inputRange: [0, REPLY_THRESHOLD],
-    outputRange: ['rgba(201,169,110,0.10)', 'rgba(201,169,110,0.22)'],
+    outputRange: [colors.accentSubtle, colors.accentBorder],
     extrapolate: 'clamp',
   });
 
@@ -304,7 +302,7 @@ function SwipeableRow({
         ]}
       >
         <Animated.View style={{ transform: [{ scale: iconScale }] }}>
-          <Ionicons name="arrow-undo" size={16} color={ACCENT_GOLD} />
+          <Ionicons name="arrow-undo" size={16} color={colors.accent} />
         </Animated.View>
       </Animated.View>
 
@@ -327,6 +325,8 @@ export default function GroupChatScreen({
   overrideGroupId?: string;
   onClose?: () => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
   const params = useLocalSearchParams();
   const groupId = overrideGroupId || (params.groupId as string);
@@ -1443,7 +1443,7 @@ export default function GroupChatScreen({
             <Ionicons
               name="chatbubbles-outline"
               size={28}
-              color={TEXT_MUTED}
+              color={colors.textMuted}
               style={{ opacity: 0.4 }}
             />
             <Text style={styles.emptyText}>No messages yet</Text>
@@ -1462,8 +1462,8 @@ export default function GroupChatScreen({
               <RefreshControl
                 refreshing={refreshing}
                 onRefresh={onRefresh}
-                tintColor={ACCENT_GOLD}
-                colors={[ACCENT_GOLD]}
+                tintColor={colors.accent}
+                colors={[colors.accent]}
               />
             }
             onContentSizeChange={handleContentSizeChange}
@@ -1666,22 +1666,23 @@ export default function GroupChatScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: CHAT_PANEL },
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.surface },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  loadingText: { fontSize: 11, color: TEXT_MUTED, marginTop: 6 },
+  loadingText: { fontSize: 11, color: colors.textMuted, marginTop: 6 },
 
 
   errorBanner: {
-    backgroundColor: 'rgba(224,112,112,0.10)',
+    backgroundColor: colors.dangerSubtle,
     padding: 8,
     marginHorizontal: 12,
     marginTop: 8,
     borderRadius: CHAT_RADIUS_BTN,
     borderWidth: 1,
-    borderColor: 'rgba(224,112,112,0.22)',
+    borderColor: colors.dangerBorder,
   },
-  errorText: { color: CHAT_DANGER, fontSize: 11, textAlign: 'center' },
+  errorText: { color: colors.danger, fontSize: 11, textAlign: 'center' },
 
   keyboardContainer: { flex: 1 },
   emptyContainer: {
@@ -1691,7 +1692,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     gap: 6,
   },
-  emptyText: { fontSize: 13, fontWeight: '600', color: TEXT_MUTED, marginTop: 4 },
+  emptyText: { fontSize: 13, fontWeight: '600', color: colors.textMuted, marginTop: 4 },
 
   messageList: {
     paddingHorizontal: 12,
@@ -1732,20 +1733,20 @@ const styles = StyleSheet.create({
   dateDividerLine: {
     flex: 1,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: CHAT_BORDER,
+    backgroundColor: colors.border,
   },
   datePill: {
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
+    borderColor: colors.border,
   },
   datePillText: {
     fontSize: 10.5,
     fontWeight: '600',
-    color: TEXT_MUTED,
+    color: colors.textMuted,
   },
 
   systemMessageContainer: {
@@ -1755,7 +1756,7 @@ const styles = StyleSheet.create({
   },
   systemMessageText: {
     fontSize: 10,
-    color: TEXT_MUTED,
+    color: colors.textMuted,
     textAlign: 'center',
     lineHeight: 14,
     fontWeight: '500',
@@ -1767,4 +1768,5 @@ const styles = StyleSheet.create({
 
 
 
-});
+  });
+}

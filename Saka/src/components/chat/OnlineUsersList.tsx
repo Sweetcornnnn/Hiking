@@ -12,14 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../store/authStore';
-import {
-  ACCENT_GOLD,
-  TEXT_PRIMARY,
-  TEXT_MUTED,
-  CHAT_PANEL,
-  CHAT_BORDER,
-  CHAT_ONLINE,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import { getAvatarColor, getInitials } from '../../utils/colors';
 
 type OnlineUser = {
@@ -38,6 +31,8 @@ function OnlineUserAvatar({
   user: OnlineUser;
   name: string;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [imageFailed, setImageFailed] = useState(false);
   const avatarUrl = user.avatar_url?.trim();
 
@@ -74,6 +69,8 @@ export default function OnlineUsersList({
   /** Reports how many other people are online, for a header badge. */
   onCountChange?: (count: number) => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [users, setUsers] = useState<OnlineUser[]>([]);
   const [loading, setLoading] = useState(true);
   const currentUser = useAuthStore((s) => s.user);
@@ -127,14 +124,14 @@ export default function OnlineUsersList({
 
       {loading && online.length === 0 ? (
         <View style={styles.center}>
-          <ActivityIndicator size="small" color={ACCENT_GOLD} />
+          <ActivityIndicator size="small" color={colors.accent} />
         </View>
       ) : online.length === 0 ? (
         <View style={styles.center}>
           <Ionicons
             name="people-outline"
             size={22}
-            color={TEXT_MUTED}
+            color={colors.textMuted}
             style={{ opacity: 0.4 }}
           />
           <Text style={styles.emptyText}>No one online</Text>
@@ -178,13 +175,14 @@ export default function OnlineUsersList({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   container: {
     width: '100%',
     height: '100%',
-    backgroundColor: CHAT_PANEL,
+    backgroundColor: colors.surface,
     borderLeftWidth: 1,
-    borderLeftColor: CHAT_BORDER,
+    borderLeftColor: colors.border,
     paddingTop: 12,
   },
   header: {
@@ -194,13 +192,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingBottom: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: CHAT_BORDER,
+    borderBottomColor: colors.border,
   },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: CHAT_ONLINE },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success },
   headerText: {
     fontSize: 12,
     fontWeight: '700',
-    color: TEXT_PRIMARY,
+    color: colors.text,
     letterSpacing: 0.2,
   },
   center: {
@@ -210,7 +208,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
   },
-  emptyText: { fontSize: 10.5, color: TEXT_MUTED, opacity: 0.7 },
+  emptyText: { fontSize: 10.5, color: colors.textMuted, opacity: 0.7 },
 
   listContent: { paddingVertical: 6, paddingHorizontal: 6 },
   row: {
@@ -242,11 +240,12 @@ const styles = StyleSheet.create({
     width: 9,
     height: 9,
     borderRadius: 5,
-    backgroundColor: CHAT_ONLINE,
+    backgroundColor: colors.success,
     borderWidth: 2,
-    borderColor: CHAT_PANEL,
+    borderColor: colors.surface,
   },
   info: { flex: 1, minWidth: 0 },
-  name: { fontSize: 12, fontWeight: '700', color: TEXT_PRIMARY },
-  status: { fontSize: 10.5, color: TEXT_MUTED, opacity: 0.8, marginTop: 1 },
-});
+  name: { fontSize: 12, fontWeight: '700', color: colors.text },
+  status: { fontSize: 10.5, color: colors.textMuted, opacity: 0.8, marginTop: 1 },
+  });
+}

@@ -15,17 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  ACCENT_GOLD,
-  BG_AVATAR,
-  BG_GOLD_TINT,
-  BG_PANEL,
-  BORDER_GOLD_SOFT,
-  BORDER_SUBTLE,
-  TEXT_FAINT,
-  TEXT_MUTED,
-  TEXT_PRIMARY,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import { supabase } from '../../lib/supabase';
 import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../ModalScrim';
 import type { Mountain } from '../../services/mountainService';
@@ -70,6 +60,8 @@ const pickJoke = (seed: string) => {
 };
 
 function EmptyCard({ title, body }: { title: string; body: string }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const bob = React.useRef(new Animated.Value(0)).current;
 
   React.useEffect(() => {
@@ -96,7 +88,7 @@ function EmptyCard({ title, body }: { title: string; body: string }) {
           },
         ]}
       >
-        <Ionicons name="camera-outline" size={20} color={ACCENT_GOLD} />
+        <Ionicons name="camera-outline" size={20} color={colors.accent} />
       </Animated.View>
       <View style={styles.emptyText}>
         <Text style={styles.emptyTitle}>{title}</Text>
@@ -110,6 +102,8 @@ function EmptyCard({ title, body }: { title: string; body: string }) {
 //  Showcase
 // ─────────────────────────────────────────────────────────────────────────
 export default function JournalShowcase({ entries, mountains, isLoading = false }: JournalShowcaseProps) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [selectedPhoto, setSelectedPhoto] = React.useState<ShowcasePhoto | null>(null);
   const imagesByMountain = new Map<string, ShowcasePhoto[]>();
   entries.forEach((entry) => {
@@ -120,7 +114,7 @@ export default function JournalShowcase({ entries, mountains, isLoading = false 
         .filter(Boolean)
         .map((image, imageIndex) => ({ entry, image, imageIndex })),
     ]);
-  });
+    });
   const mountainPriority = (name: string) => {
     const normalizedName = name.toLowerCase().replace(/[^a-z0-9]/g, '');
     if (normalizedName.includes('madjaas')) return 0;
@@ -142,7 +136,7 @@ export default function JournalShowcase({ entries, mountains, isLoading = false 
   if (isLoading) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator color={ACCENT_GOLD} size="small" />
+        <ActivityIndicator color={colors.accent} size="small" />
         <Text style={styles.loadingText}>Developing your photos…</Text>
       </View>
     );
@@ -203,6 +197,8 @@ function SakagramStylePhotoViewer({
   startIndex: number;
   onClose: () => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const viewerStyles = React.useMemo(() => createViewerStyles(colors), [colors]);
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [viewerIndex, setViewerIndex] = React.useState(startIndex);
@@ -318,6 +314,8 @@ function MountainSection({
   photos: ShowcasePhoto[];
   onSelect: (photo: ShowcasePhoto) => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [activeIndex, setActiveIndex] = React.useState(0);
   const count = photos.length;
   const joke = React.useMemo(() => pickJoke(id), [id]);
@@ -326,7 +324,7 @@ function MountainSection({
     <View style={styles.group}>
       <View style={styles.header}>
         <View style={styles.headerName}>
-          <Ionicons name="triangle" size={9} color={ACCENT_GOLD} />
+          <Ionicons name="triangle" size={9} color={colors.accent} />
           <Text style={styles.mountainName} numberOfLines={1}>{name}</Text>
         </View>
         <View style={[styles.countPill, count === 0 && styles.countPillEmpty]}>
@@ -364,6 +362,8 @@ function MountainPhotoCarousel({
   onActiveChange: (index: number) => void;
   onSelect: (photo: ShowcasePhoto) => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [viewportWidth, setViewportWidth] = React.useState(0);
   const [scrollX] = React.useState(() => new Animated.Value(0));
   const cardWidth = viewportWidth ? Math.min(CAROUSEL_IMAGE_WIDTH, viewportWidth * 0.72) : CAROUSEL_IMAGE_WIDTH;
@@ -469,7 +469,8 @@ function MountainPhotoCarousel({
   );
 }
 
-const viewerStyles = StyleSheet.create({
+function createViewerStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   root: {
     flex: 1,
     alignItems: 'center',
@@ -480,7 +481,7 @@ const viewerStyles = StyleSheet.create({
     overflow: 'hidden',
     borderRadius: VIEWER_RADIUS,
     borderWidth: 1,
-    borderColor: BORDER_SUBTLE,
+    borderColor: colors.borderSubtle,
     backgroundColor: '#05080D',
   },
   header: {
@@ -491,21 +492,21 @@ const viewerStyles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 4,
-    backgroundColor: BG_AVATAR,
+    backgroundColor: colors.surfaceAlt,
     borderBottomWidth: 1,
-    borderBottomColor: BORDER_SUBTLE,
+    borderBottomColor: colors.borderSubtle,
   },
   headerInfo: { flex: 1, minWidth: 0 },
-  title: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '800' },
+  title: { color: colors.text, fontSize: 13, fontWeight: '800' },
   counter: {
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 999,
-    backgroundColor: BG_GOLD_TINT,
+    backgroundColor: colors.accentSubtle,
     borderWidth: 1,
-    borderColor: BORDER_GOLD_SOFT,
+    borderColor: colors.accentBorder,
   },
-  counterText: { color: ACCENT_GOLD, fontSize: 10, fontWeight: '700' },
+  counterText: { color: colors.accent, fontSize: 10, fontWeight: '700' },
   imageArea: {
     flex: 1,
     width: '100%',
@@ -533,9 +534,11 @@ const viewerStyles = StyleSheet.create({
     borderBottomLeftRadius: VIEWER_RADIUS,
     borderBottomRightRadius: VIEWER_RADIUS,
   },
-});
+  });
+}
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   scroll: { width: '100%' },
   groups: { gap: 18, width: '100%', paddingBottom: 8 },
   group: { gap: 10, width: '100%' },
@@ -543,28 +546,28 @@ const styles = StyleSheet.create({
   // Section header
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   headerName: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, minWidth: 0 },
-  mountainName: { flexShrink: 1, color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700', letterSpacing: 0.2 },
+  mountainName: { flexShrink: 1, color: colors.text, fontSize: 13, fontWeight: '700', letterSpacing: 0.2 },
   countPill: {
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 10,
-    backgroundColor: BG_GOLD_TINT,
+    backgroundColor: colors.accentSubtle,
     borderWidth: 1,
-    borderColor: BORDER_GOLD_SOFT,
+    borderColor: colors.accentBorder,
   },
-  countPillEmpty: { backgroundColor: 'transparent', borderColor: BORDER_SUBTLE },
-  countText: { color: ACCENT_GOLD, fontSize: 10, fontWeight: '700' },
-  countTextEmpty: { color: TEXT_FAINT },
+  countPillEmpty: { backgroundColor: 'transparent', borderColor: colors.borderSubtle },
+  countText: { color: colors.accent, fontSize: 10, fontWeight: '700' },
+  countTextEmpty: { color: colors.textFaint },
 
   // Carousel
   carouselContainer: { gap: 8 },
-  imageFrame: { borderRadius: 12, overflow: 'hidden', backgroundColor: BG_AVATAR },
+  imageFrame: { borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   image: { width: '100%', height: '100%' },
   focusRing: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: ACCENT_GOLD,
+    borderColor: colors.accent,
   },
   expandBadge: {
     position: 'absolute',
@@ -575,16 +578,16 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(8,13,20,0.65)',
+    backgroundColor: colors.background,
   },
   indicator: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 10 },
-  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.2)' },
-  dotActive: { width: 16, backgroundColor: ACCENT_GOLD },
-  carouselPosition: { color: TEXT_FAINT, fontSize: 11, fontWeight: '600' },
+  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.textFaint },
+  dotActive: { width: 16, backgroundColor: colors.accent },
+  carouselPosition: { color: colors.textFaint, fontSize: 11, fontWeight: '600' },
 
   // Loading
   loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 14 },
-  loadingText: { color: TEXT_MUTED, fontSize: 12 },
+  loadingText: { color: colors.textMuted, fontSize: 12 },
 
   // Empty
   emptyCard: {
@@ -596,8 +599,8 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: BORDER_GOLD_SOFT,
-    backgroundColor: BG_PANEL,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.surface,
   },
   emptyIcon: {
     width: 40,
@@ -605,11 +608,12 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: BG_GOLD_TINT,
+    backgroundColor: colors.accentSubtle,
     borderWidth: 1,
-    borderColor: BORDER_GOLD_SOFT,
+    borderColor: colors.accentBorder,
   },
   emptyText: { flex: 1, minWidth: 0 },
-  emptyTitle: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700', lineHeight: 18 },
-  emptyBody: { marginTop: 2, color: TEXT_MUTED, fontSize: 12, lineHeight: 17 },
-});
+  emptyTitle: { color: colors.text, fontSize: 13, fontWeight: '700', lineHeight: 18 },
+  emptyBody: { marginTop: 2, color: colors.textMuted, fontSize: 12, lineHeight: 17 },
+  });
+}

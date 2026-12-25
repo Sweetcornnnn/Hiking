@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Skeleton } from './Skeleton';
 import {
@@ -8,13 +8,15 @@ import {
   Block,
   Field,
   FormRow,
-  PC,
+  useOrgUi,
   SP,
 } from './OrgLandscapeShell';
 
 /* Building blocks. Dimensions mirror the real components in OrgLandscapeShell so nothing shifts on load. */
 
 function StatCardSkeleton() {
+  const { PC } = useOrgUi();
+  const styles = useMemo(() => createStyles(PC), [PC]);
   return (
     <View style={styles.stat}>
       <Skeleton width="55%" height={8} />
@@ -24,6 +26,8 @@ function StatCardSkeleton() {
 }
 
 function InfoRowSkeleton() {
+  const { PC } = useOrgUi();
+  const styles = useMemo(() => createStyles(PC), [PC]);
   return (
     <View style={styles.info}>
       <Skeleton width={22} height={22} radius={7} />
@@ -36,6 +40,8 @@ function InfoRowSkeleton() {
 }
 
 function EventCardSkeleton() {
+  const { PC } = useOrgUi();
+  const styles = useMemo(() => createStyles(PC), [PC]);
   return (
     <Card style={styles.eventCard}>
       <View style={styles.spaceBetween}>
@@ -59,6 +65,8 @@ type BackProps = { onBack?: () => void };
 /* Screens */
 
 export function DashboardSkeleton() {
+  const { PC } = useOrgUi();
+  const styles = useMemo(() => createStyles(PC), [PC]);
   return (
     <OrgLandscapeShell active="overview" title="Overview" subtitle="Organizer dashboard">
       <Grid columns={4} gap={SP.sm}>
@@ -80,6 +88,8 @@ export function DashboardSkeleton() {
 }
 
 export function EventsListSkeleton({ onBack }: BackProps) {
+  const { PC } = useOrgUi();
+  const styles = useMemo(() => createStyles(PC), [PC]);
   return (
     <OrgLandscapeShell
       active="events"
@@ -194,7 +204,8 @@ export function CreateEventSkeleton({ onBack }: BackProps) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(PC: ReturnType<typeof useOrgUi>['PC']) {
+  return StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   spaceBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SP.sm },
   stat: {
@@ -228,6 +239,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SP.md,
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.04)',
+    borderBottomColor: PC.borderSubtle,
   },
-});
+  });
+}

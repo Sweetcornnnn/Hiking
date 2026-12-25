@@ -12,21 +12,13 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../ModalScrim';
 import {
-  ACCENT_GOLD,
-  CHAT_BG,
-  CHAT_BORDER,
-  CHAT_DANGER,
   CHAT_FS_LABEL,
   CHAT_FS_META,
   CHAT_FS_TITLE,
-  CHAT_ONLINE,
-  CHAT_PANEL,
   CHAT_RADIUS_BTN,
   CHAT_RADIUS_CARD,
-  CHAT_SUBTLE,
-  TEXT_MUTED,
-  TEXT_PRIMARY,
 } from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
 const REPORT_REASONS = [
   'Spam',
@@ -49,6 +41,8 @@ export default function ChatReportModal({
   onClose,
   onSubmit,
 }: ChatReportModalProps) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [selectedReason, setSelectedReason] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -94,7 +88,7 @@ export default function ChatReportModal({
               <Ionicons
                 name={submitted ? 'checkmark-circle-outline' : 'flag-outline'}
                 size={22}
-                color={submitted ? CHAT_ONLINE : ACCENT_GOLD}
+                color={submitted ? colors.success : colors.accent}
               />
             </View>
             <Text style={styles.kicker}>SAKA COMMUNITY</Text>
@@ -145,7 +139,7 @@ export default function ChatReportModal({
                         <Ionicons
                           name={selected ? 'radio-button-on' : 'radio-button-off'}
                           size={16}
-                          color={selected ? ACCENT_GOLD : TEXT_MUTED}
+                          color={selected ? colors.accent : colors.textMuted}
                         />
                       </TouchableOpacity>
                     );
@@ -153,7 +147,7 @@ export default function ChatReportModal({
                 </View>
                 {error ? (
                   <View style={styles.errorPanel}>
-                    <Ionicons name="alert-circle-outline" size={16} color={CHAT_DANGER} />
+                    <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
                     <Text style={styles.errorText}>{error}</Text>
                   </View>
                 ) : null}
@@ -186,10 +180,10 @@ export default function ChatReportModal({
                     activeOpacity={0.8}
                   >
                     {submitting ? (
-                      <ActivityIndicator size="small" color={CHAT_BG} />
+                      <ActivityIndicator size="small" color={colors.background} />
                     ) : (
                       <>
-                        <Ionicons name="paper-plane-outline" size={14} color={CHAT_BG} />
+                        <Ionicons name="paper-plane-outline" size={14} color={colors.background} />
                         <Text style={styles.submitButtonText}>Send report</Text>
                       </>
                     )}
@@ -204,7 +198,8 @@ export default function ChatReportModal({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   centered: {
     flex: 1,
     justifyContent: 'center',
@@ -216,10 +211,10 @@ const styles = StyleSheet.create({
     maxWidth: 560,
     flexDirection: 'row',
     borderRadius: CHAT_RADIUS_CARD,
-    backgroundColor: CHAT_BG,
+    backgroundColor: colors.background,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
-    borderTopColor: 'rgba(201,169,110,0.42)',
+    borderColor: colors.border,
+    borderTopColor: colors.accentBorder,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 16 },
     shadowOpacity: 0.4,
@@ -231,9 +226,9 @@ const styles = StyleSheet.create({
     flex: 0.9,
     minWidth: 0,
     padding: 12,
-    backgroundColor: CHAT_PANEL,
+    backgroundColor: colors.surface,
     borderRightWidth: 1,
-    borderRightColor: CHAT_BORDER,
+    borderRightColor: colors.border,
   },
   rightPanel: {
     flex: 1.2,
@@ -247,21 +242,21 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(201,169,110,0.12)',
+    backgroundColor: colors.accentSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.28)',
+    borderColor: colors.accentBorder,
     marginBottom: 10,
   },
   kicker: {
-    color: ACCENT_GOLD,
+    color: colors.accent,
     fontSize: CHAT_FS_LABEL,
     letterSpacing: 1.1,
     fontWeight: '800',
     marginBottom: 5,
   },
-  title: { color: TEXT_PRIMARY, fontSize: CHAT_FS_TITLE, lineHeight: 19, fontWeight: '800', marginBottom: 7 },
+  title: { color: colors.text, fontSize: CHAT_FS_TITLE, lineHeight: 19, fontWeight: '800', marginBottom: 7 },
   description: {
-    color: TEXT_MUTED,
+    color: colors.textMuted,
     fontSize: CHAT_FS_META + 2,
     lineHeight: 15,
     marginBottom: 10,
@@ -270,20 +265,20 @@ const styles = StyleSheet.create({
     padding: 8,
     marginTop: 2,
     borderRadius: 7,
-    backgroundColor: CHAT_BG,
+    backgroundColor: colors.background,
     borderLeftWidth: 2,
-    borderLeftColor: ACCENT_GOLD,
+    borderLeftColor: colors.accent,
   },
   previewLabel: {
-    color: ACCENT_GOLD,
+    color: colors.accent,
     fontSize: CHAT_FS_META,
     letterSpacing: 1.2,
     fontWeight: '800',
     marginBottom: 2,
   },
-  previewText: { color: TEXT_PRIMARY, fontSize: CHAT_FS_META + 2, lineHeight: 14 },
+  previewText: { color: colors.text, fontSize: CHAT_FS_META + 2, lineHeight: 14 },
   reasonLabel: {
-    color: TEXT_MUTED,
+    color: colors.textMuted,
     fontSize: CHAT_FS_LABEL,
     letterSpacing: 1.3,
     fontWeight: '800',
@@ -297,13 +292,13 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 6,
     borderRadius: 7,
-    backgroundColor: CHAT_PANEL,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
+    borderColor: colors.border,
   },
   reasonRowSelected: {
-    borderColor: 'rgba(201,169,110,0.62)',
-    backgroundColor: 'rgba(201,169,110,0.09)',
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSubtle,
   },
   reasonNumber: {
     width: 18,
@@ -311,13 +306,13 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: CHAT_SUBTLE,
+    backgroundColor: colors.surfaceSubtle,
   },
-  reasonNumberSelected: { backgroundColor: 'rgba(201,169,110,0.2)' },
-  reasonNumberText: { color: TEXT_MUTED, fontSize: CHAT_FS_META - 1, fontWeight: '800' },
-  reasonNumberTextSelected: { color: ACCENT_GOLD },
-  reasonText: { flex: 1, color: TEXT_PRIMARY, fontSize: CHAT_FS_META + 2, fontWeight: '600' },
-  reasonTextSelected: { color: ACCENT_GOLD },
+  reasonNumberSelected: { backgroundColor: colors.accentSubtle },
+  reasonNumberText: { color: colors.textMuted, fontSize: CHAT_FS_META - 1, fontWeight: '800' },
+  reasonNumberTextSelected: { color: colors.accent },
+  reasonText: { flex: 1, color: colors.text, fontSize: CHAT_FS_META + 2, fontWeight: '600' },
+  reasonTextSelected: { color: colors.accent },
   reasonPanel: { flexShrink: 1 },
   errorPanel: {
     flexDirection: 'row',
@@ -326,16 +321,16 @@ const styles = StyleSheet.create({
     padding: 7,
     marginTop: 7,
     borderRadius: CHAT_RADIUS_BTN,
-    backgroundColor: 'rgba(224,112,112,0.08)',
+    backgroundColor: colors.dangerSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(224,112,112,0.2)',
+    borderColor: colors.dangerBorder,
   },
-  errorText: { flex: 1, color: CHAT_DANGER, fontSize: CHAT_FS_META + 1, lineHeight: 14 },
+  errorText: { flex: 1, color: colors.danger, fontSize: CHAT_FS_META + 1, lineHeight: 14 },
   actionPanel: {
     marginTop: 9,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
+    borderTopColor: colors.border,
   },
   actions: { gap: 6 },
   doneButton: { flex: 0, width: '100%' },
@@ -346,10 +341,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 7,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
-    backgroundColor: CHAT_PANEL,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
-  cancelText: { color: TEXT_MUTED, fontSize: CHAT_FS_META + 2, fontWeight: '700' },
+  cancelText: { color: colors.textMuted, fontSize: CHAT_FS_META + 2, fontWeight: '700' },
   submitButton: {
     minHeight: 34,
     width: '100%',
@@ -358,10 +353,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     borderRadius: 7,
-    backgroundColor: ACCENT_GOLD,
+    backgroundColor: colors.accent,
   },
   submitDisabled: { opacity: 0.45 },
-  submitButtonText: { color: CHAT_BG, fontSize: CHAT_FS_META + 2, fontWeight: '800' },
+  submitButtonText: { color: colors.background, fontSize: CHAT_FS_META + 2, fontWeight: '800' },
   successPanel: { paddingVertical: 8 },
-  successTitle: { color: TEXT_PRIMARY, fontSize: CHAT_FS_TITLE, lineHeight: 19, fontWeight: '800' },
-});
+  successTitle: { color: colors.text, fontSize: CHAT_FS_TITLE, lineHeight: 19, fontWeight: '800' },
+  });
+}

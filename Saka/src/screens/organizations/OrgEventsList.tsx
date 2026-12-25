@@ -16,7 +16,7 @@ import {
   Card,
   Pill,
   StatusPill,
-  PC,
+  useOrgUi,
   SP,
   FS,
 } from '../../components/organizations/OrgLandscapeShell';
@@ -33,6 +33,8 @@ const TABS: { id: FilterTab; label: string }[] = [
 ];
 
 export default function OrgEventsList() {
+  const { PC } = useOrgUi();
+  const styles = useMemo(() => createStyles(PC), [PC]);
   const router = useRouter();
   const { notice } = useLocalSearchParams<{ notice?: string }>();
   useRequireOrganization();
@@ -203,14 +205,14 @@ export default function OrgEventsList() {
                 </View>
 
                 <View style={[styles.cCount, styles.countCell]}>
-                  <Ionicons name="people-outline" size={12} color="rgba(255,255,255,0.45)" />
+                  <Ionicons name="people-outline" size={12} color={PC.textMuted} />
                   <Text style={styles.countText}>{capacityLabel}</Text>
                   {c.waitlist > 0 && (
                     <Pill
                       label={`+${c.waitlist}`}
-                      bg="rgba(201,169,110,0.12)"
+                      bg={PC.goldSoft}
                       color={PC.gold}
-                      border="rgba(201,169,110,0.25)"
+                      border={PC.borderGold}
                       uppercase={false}
                     />
                   )}
@@ -220,7 +222,7 @@ export default function OrgEventsList() {
                   <StatusPill status={event.status} />
                 </View>
 
-                <Ionicons name="chevron-forward" size={12} color="rgba(255,255,255,0.3)" />
+                <Ionicons name="chevron-forward" size={12} color={PC.textFaint} />
               </TouchableOpacity>
             );
           })}
@@ -232,7 +234,8 @@ export default function OrgEventsList() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(PC: ReturnType<typeof useOrgUi>['PC']) {
+  return StyleSheet.create({
   table: { overflow: 'hidden' },
   thead: {
     flexDirection: 'row',
@@ -253,7 +256,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SP.md,
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.04)',
+    borderBottomColor: PC.borderSubtle,
   },
   cMain: { flex: 1, minWidth: 0 },
   cCount: { width: 96 },
@@ -265,4 +268,5 @@ const styles = StyleSheet.create({
   pendingNotice: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 },
   pendingNoticeText: { color: PC.gold, fontSize: FS.small, fontWeight: '700' },
   countText: { color: PC.textBody, fontSize: FS.body, fontWeight: '600' },
-});
+  });
+}

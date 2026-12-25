@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -28,6 +28,7 @@ import {
 } from '../services/sosService';
 import type { PendingSosAlert } from '../services/sosService';
 import { useProfileCardStore } from '../store/profileCardStore';
+import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Status dialog for this screen (replaces the native Alert.alert popups).
@@ -57,18 +58,6 @@ type StatusModalOptions = {
   secondary?: { label: string; onPress?: () => void };
 };
 
-const M_BG = '#0E1520';
-const M_BORDER = 'rgba(255,255,255,0.07)';
-const M_MUTED = '#8A9BB0';
-const M_TEXT = '#FFFFFF';
-
-const TONES: Record<StatusTone, string> = {
-  gold: '#C9A96E',
-  green: '#6FAF8A',
-  amber: '#F38B5C',
-  danger: '#E07070',
-};
-
 const KIND_DEFAULTS: Record<StatusKind, { tone: StatusTone; icon: IconName; primary: string }> = {
   confirm: { tone: 'gold', icon: 'help', primary: 'Confirm' },
   success: { tone: 'green', icon: 'checkmark', primary: 'Done' },
@@ -78,6 +67,19 @@ const KIND_DEFAULTS: Record<StatusKind, { tone: StatusTone; icon: IconName; prim
 };
 
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+
+function useLocationTheme() {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const modalStyles = useMemo(() => createModalStyles(colors), [colors]);
+  const tones = useMemo<Record<StatusTone, string>>(() => ({
+    gold: colors.accent,
+    green: colors.success,
+    amber: colors.accent,
+    danger: colors.danger,
+  }), [colors]);
+  return { colors, styles, modalStyles, tones };
+}
 
 function withAlpha(hex: string, alpha: number) {
   const n = parseInt(hex.slice(1), 16);
@@ -109,6 +111,7 @@ function ModalShell({
   children: React.ReactNode;
 }) {
   const { height } = useWindowDimensions();
+  const { modalStyles } = useLocationTheme();
   const enter = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
 
@@ -199,6 +202,7 @@ function Contours({ color }: { color: string }) {
 }
 
 function Ripple({ color, progress }: { color: string; progress: Animated.Value }) {
+  const { modalStyles } = useLocationTheme();
   return (
     <Animated.View
       pointerEvents="none"
@@ -215,6 +219,7 @@ function Ripple({ color, progress }: { color: string; progress: Animated.Value }
 }
 
 function Signal({ kind, color, icon }: { kind: StatusKind; color: string; icon: IconName }) {
+  const { modalStyles } = useLocationTheme();
   const reduce = useReduceMotion();
   const ring1 = useRef(new Animated.Value(0)).current;
   const ring2 = useRef(new Animated.Value(0)).current;
@@ -280,6 +285,7 @@ function HoldButton({
   color: string;
   onComplete: () => void;
 }) {
+  const { colors, modalStyles } = useLocationTheme();
   const progress = useRef(new Animated.Value(0)).current;
   const holding = useRef(false);
   const done = useRef(false);
@@ -337,7 +343,7 @@ function HoldButton({
           },
         ]}
       />
-      <Ionicons name="finger-print" size={16} color={M_TEXT} />
+      <Ionicons name="finger-print" size={16} color={colors.text} />
       <Text style={modalStyles.holdText}>
         Hold to {label.charAt(0).toLowerCase()}
         {label.slice(1)}
@@ -362,8 +368,9 @@ function StatusModal({
   secondary,
 }: StatusModalOptions & { visible: boolean; onClose: () => void }) {
   const { width, height } = useWindowDimensions();
+  const { colors, modalStyles, tones } = useLocationTheme();
   const defaults = KIND_DEFAULTS[kind];
-  const color = TONES[tone ?? defaults.tone];
+  const color = tones[tone ?? defaults.tone];
   const stacked = width < 560;
   const primaryLabel = primary?.label ?? defaults.primary;
 
@@ -472,7 +479,7 @@ function StatusModal({
                 <Text
                   style={[
                     modalStyles.btnText,
-                    { color: tone === 'danger' || kind === 'error' ? '#fff' : M_BG },
+                    { color: colors.background },
                   ]}
                 >
                   {primaryLabel}
@@ -501,100 +508,100 @@ function useStatusModal() {
   return { show, element };
 }
 
-const modalStyles = StyleSheet.create({
-  root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  scrim: { backgroundColor: 'rgba(4,8,13,0.66)' },
-
-  card: {
-    width: '100%',
-    maxWidth: 640,
-    flexDirection: 'row',
-    backgroundColor: M_BG,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: M_BORDER,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.45,
-    shadowRadius: 28,
-    elevation: 20,
-  },
-  cardStacked: { flexDirection: 'column' },
-
-  panel: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  panelSide: { width: 168, borderRightWidth: 1 },
-  panelStacked: { height: 120, borderBottomWidth: 1 },
-
-  signalWrap: { width: 72, height: 72, alignItems: 'center', justifyContent: 'center' },
-  signalCore: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-  },
-  ripple: { position: 'absolute', width: 64, height: 64, borderRadius: 32, borderWidth: 2 },
-
-  right: { flex: 1, minWidth: 0 },
-  scroll: { flexShrink: 1 },
-  content: { padding: 18, paddingBottom: 10, gap: 8 },
-  eyebrow: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.6 },
-  title: { color: M_TEXT, fontSize: 17, fontWeight: '800', letterSpacing: -0.2 },
-  message: { color: 'rgba(255,255,255,0.74)', fontSize: 13, lineHeight: 19 },
-
-  facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  fact: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
-    maxWidth: '100%',
-  },
-  factLabel: { color: M_MUTED, fontSize: 10.5 },
-  factValue: { color: M_TEXT, fontSize: 12.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
-
-  note: { flexDirection: 'row', gap: 8, padding: 10, borderRadius: 10, borderWidth: 1, marginTop: 2 },
-  noteText: { flex: 1, color: 'rgba(255,255,255,0.78)', fontSize: 12, lineHeight: 17 },
-
-  detail: {
-    marginTop: 2,
-    padding: 10,
-    borderRadius: 10,
-    backgroundColor: 'rgba(0,0,0,0.28)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-  },
-  detailLabel: { color: M_MUTED, fontSize: 10.5, fontWeight: '700', marginBottom: 3 },
-  detailText: { color: 'rgba(255,255,255,0.6)', fontSize: 11, lineHeight: 16, fontFamily: MONO },
-
-  actions: { flexDirection: 'row', gap: 8, paddingHorizontal: 18, paddingBottom: 16, paddingTop: 6 },
-  btn: {
-    flex: 1,
-    height: 42,
-    borderRadius: 11,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  btnText: { fontSize: 13.5, fontWeight: '800' },
-  ghostBtn: { flex: 0.8, backgroundColor: 'rgba(255,255,255,0.05)', borderColor: 'rgba(255,255,255,0.09)' },
-  ghostText: { color: M_TEXT, fontSize: 13.5, fontWeight: '600' },
-  holdBtn: { flex: 1.3 },
-  holdFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
-  holdText: { color: M_TEXT, fontSize: 13.5, fontWeight: '800' },
-});
+function createModalStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    root: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 24,
+    },
+    scrim: { backgroundColor: 'rgba(4,8,13,0.66)' },
+    card: {
+      width: '100%',
+      maxWidth: 640,
+      flexDirection: 'row',
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: 'hidden',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 16 },
+      shadowOpacity: 0.45,
+      shadowRadius: 28,
+      elevation: 20,
+    },
+    cardStacked: { flexDirection: 'column' },
+    panel: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+    panelSide: { width: 168, borderRightWidth: 1 },
+    panelStacked: { height: 120, borderBottomWidth: 1 },
+    signalWrap: { width: 72, height: 72, alignItems: 'center', justifyContent: 'center' },
+    signalCore: {
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1.5,
+    },
+    ripple: { position: 'absolute', width: 64, height: 64, borderRadius: 32, borderWidth: 2 },
+    right: { flex: 1, minWidth: 0 },
+    scroll: { flexShrink: 1 },
+    content: { padding: 18, paddingBottom: 10, gap: 8 },
+    eyebrow: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.6 },
+    title: { color: colors.text, fontSize: 17, fontWeight: '800', letterSpacing: -0.2 },
+    message: { color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
+    facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+    fact: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingVertical: 7,
+      paddingHorizontal: 10,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      maxWidth: '100%',
+    },
+    factLabel: { color: colors.textMuted, fontSize: 10.5 },
+    factValue: { color: colors.text, fontSize: 12.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
+    note: { flexDirection: 'row', gap: 8, padding: 10, borderRadius: 10, borderWidth: 1, marginTop: 2 },
+    noteText: { flex: 1, color: colors.textSecondary, fontSize: 12, lineHeight: 17 },
+    detail: {
+      marginTop: 2,
+      padding: 10,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+    },
+    detailLabel: { color: colors.textMuted, fontSize: 10.5, fontWeight: '700', marginBottom: 3 },
+    detailText: { color: colors.textSecondary, fontSize: 11, lineHeight: 16, fontFamily: MONO },
+    actions: { flexDirection: 'row', gap: 8, paddingHorizontal: 18, paddingBottom: 16, paddingTop: 6 },
+    btn: {
+      flex: 1,
+      height: 42,
+      borderRadius: 11,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 7,
+      borderWidth: 1,
+      overflow: 'hidden',
+    },
+    btnText: { fontSize: 13.5, fontWeight: '800' },
+    ghostBtn: { flex: 0.8, backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
+    ghostText: { color: colors.text, fontSize: 13.5, fontWeight: '600' },
+    holdBtn: { flex: 1.3 },
+    holdFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
+    holdText: { color: colors.text, fontSize: 13.5, fontWeight: '800' },
+  });
+}
 
 export default function LocationScreen() {
+  const { colors, styles } = useLocationTheme();
   const router = useRouter();
   const { fromProfile } = useLocalSearchParams<{ fromProfile?: string }>();
   const {
@@ -912,7 +919,7 @@ export default function LocationScreen() {
     ? 'radio-button-on'
     : 'radio-button-off';
 
-  const trackingColor = trackingStatus.isForegroundActive ? '#6FAF8A' : '#C9A96E';
+  const trackingColor = trackingStatus.isForegroundActive ? colors.success : colors.accent;
 
   const handleBack = () => {
     if (fromProfile === '1') {
@@ -935,7 +942,7 @@ export default function LocationScreen() {
           {/* Current coordinates */}
           {isLoading && !lastLocation ? (
             <View style={styles.loadingRow}>
-              <ActivityIndicator size="small" color="#C9A96E" />
+              <ActivityIndicator size="small" color={colors.accent} />
               <Text style={styles.loadingText}>Acquiring location…</Text>
             </View>
           ) : lastLocation ? (
@@ -948,18 +955,18 @@ export default function LocationScreen() {
 
               <View style={styles.metaRow}>
                 <View style={styles.metaChip}>
-                  <Ionicons name="navigate-outline" size={9} color="rgba(255,255,255,0.4)" />
+                  <Ionicons name="navigate-outline" size={9} color={colors.textMuted} />
                   <Text style={styles.metaChipText}>{formatAccuracy(lastLocation.accuracy)}</Text>
                 </View>
                 {lastLocation.altitude != null && (
                   <View style={styles.metaChip}>
-                    <Ionicons name="trending-up-outline" size={9} color="rgba(255,255,255,0.4)" />
+                    <Ionicons name="trending-up-outline" size={9} color={colors.textMuted} />
                     <Text style={styles.metaChipText}>{lastLocation.altitude.toFixed(0)}m alt</Text>
                   </View>
                 )}
                 {lastLocation.speed != null && lastLocation.speed > 0 && (
                   <View style={styles.metaChip}>
-                    <Ionicons name="speedometer-outline" size={9} color="rgba(255,255,255,0.4)" />
+                    <Ionicons name="speedometer-outline" size={9} color={colors.textMuted} />
                     <Text style={styles.metaChipText}>{lastLocation.speed.toFixed(1)} m/s</Text>
                   </View>
                 )}
@@ -985,9 +992,9 @@ export default function LocationScreen() {
               accessibilityLabel={`Sync ${trackingStatus.queuedUploads} pending locations`}
             >
               {isLoading ? (
-                <ActivityIndicator size="small" color="#F38B5C" />
+                <ActivityIndicator size="small" color={colors.accent} />
               ) : (
-                <Ionicons name="cloud-upload-outline" size={10} color="#F38B5C" />
+                <Ionicons name="cloud-upload-outline" size={10} color={colors.accent} />
               )}
               <Text style={styles.queueBadgeText}>
                 {isLoading
@@ -1011,7 +1018,7 @@ export default function LocationScreen() {
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
-              <Ionicons name="arrow-back" size={14} color="rgba(255,255,255,0.4)" />
+              <Ionicons name="arrow-back" size={14} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
 
@@ -1046,13 +1053,13 @@ export default function LocationScreen() {
               disabled={isLoading}
             >
               {isLoading ? (
-                <ActivityIndicator size="small" color="#C9A96E" />
+                <ActivityIndicator size="small" color={colors.accent} />
               ) : (
                 <>
                   <Ionicons
                     name={trackingIcon}
                     size={11}
-                    color={trackingStatus.isForegroundActive ? '#6FAF8A' : '#C9A96E'}
+                    color={trackingColor}
                   />
                   <Text
                     style={[
@@ -1073,8 +1080,8 @@ export default function LocationScreen() {
               disabled={isLoading || sosSending || !pendingSosLoaded}
             >
               {sosSending
-                ? <ActivityIndicator size="small" color="#E07070" />
-                : <Ionicons name="alert-circle-outline" size={11} color="#E07070" />}
+                ? <ActivityIndicator size="small" color={colors.danger} />
+                : <Ionicons name="alert-circle-outline" size={11} color={colors.danger} />}
               <Text style={styles.sosBtnText}>
                 {sosSending
                   ? 'Sending SOS…'
@@ -1106,12 +1113,12 @@ export default function LocationScreen() {
             <View style={styles.historyHeader}>
               <Text style={styles.historyTitle}>Recent Waypoints</Text>
               <TouchableOpacity onPress={loadHistory}>
-                <Ionicons name="refresh" size={11} color="rgba(201,169,110,0.6)" />
+                <Ionicons name="refresh" size={11} color={colors.accent} />
               </TouchableOpacity>
             </View>
 
             {historyLoading ? (
-              <ActivityIndicator size="small" color="#C9A96E" style={{ marginTop: 6 }} />
+              <ActivityIndicator size="small" color={colors.accent} style={{ marginTop: 6 }} />
             ) : history.length === 0 ? (
               <Text style={styles.noHistoryText}>No waypoints recorded yet.</Text>
             ) : (
@@ -1146,315 +1153,184 @@ export default function LocationScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  page: {
-    flex: 1,
-    backgroundColor: '#0E1520',
-    padding: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  card: {
-    width: '92%',
-    maxWidth: 960,
-    minHeight: 320,
-    flexDirection: 'row',
-    backgroundColor: '#111927',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    overflow: 'hidden',
-  },
-
-  // ── Left panel ──
-  leftPanel: {
-    flex: 1,
-    padding: 24,
-    backgroundColor: '#121B2A',
-  },
-  pageTitle: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontWeight: '800',
-    marginBottom: 8,
-  },
-  pageSubtitle: {
-    color: 'rgba(255,255,255,0.5)',
-    fontSize: 12,
-    marginBottom: 18,
-    lineHeight: 18,
-  },
-  dividerH: {
-    height: 1,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    marginBottom: 18,
-  },
-  loadingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 8,
-  },
-  loadingText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-  },
-  coordLabel: {
-    color: 'rgba(255,255,255,0.4)',
-    fontSize: 10,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginBottom: 2,
-  },
-  coordValue: {
-    color: '#C9A96E',
-    fontSize: 26,
-    fontWeight: '900',
-    marginBottom: 10,
-    letterSpacing: -0.5,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 10,
-  },
-  metaChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  metaChipText: {
-    color: 'rgba(255,255,255,0.55)',
-    fontSize: 10,
-  },
-  timestampText: {
-    color: 'rgba(255,255,255,0.3)',
-    fontSize: 10,
-    marginTop: 4,
-  },
-  noDataText: {
-    color: 'rgba(255,255,255,0.35)',
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 8,
-  },
-  queueBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 14,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 8,
-    backgroundColor: 'rgba(243,139,92,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(243,139,92,0.2)',
-  },
-  queueBadgeText: {
-    color: '#F38B5C',
-    fontSize: 10,
-  },
-
-  // ── Vertical divider ──
-  dividerV: {
-    width: 1,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-
-  // ── Right panel ──
-  rightPanel: {
-    flex: 1,
-    padding: 24,
-    backgroundColor: '#0E1520',
-  },
-  listHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  listTitle: {
-    color: 'rgba(255,255,255,0.5)',
-    fontSize: 10,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  closeBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  tabPane: {
-    flex: 1,
-    gap: 10,
-  },
-
-  // Status
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
-  },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  statusLabel: {
-    color: 'rgba(255,255,255,0.6)',
-    fontSize: 12,
-    flex: 1,
-  },
-  offlineBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 4,
-    backgroundColor: 'rgba(243,139,92,0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(243,139,92,0.3)',
-  },
-  offlineBadgeText: {
-    color: '#F38B5C',
-    fontSize: 9,
-    fontWeight: '700',
-  },
-
-  // Buttons
-  tabPaneBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: 'rgba(201,169,110,0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.25)',
-  },
-  tabPaneBtnActive: {
-    backgroundColor: 'rgba(111,175,138,0.1)',
-    borderColor: 'rgba(111,175,138,0.3)',
-  },
-  tabPaneBtnText: {
-    color: '#C9A96E',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  tabPaneBtnTextActive: {
-    color: '#6FAF8A',
-  },
-  sosBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: 'rgba(224,112,112,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(224,112,112,0.25)',
-  },
-  sosBtnText: {
-    color: '#E07070',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  sosResult: {
-    padding: 10,
-    borderRadius: 8,
-    backgroundColor: 'rgba(224,112,112,0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(224,112,112,0.15)',
-  },
-  sosResultTitle: {
-    color: '#E07070',
-    fontSize: 9,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginBottom: 3,
-  },
-  sosResultCoord: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  sosResultTime: {
-    color: 'rgba(255,255,255,0.35)',
-    fontSize: 10,
-    marginTop: 2,
-  },
-  sosPendingText: {
-    color: '#E07070',
-    fontSize: 9,
-    lineHeight: 13,
-    marginTop: 4,
-  },
-
-  // History
-  historyHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 4,
-    marginBottom: 6,
-  },
-  historyTitle: {
-    color: 'rgba(255,255,255,0.45)',
-    fontSize: 10,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  historyList: {
-    maxHeight: 160,
-  },
-  historyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.04)',
-  },
-  historyRowLast: {
-    borderBottomWidth: 0,
-  },
-  historyDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: 'rgba(201,169,110,0.4)',
-  },
-  historyInfo: {
-    flex: 1,
-  },
-  historyCoord: {
-    color: 'rgba(255,255,255,0.75)',
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  historyMeta: {
-    color: 'rgba(255,255,255,0.3)',
-    fontSize: 9,
-    marginTop: 1,
-  },
-  noHistoryText: {
-    color: 'rgba(255,255,255,0.25)',
-    fontSize: 11,
-  },
-});
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    page: {
+      flex: 1,
+      backgroundColor: colors.background,
+      padding: 24,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    card: {
+      width: '92%',
+      maxWidth: 960,
+      minHeight: 320,
+      flexDirection: 'row',
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      overflow: 'hidden',
+    },
+    leftPanel: { flex: 1, padding: 24, backgroundColor: colors.surfaceAlt },
+    pageTitle: { color: colors.text, fontSize: 22, fontWeight: '800', marginBottom: 8 },
+    pageSubtitle: { color: colors.textSecondary, fontSize: 12, marginBottom: 18, lineHeight: 18 },
+    dividerH: { height: 1, backgroundColor: colors.borderSubtle, marginBottom: 18 },
+    loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
+    loadingText: { color: colors.text, fontSize: 12 },
+    coordLabel: {
+      color: colors.textMuted,
+      fontSize: 10,
+      textTransform: 'uppercase',
+      letterSpacing: 1,
+      marginBottom: 2,
+    },
+    coordValue: {
+      color: colors.accent,
+      fontSize: 26,
+      fontWeight: '900',
+      marginBottom: 10,
+      letterSpacing: -0.5,
+    },
+    metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
+    metaChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 6,
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+    },
+    metaChipText: { color: colors.textSecondary, fontSize: 10 },
+    timestampText: { color: colors.textFaint, fontSize: 10, marginTop: 4 },
+    noDataText: { color: colors.textMuted, fontSize: 12, lineHeight: 18, marginTop: 8 },
+    queueBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginTop: 14,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      borderRadius: 8,
+      backgroundColor: colors.accentSubtle,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+    },
+    queueBadgeText: { color: colors.accent, fontSize: 10 },
+    dividerV: { width: 1, backgroundColor: colors.borderSubtle },
+    rightPanel: { flex: 1, padding: 24, backgroundColor: colors.background },
+    listHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 14,
+    },
+    listTitle: {
+      color: colors.textSecondary,
+      fontSize: 10,
+      fontWeight: '600',
+      textTransform: 'uppercase',
+      letterSpacing: 1,
+    },
+    closeBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: colors.surfaceSubtle,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    tabPane: { flex: 1, gap: 10 },
+    statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
+    statusDot: { width: 7, height: 7, borderRadius: 4 },
+    statusLabel: { color: colors.textSecondary, fontSize: 12, flex: 1 },
+    offlineBadge: {
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      borderRadius: 4,
+      backgroundColor: colors.accentSubtle,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+    },
+    offlineBadgeText: { color: colors.accent, fontSize: 9, fontWeight: '700' },
+    tabPaneBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      paddingVertical: 10,
+      paddingHorizontal: 14,
+      borderRadius: 10,
+      backgroundColor: colors.accentSubtle,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+    },
+    tabPaneBtnActive: { backgroundColor: colors.successSubtle, borderColor: colors.successBorder },
+    tabPaneBtnText: { color: colors.accent, fontSize: 12, fontWeight: '700' },
+    tabPaneBtnTextActive: { color: colors.success },
+    sosBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      paddingVertical: 10,
+      paddingHorizontal: 14,
+      borderRadius: 10,
+      backgroundColor: colors.dangerSubtle,
+      borderWidth: 1,
+      borderColor: colors.dangerBorder,
+    },
+    sosBtnText: { color: colors.danger, fontSize: 12, fontWeight: '700' },
+    sosResult: {
+      padding: 10,
+      borderRadius: 8,
+      backgroundColor: colors.dangerSubtle,
+      borderWidth: 1,
+      borderColor: colors.dangerBorder,
+    },
+    sosResultTitle: {
+      color: colors.danger,
+      fontSize: 9,
+      fontWeight: '700',
+      textTransform: 'uppercase',
+      letterSpacing: 1,
+      marginBottom: 3,
+    },
+    sosResultCoord: { color: colors.text, fontSize: 12, fontWeight: '700' },
+    sosResultTime: { color: colors.textMuted, fontSize: 10, marginTop: 2 },
+    sosPendingText: { color: colors.danger, fontSize: 9, lineHeight: 13, marginTop: 4 },
+    historyHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 4,
+      marginBottom: 6,
+    },
+    historyTitle: {
+      color: colors.textMuted,
+      fontSize: 10,
+      fontWeight: '600',
+      textTransform: 'uppercase',
+      letterSpacing: 1,
+    },
+    historyList: { maxHeight: 160 },
+    historyRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingVertical: 6,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    historyRowLast: { borderBottomWidth: 0 },
+    historyDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.accent },
+    historyInfo: { flex: 1 },
+    historyCoord: { color: colors.textSecondary, fontSize: 11, fontWeight: '500' },
+    historyMeta: { color: colors.textFaint, fontSize: 9, marginTop: 1 },
+    noHistoryText: { color: colors.textFaint, fontSize: 11 },
+  });
+}

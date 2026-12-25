@@ -20,23 +20,9 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Reanimated, {
-  Extrapolation,
-  interpolate,
-  useAnimatedScrollHandler,
-  useAnimatedStyle,
-  useSharedValue,
-} from 'react-native-reanimated';
+import Reanimated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  BG_PANEL,
-  BG_SUBTLE,
-  BORDER_DEFAULT,
-  TEXT_PRIMARY,
-  TEXT_MUTED,
-  ACCENT_GOLD,
-  ACCENT_GREEN,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import { FULLSCREEN_MODAL_PROPS } from '../ModalScrim';
 import { SpeciesGallery } from './SpeciesGallery';
 import { TaxonomyTree } from './TaxonomyTree';
@@ -98,10 +84,9 @@ export interface SpeciesCardProps {
  *   asks the question. Keep pulling to the end = yes, release early = no.
  */
 
+const SHEET_IMAGE_H = 220; // photo height in the detail sheet
 const RIBBON_BASE = 56; // resting ribbon length
 const RIBBON_PULL = 110; // extra length at a full pull (= "yes")
-const GREEN = '#16A34A';
-const RED = '#DC2626';
 
 /* ------------------------------ no-info copy ------------------------------ */
 
@@ -245,6 +230,8 @@ export const SpeciesCard: React.FC<SpeciesCardProps> = ({
   onUndiscover,
   detailSections,
 }) => {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [imageError, setImageError] = useState(false);
   const [imageLoading, setImageLoading] = useState(true);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -277,7 +264,7 @@ export const SpeciesCard: React.FC<SpeciesCardProps> = ({
     <>
       <Pressable
         onPress={() => setDetailOpen(true)}
-        android_ripple={{ color: '#1E293B' }}
+        android_ripple={{ color: colors.surfaceAlt }}
         style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
       >
         {/* IMAGE */}
@@ -298,19 +285,19 @@ export const SpeciesCard: React.FC<SpeciesCardProps> = ({
 
               {imageLoading && (
                 <View style={styles.imageLoadingOverlay}>
-                  <ActivityIndicator size="small" color={ACCENT_GOLD} />
+                  <ActivityIndicator size="small" color={colors.accent} />
                 </View>
               )}
             </>
           ) : (
             <View style={styles.imageFallback}>
-              <Ionicons name="leaf-outline" size={28} color="#64748B" />
+              <Ionicons name="leaf-outline" size={28} color={colors.textMuted} />
             </View>
           )}
 
           {showDiscoveryStatus && discovered && (
             <View style={styles.topBadge}>
-              <Ionicons name="checkmark-circle" size={11} color={ACCENT_GREEN} />
+              <Ionicons name="checkmark-circle" size={11} color={colors.success} />
               <Text style={styles.topBadgeText} numberOfLines={1}>
                 Discovered
               </Text>
@@ -325,15 +312,16 @@ export const SpeciesCard: React.FC<SpeciesCardProps> = ({
           </Text>
 
           {!!species?.scientific_name && (
-            <Text style={styles.scientificName} numberOfLines={1}>
-              {species.scientific_name}
-            </Text>
+            <View style={styles.scientificRow}>
+              <Text style={styles.scientificName} numberOfLines={1}>
+                {species.scientific_name}
+              </Text>
+              <View style={styles.footerRow}>
+                <Text style={styles.detailLink}>View</Text>
+                <Ionicons name="arrow-forward" size={12} color={colors.accent} />
+              </View>
+            </View>
           )}
-
-          <View style={styles.footerRow}>
-            <Text style={styles.detailLink}>View profile</Text>
-            <Ionicons name="arrow-forward" size={12} color={ACCENT_GOLD} />
-          </View>
         </View>
       </Pressable>
 
@@ -380,6 +368,9 @@ const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
   onSetDiscovered,
   onClose,
 }) => {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const themes = useMemo(() => createPromptThemes(colors), [colors]);
   const { width, height } = useWindowDimensions();
   const cardWidth = Math.min(width - 32, 460);
   const promptWidth = Math.min(cardWidth - 64, 236); // never overflows
@@ -656,7 +647,7 @@ const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
 
   const ribbonColor = tone.interpolate({
     inputRange: [0, 1, 2, 3],
-    outputRange: [ACCENT_GOLD, GREEN, RED, ACCENT_GOLD],
+    outputRange: [colors.accent, colors.success, colors.danger, colors.accent],
   });
 
   // icons blend with the same tone value, so nothing ever "pops"
@@ -754,7 +745,7 @@ const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
               nestedScrollEnabled
               scrollEnabled={!scrollLocked}
             >
-              {/* ================= HERO: image LEFT, description RIGHT ================= */}
+              {/* ================= HERO: image on top, description below ================= */}
               <View style={styles.hero}>
                 <View style={styles.sheetImagePanel}>
                   {hasImage ? (
@@ -772,13 +763,13 @@ const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                       />
                       {imageLoading && (
                         <View style={styles.sheetImageLoading}>
-                          <ActivityIndicator size="small" color={ACCENT_GOLD} />
+                          <ActivityIndicator size="small" color={colors.accent} />
                         </View>
                       )}
                     </>
                   ) : (
                     <View style={styles.sheetImageFallback}>
-                      <Ionicons name="leaf-outline" size={34} color="#64748B" />
+                      <Ionicons name="leaf-outline" size={34} color={colors.textMuted} />
                     </View>
                   )}
 
@@ -876,23 +867,23 @@ const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                             <Ionicons
                               name="bookmark-outline"
                               size={18}
-                              color="#2B1B12"
+                              color={colors.background}
                             />
                           </Animated.View>
                           <Animated.View
                             style={[styles.ribbonIcon, { opacity: iconAccentCheck }]}
                           >
-                            <Ionicons name="checkmark" size={18} color="#2B1B12" />
+                            <Ionicons name="checkmark" size={18} color={colors.background} />
                           </Animated.View>
                           <Animated.View
                             style={[styles.ribbonIcon, { opacity: iconGreenCheck }]}
                           >
-                            <Ionicons name="checkmark" size={18} color="#F0FDF4" />
+                            <Ionicons name="checkmark" size={18} color="#FFFFFF" />
                           </Animated.View>
                           <Animated.View
                             style={[styles.ribbonIcon, { opacity: iconTrash }]}
                           >
-                            <Ionicons name="trash" size={16} color="#FEF2F2" />
+                            <Ionicons name="trash" size={16} color="#FFFFFF" />
                           </Animated.View>
                         </Animated.View>
                         <Animated.View
@@ -973,6 +964,8 @@ const SpeciesFullProfile: React.FC<SpeciesFullProfileProps> = ({
   sections,
   onClose,
 }) => {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const {
     detail,
@@ -1019,61 +1012,16 @@ const SpeciesFullProfile: React.FC<SpeciesFullProfileProps> = ({
     return (images || []).filter(Boolean);
   }, [detail, species, imageUri]);
 
-  // ---- sticky header that fades in while scrolling (same as the old modal) --
-  const detailScrollY = useSharedValue(0);
-  const onDetailScroll = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      detailScrollY.value = event.contentOffset.y;
-    },
-  });
-  const stickyTitleStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(
-      detailScrollY.value,
-      [24, 100],
-      [0, 1],
-      Extrapolation.CLAMP,
-    ),
-    transform: [
-      {
-        translateY: interpolate(
-          detailScrollY.value,
-          [24, 100],
-          [10, 0],
-          Extrapolation.CLAMP,
-        ),
-      },
-    ],
-  }));
-  const stickyHeaderStyle = useAnimatedStyle(() => ({
-    transform: [
-      {
-        translateY: interpolate(
-          detailScrollY.value,
-          [0, 72],
-          [-68, 0],
-          Extrapolation.CLAMP,
-        ),
-      },
-    ],
-  }));
-  const detailBackButtonStyle = useAnimatedStyle(() => ({
-    opacity:
-      1 -
-      interpolate(detailScrollY.value, [24, 100], [0, 1], Extrapolation.CLAMP),
-  }));
-
   const titleName =
     displayData?.common_name || displayData?.scientific_name || 'Unknown Species';
   const showScientific = !!displayData?.common_name && !!displayData?.scientific_name;
 
   const has = (key: SpeciesDetailSection) => sections.includes(key);
 
-  // blocks inside the info card (separated by dividers)
-  const infoBlocks: React.ReactNode[] = [];
-  if (detail && has('quickFacts')) {
-    infoBlocks.push(
+  const quickFactsBlock =
+    detail && has('quickFacts') ? (
       <View key="facts">
-        <Text style={styles.cardTitle}>Quick facts</Text>
+        <Text style={styles.sectionLabel}>QUICK FACTS</Text>
         <View style={styles.quickFactsGrid}>
           <View style={styles.factRow}>
             <Text style={styles.factLabel}>Status</Text>
@@ -1109,11 +1057,11 @@ const SpeciesFullProfile: React.FC<SpeciesFullProfileProps> = ({
             </Text>
           </View>
         </View>
-      </View>,
-    );
-  }
-  if (detail?.description) {
-    infoBlocks.push(
+      </View>
+    ) : null;
+
+  const descriptionBlock =
+    detail?.description ? (
       <View key="desc">
         <Text style={styles.cardTitle}>Description</Text>
         <Text style={styles.descriptionText}>{detail.description}</Text>
@@ -1122,14 +1070,8 @@ const SpeciesFullProfile: React.FC<SpeciesFullProfileProps> = ({
             Source: {detail.description_source}
           </Text>
         )}
-      </View>,
-    );
-  }
-  if (detail && has('timeline')) {
-    infoBlocks.push(
-      <ObservationTimeline key="timeline" observations={records || []} embedded />,
-    );
-  }
+      </View>
+    ) : null;
 
   return (
     <Modal
@@ -1150,48 +1092,15 @@ const SpeciesFullProfile: React.FC<SpeciesFullProfileProps> = ({
         ]}
       >
         <View style={styles.modalScreen}>
-          {/* sticky header: slides in once you scroll past the title */}
-          <Reanimated.View style={[styles.modalHeader, stickyHeaderStyle]}>
-            <Reanimated.View
-              pointerEvents="none"
-              style={[styles.stickyTitle, stickyTitleStyle]}
-            >
-              <Text style={styles.modalTitle} numberOfLines={1}>
-                {titleName}
-              </Text>
-              {showScientific && (
-                <Text style={styles.modalScientific} numberOfLines={1}>
-                  {displayData.scientific_name}
-                </Text>
-              )}
-            </Reanimated.View>
-
-            <Reanimated.View
-              pointerEvents="none"
-              style={[styles.modalHeaderLine, stickyTitleStyle]}
-            />
-            <Pressable
-              style={styles.closeModalButton}
-              onPress={onClose}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Back to species search"
-            >
-              <Ionicons name="chevron-back" size={22} color="#94A3B8" />
-            </Pressable>
-          </Reanimated.View>
-
           <Reanimated.ScrollView
             style={styles.modalContent}
             contentContainerStyle={styles.modalContentContainer}
             showsVerticalScrollIndicator={false}
-            scrollEventThrottle={16}
-            onScroll={onDetailScroll}
           >
             {/* title block with back button */}
             <View style={styles.detailTitle}>
               <Reanimated.View
-                style={[styles.detailBackButton, detailBackButtonStyle]}
+                style={styles.detailBackButton}
               >
                 <Pressable
                   onPress={onClose}
@@ -1199,14 +1108,14 @@ const SpeciesFullProfile: React.FC<SpeciesFullProfileProps> = ({
                   accessibilityRole="button"
                   accessibilityLabel="Back to species search"
                 >
-                  <Ionicons name="chevron-back" size={22} color="#94A3B8" />
+                  <Ionicons name="chevron-back" size={22} color={colors.textMuted} />
                 </Pressable>
               </Reanimated.View>
-              <Text style={styles.detailTitleCommon} numberOfLines={1}>
+              <Text style={styles.detailTitleCommon}>
                 {titleName}
               </Text>
               {showScientific && (
-                <Text style={styles.detailTitleScientific} numberOfLines={1}>
+                <Text style={styles.detailTitleScientific}>
                   {displayData.scientific_name}
                 </Text>
               )}
@@ -1214,7 +1123,7 @@ const SpeciesFullProfile: React.FC<SpeciesFullProfileProps> = ({
 
             {loading ? (
               <View style={styles.modalLoading}>
-                <ActivityIndicator size="large" color="#D4A574" />
+                <ActivityIndicator size="large" color={colors.accent} />
                 <Text style={styles.modalLoadingText}>
                   Loading species details...
                 </Text>
@@ -1226,20 +1135,22 @@ const SpeciesFullProfile: React.FC<SpeciesFullProfileProps> = ({
                     <SpeciesGallery images={galleryImages} />
                   ) : (
                     <View style={styles.noImageCard}>
-                      <Ionicons name="images-outline" size={28} color="#94A3B8" />
+                      <Ionicons name="images-outline" size={28} color={colors.textMuted} />
                       <Text style={styles.noImageText}>No image data available</Text>
                     </View>
                   ))}
 
-                {infoBlocks.length > 0 && (
-                  <View style={styles.infoSection}>
-                    {infoBlocks.map((block, i) => (
-                      <React.Fragment key={i}>
-                        {i > 0 && <View style={styles.infoSectionDivider} />}
-                        {block}
-                      </React.Fragment>
-                    ))}
-                  </View>
+                {quickFactsBlock}
+
+                {descriptionBlock && (
+                  <View style={styles.infoSection}>{descriptionBlock}</View>
+                )}
+
+                {detail && has('timeline') && (
+                  <ObservationTimeline
+                    observations={records || []}
+                    embedded
+                  />
                 )}
 
                 {has('taxonomy') && (
@@ -1251,7 +1162,7 @@ const SpeciesFullProfile: React.FC<SpeciesFullProfileProps> = ({
               </View>
             ) : (
               <View style={styles.noImageCard}>
-                <Ionicons name="leaf-outline" size={28} color="#94A3B8" />
+                <Ionicons name="leaf-outline" size={28} color={colors.textMuted} />
                 <Text style={styles.noImageText}>Species summary unavailable</Text>
               </View>
             )}
@@ -1266,32 +1177,34 @@ const SpeciesFullProfile: React.FC<SpeciesFullProfileProps> = ({
 /*  STYLES                                                                    */
 /* ========================================================================== */
 
-// black base with a gold (discover) or red (remove) accent
-const themes = {
-  discover: StyleSheet.create({
-    box: { backgroundColor: '#0A0A0A', borderColor: ACCENT_GOLD },
-    title: { color: ACCENT_GOLD },
-    fill: { backgroundColor: ACCENT_GOLD },
-    tail: { backgroundColor: '#0A0A0A', borderColor: ACCENT_GOLD },
-  }),
-  red: StyleSheet.create({
-    box: { backgroundColor: '#0A0A0A', borderColor: '#EF4444' },
-    title: { color: '#FCA5A5' },
-    fill: { backgroundColor: '#EF4444' },
-    tail: { backgroundColor: '#0A0A0A', borderColor: '#EF4444' },
-  }),
-};
+function createPromptThemes(colors: AppThemeColors) {
+  return {
+    discover: StyleSheet.create({
+      box: { backgroundColor: colors.surface, borderColor: colors.accent },
+      title: { color: colors.accent },
+      fill: { backgroundColor: colors.accent },
+      tail: { backgroundColor: colors.surface, borderColor: colors.accent },
+    }),
+    red: StyleSheet.create({
+      box: { backgroundColor: colors.surface, borderColor: colors.danger },
+      title: { color: colors.danger },
+      fill: { backgroundColor: colors.danger },
+      tail: { backgroundColor: colors.surface, borderColor: colors.danger },
+    }),
+  };
+}
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   /* ---------- original grid card (unchanged) ---------- */
   card: {
     flex: 1,
     minHeight: 148,
-    backgroundColor: BG_PANEL,
+    backgroundColor: colors.surface,
     borderRadius: 14,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
+    borderColor: colors.border,
   },
 
   cardPressed: {
@@ -1302,7 +1215,7 @@ const styles = StyleSheet.create({
   imageContainer: {
     width: '100%',
     aspectRatio: 1.55,
-    backgroundColor: '#0F172A',
+    backgroundColor: colors.surfaceAlt,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -1316,14 +1229,14 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0F172A',
+    backgroundColor: colors.surfaceAlt,
   },
 
   imageFallback: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: BG_SUBTLE,
+    backgroundColor: colors.surfaceSubtle,
   },
 
   topBadge: {
@@ -1335,16 +1248,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: 'rgba(20, 83, 45, 0.88)',
+    backgroundColor: colors.successSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(34, 197, 94, 0.28)',
+    borderColor: colors.successBorder,
     maxWidth: '70%',
   },
 
   topBadgeText: {
     fontSize: 9,
     fontWeight: '700',
-    color: '#DCFCE7',
+    color: colors.success,
     marginLeft: 4,
     textTransform: 'uppercase',
     letterSpacing: 0.3,
@@ -1355,28 +1268,35 @@ const styles = StyleSheet.create({
     gap: 1,
   },
 
+  scientificRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+
   commonName: {
     fontSize: 11,
     fontWeight: '800',
-    color: TEXT_PRIMARY,
+    color: colors.text,
     letterSpacing: 0.05,
   },
 
   scientificName: {
+    flex: 1,
     fontSize: 8.5,
-    color: TEXT_MUTED,
+    color: colors.textMuted,
     fontStyle: 'italic',
   },
 
   footerRow: {
-    marginTop: 4,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
+    flexShrink: 0,
   },
 
   detailLink: {
-    color: ACCENT_GOLD,
+    color: colors.accent,
     fontWeight: '600',
     fontSize: 8.5,
   },
@@ -1394,43 +1314,43 @@ const styles = StyleSheet.create({
   },
 
   sheet: {
-    backgroundColor: BG_PANEL,
+    backgroundColor: colors.surface,
     borderRadius: 20,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
+    borderColor: colors.border,
   },
 
   scroll: {
     flexGrow: 0,
   },
 
-  // hero: image LEFT, description RIGHT
+  // hero: image on top, description below
   hero: {
-    flexDirection: 'row',
-    minHeight: 260,
+    flexDirection: 'column',
   },
 
   sheetImagePanel: {
-    width: '40%',
-    backgroundColor: '#0F172A',
+    width: '100%',
+    height: SHEET_IMAGE_H,
+    backgroundColor: colors.surfaceAlt,
     overflow: 'hidden',
-    borderRightWidth: 1,
-    borderRightColor: BORDER_DEFAULT,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
 
   sheetImageLoading: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0F172A',
+    backgroundColor: colors.surfaceAlt,
   },
 
   sheetImageFallback: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: BG_SUBTLE,
+    backgroundColor: colors.surfaceSubtle,
   },
 
   washLight: {
@@ -1488,9 +1408,9 @@ const styles = StyleSheet.create({
     width: 58,
   },
 
-  // right panel (description)
+  // info panel (description); tall enough for a full ribbon pull
   sheetInfoPanel: {
-    flex: 1,
+    minHeight: 200,
     position: 'relative',
     paddingHorizontal: 16,
     paddingVertical: 16,
@@ -1509,7 +1429,7 @@ const styles = StyleSheet.create({
     fontSize: 19,
     lineHeight: 23,
     fontWeight: '800',
-    color: TEXT_PRIMARY,
+    color: colors.text,
   },
 
   // no description: the title and subtitle become the focus
@@ -1526,7 +1446,7 @@ const styles = StyleSheet.create({
 
   sheetSci: {
     fontSize: 12.5,
-    color: TEXT_MUTED,
+    color: colors.textMuted,
     fontStyle: 'italic',
   },
 
@@ -1544,7 +1464,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     fontSize: 12.5,
     lineHeight: 18,
-    color: TEXT_MUTED,
+    color: colors.textMuted,
   },
 
   sheetDescriptionCompact: {
@@ -1570,16 +1490,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
-    backgroundColor: BG_SUBTLE,
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
+    borderColor: colors.border,
     maxWidth: '100%',
   },
 
   chipText: {
     fontSize: 10.5,
     fontWeight: '600',
-    color: TEXT_MUTED,
+    color: colors.textMuted,
   },
 
 
@@ -1593,27 +1513,28 @@ const styles = StyleSheet.create({
   /* ---------- full-screen profile (from the old SpeciesSearch modal) ---------- */
   modalBackdrop: {
     flex: 1,
-    backgroundColor: '#111827',
+    backgroundColor: colors.background,
     overflow: 'hidden',
   },
-  modalScreen: { flex: 1, backgroundColor: '#111827' },
+  modalScreen: { flex: 1, backgroundColor: colors.background },
   modalHeader: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: 68,
+    minHeight: 56,
     zIndex: 10,
     elevation: 10,
-    backgroundColor: '#111827',
+    backgroundColor: colors.surface,
     justifyContent: 'center',
     paddingHorizontal: 8,
+    paddingVertical: 3,
   },
   stickyTitle: {
     position: 'absolute',
     left: 48,
     right: 8,
-    top: 10,
+    top: 4,
     alignItems: 'center',
   },
   modalHeaderLine: {
@@ -1622,39 +1543,41 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: '#1E293B',
+    backgroundColor: colors.border,
   },
-  modalTitle: { color: '#F8FAFC', fontSize: 17, fontWeight: '700' },
+  modalTitle: { color: colors.text, fontSize: 15, fontWeight: '700', textAlign: 'center' },
   modalScientific: {
-    marginTop: 3,
-    color: '#D4A574',
-    fontSize: 12,
+    marginTop: 1,
+    color: colors.accent,
+    fontSize: 11,
     fontStyle: 'italic',
+    textAlign: 'center',
   },
   detailTitle: {
     position: 'relative',
-    alignItems: 'center',
-    paddingTop: 6,
-    paddingBottom: 14,
+    alignItems: 'flex-start',
+    paddingTop: 0,
+    paddingBottom: 8,
     paddingHorizontal: 12,
+    paddingLeft: 46,
   },
   detailBackButton: {
     position: 'absolute',
-    top: 12,
-    left: 0,
+    top: 7,
+    left: 12,
     zIndex: 1,
   },
   detailTitleCommon: {
-    color: '#F8FAFC',
-    fontSize: 21,
+    color: colors.text,
+    fontSize: 18,
     fontWeight: '800',
-    textAlign: 'center',
+    textAlign: 'left',
   },
   detailTitleScientific: {
-    color: '#D4A574',
+    color: colors.accent,
     fontSize: 12,
     fontStyle: 'italic',
-    textAlign: 'center',
+    textAlign: 'left',
   },
   closeModalButton: {
     position: 'absolute',
@@ -1666,14 +1589,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modalContent: { flex: 1, zIndex: 0, elevation: 0 },
-  modalContentContainer: { padding: 12, paddingBottom: 16 },
+  modalContentContainer: { padding: 10, paddingBottom: 8 },
   modalBody: { gap: 14 },
-  descriptionText: { color: '#F8FAFC', fontSize: 12, lineHeight: 18 },
-  descriptionSource: { color: '#94A3B8', fontSize: 10, marginTop: 6 },
+  descriptionText: { color: colors.text, fontSize: 12, lineHeight: 18 },
+  descriptionSource: { color: colors.textMuted, fontSize: 10, marginTop: 6 },
   modalLoading: { paddingVertical: 40, justifyContent: 'center', alignItems: 'center' },
-  modalLoadingText: { marginTop: 12, color: '#94A3B8', fontSize: 12 },
+  modalLoadingText: { marginTop: 12, color: colors.textMuted, fontSize: 12 },
 
-  cardTitle: { color: '#F8FAFC', fontSize: 13, fontWeight: '700', marginBottom: 8 },
+  cardTitle: { color: colors.text, fontSize: 13, fontWeight: '700', marginBottom: 8 },
+  sectionLabel: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 10,
+    letterSpacing: 0.2,
+  },
 
   quickFactsGrid: {
     flexDirection: 'row',
@@ -1681,45 +1611,51 @@ const styles = StyleSheet.create({
     rowGap: 12,
     columnGap: 20,
   },
-  factRow: { flexBasis: '45%', flexGrow: 1 },
+  factRow: {
+    flexBasis: '45%',
+    flexGrow: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+    paddingBottom: 8,
+  },
   factLabel: {
-    color: '#64748B',
+    color: colors.textMuted,
     fontSize: 9,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
   },
-  factText: { marginTop: 4, color: '#F8FAFC', fontSize: 13, fontWeight: '600' },
+  factText: { marginTop: 4, color: colors.text, fontSize: 13, fontWeight: '600' },
 
   infoSection: {
-    backgroundColor: '#172033',
+    backgroundColor: colors.surface,
     borderRadius: 20,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#233047',
+    borderColor: colors.border,
   },
   infoSectionDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: '#233047',
+    backgroundColor: colors.border,
     marginVertical: 12,
   },
 
   noImageCard: {
     aspectRatio: 16 / 10,
     borderRadius: 20,
-    backgroundColor: '#172033',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#233047',
+    borderColor: colors.border,
     justifyContent: 'center',
     alignItems: 'center',
     gap: 10,
   },
-  noImageText: { color: '#94A3B8', fontSize: 12, fontWeight: '600' },
+  noImageText: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
 
   /* ---------- confirmation card (single column, auto height, fixed position) ---------- */
   prompt: {
     position: 'absolute',
     right: 52,
-    top: 14,
+    top: SHEET_IMAGE_H + 14,
     paddingHorizontal: 14,
     paddingTop: 12,
     paddingBottom: 12,
@@ -1742,7 +1678,7 @@ const styles = StyleSheet.create({
     marginTop: 3,
     fontSize: 11.5,
     lineHeight: 16,
-    color: '#A1A1AA',
+    color: colors.textMuted,
   },
 
   track: {
@@ -1770,4 +1706,5 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '-45deg' }],
   },
 
-});
+  });
+}

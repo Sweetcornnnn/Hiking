@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, RefreshControl, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
@@ -19,7 +19,7 @@ import {
   StatCard,
   EmptyState,
   MetaRow,
-  PC,
+  useOrgUi,
   SP,
   FS,
 } from '../../components/organizations/OrgLandscapeShell';
@@ -35,6 +35,8 @@ const todayISO = () => {
 };
 
 export default function OrgDashboard() {
+  const { PC } = useOrgUi();
+  const styles = useMemo(() => createStyles(PC), [PC]);
   const router = useRouter();
   useRequireOrganization();
 
@@ -125,7 +127,7 @@ export default function OrgDashboard() {
         subtitle="Organizer dashboard"
         badge={
           org.is_verified ? (
-            <Pill label="Verified" icon="shield-checkmark" bg="rgba(63,214,157,0.12)" color={PC.green} border="rgba(63,214,157,0.28)" uppercase={false} />
+            <Pill label="Verified" icon="shield-checkmark" bg={PC.greenSoft} color={PC.green} border={PC.borderGreen} uppercase={false} />
           ) : (
             <Pill
               label={
@@ -138,9 +140,9 @@ export default function OrgDashboard() {
                       : 'Pending review'
               }
               icon="time-outline"
-              bg="rgba(201,169,110,0.12)"
+              bg={PC.goldSoft}
               color={PC.gold}
-              border="rgba(201,169,110,0.3)"
+              border={PC.borderGold}
               uppercase={false}
             />
           )
@@ -224,13 +226,13 @@ export default function OrgDashboard() {
                       <Pill
                         label={`${eventRsvpCounts[event.id]?.pending ?? 0} pending`}
                         icon="time-outline"
-                        bg="rgba(201,169,110,0.12)"
+                        bg={PC.goldSoft}
                         color={PC.gold}
-                        border="rgba(201,169,110,0.28)"
+                        border={PC.borderGold}
                         uppercase={false}
                       />
                     ) : null}
-                    <Pill label="Open" bg="rgba(29,143,106,0.2)" color={PC.green} />
+                    <Pill label="Open" bg={PC.greenSoft} color={PC.green} />
                   </View>
                 </View>
                 <MetaRow
@@ -255,7 +257,8 @@ export default function OrgDashboard() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(PC: ReturnType<typeof useOrgUi>['PC']) {
+  return StyleSheet.create({
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SP.xs },
   sectionTitle: { color: PC.textPrimary, fontSize: FS.title - 1, fontWeight: '700' },
   sectionLink: { color: PC.gold, fontWeight: '700', fontSize: FS.small },
@@ -264,4 +267,5 @@ const styles = StyleSheet.create({
   eventHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SP.sm },
   eventBadges: { flexDirection: 'row', alignItems: 'center', gap: SP.xs },
   eventTitle: { color: PC.textPrimary, fontSize: FS.base, fontWeight: '700', flex: 1 },
-});
+  });
+}

@@ -32,7 +32,7 @@ import {
   InfoRow,
   Block,
   Grid,
-  PC,
+  useOrgUi,
   SP,
   FS,
 } from '../../components/organizations/OrgLandscapeShell';
@@ -55,6 +55,8 @@ const FILTERS: { id: StatusFilter; label: string }[] = [
  * Deep link to the attendee list with ?tab=attendees.
  */
 export default function OrgEventDetail() {
+  const { PC } = useOrgUi();
+  const styles = useMemo(() => createStyles(PC), [PC]);
   useRequireOrganization();
   const router = useRouter();
   const { eventId, tab: tabParam, createdStatus, createdReviewStatus } = useLocalSearchParams<{
@@ -476,7 +478,7 @@ export default function OrgEventDetail() {
               <StatCard label="Pending" value={attendeeCounts.pending} accent={PC.gold} />
               <StatCard label="Confirmed" value={attendeeCounts.confirmed} accent={PC.green} />
               <StatCard label="Waitlist" value={attendeeCounts.waitlist} accent={PC.gold} />
-              <StatCard label="Arrived" value={attendeeCounts.checkedIn} accent="#7DD3FC" />
+              <StatCard label="Arrived" value={attendeeCounts.checkedIn} accent={PC.gold} />
               <StatCard label="Cancelled" value={attendeeCounts.cancelled} accent={PC.danger} />
             </Grid>
 
@@ -533,7 +535,7 @@ export default function OrgEventDetail() {
                       </View>
 
                       <View style={styles.guestPill}>
-                        <Ionicons name="people-outline" size={11} color="rgba(255,255,255,0.6)" />
+                        <Ionicons name="people-outline" size={11} color={PC.textSecondary} />
                         <Text style={styles.guestPillText}>{a.guest_count}</Text>
                       </View>
 
@@ -560,7 +562,7 @@ export default function OrgEventDetail() {
                           <ActionButton
                             icon={a.checked_in ? 'checkmark-circle' : 'ellipse-outline'}
                             label={a.checked_in ? 'Arrived' : 'Mark arrived'}
-                            color={a.checked_in ? '#0E1520' : 'rgba(255,255,255,0.7)'}
+                            color={a.checked_in ? PC.onAccent : PC.textSecondary}
                             filled={a.checked_in}
                             loading={busy}
                             disabled={busy}
@@ -622,6 +624,8 @@ function ActionButton({
   loading?: boolean;
   filled?: boolean;
 }) {
+  const { PC } = useOrgUi();
+  const styles = useMemo(() => createStyles(PC), [PC]);
   return (
     <TouchableOpacity
       style={[styles.actionBtn, filled && styles.actionBtnFilled, disabled && !loading && styles.actionBtnDisabled]}
@@ -634,7 +638,7 @@ function ActionButton({
       accessibilityState={{ disabled: !!disabled, busy: !!loading }}
     >
       {loading ? (
-        <ActivityIndicator size="small" color={filled ? '#0E1520' : PC.gold} />
+        <ActivityIndicator size="small" color={filled ? PC.onAccent : PC.gold} />
       ) : (
         <>
           <Ionicons name={icon} size={12} color={color} />
@@ -645,7 +649,8 @@ function ActionButton({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(PC: ReturnType<typeof useOrgUi>['PC']) {
+  return StyleSheet.create({
   blockText: { color: PC.textBody, fontSize: FS.base, lineHeight: 19 },
   filtersWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 
@@ -659,7 +664,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SP.md,
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.04)',
+    borderBottomColor: PC.borderSubtle,
   },
   avatar: {
     width: 28,
@@ -667,7 +672,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: PC.goldSoft,
     borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.3)',
+    borderColor: PC.borderGold,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -703,4 +708,5 @@ const styles = StyleSheet.create({
   actionBtnFilled: { backgroundColor: PC.green, borderColor: PC.green },
   actionBtnDisabled: { opacity: 0.4 },
   actionText: { fontSize: FS.small, fontWeight: '700' },
-});
+  });
+}

@@ -1,13 +1,8 @@
 /**
- * Viewpoint screen for a single trail stop.
+ * Viewpoint screen for a single trail stop (portrait).
  *
- * Layout: a left-side media rail and a right-side info panel. The screen reads a
- * viewpoint record from Supabase, with a static fallback for old data structures.
- *
- * LEFT RAIL (35% width): media items render as a stack of rounded cards.
- * The current card sits at full size/opacity; the next and previous cards
- * peek in slightly at the top/bottom edges and are scaled down + faded,
- * giving a "flipping through a stack" feel as you scroll up/down.
+ * Top to bottom: stacked photo carousel, stop details, Sakagram, with a
+ * pinned action bar. The card-stack carousel swipes sideways and scrolls with the page.
  */
 
 import React from 'react';
@@ -20,13 +15,14 @@ import {
   ScrollView,
   Animated,
   StyleSheet,
-  Dimensions,
+  useWindowDimensions,
   StatusBar,
   Image,
   ImageSourcePropType,
   ViewToken,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fetchViewpointDetail } from '../services/viewpointService';
@@ -36,10 +32,7 @@ import ProfileCard from '../components/chat/ProfileCard';
 import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../components/ModalScrim';
 import LoadingScreen from './Loading';
 import { useTutorial, TutorialHelpButton } from '../components/TutorialModal';
-
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-
-const LEFT_COLUMN_WIDTH = SCREEN_WIDTH * 0.4;
+import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 
 // ── ProfileCard design tokens ─────────────────────────────────────────────
 export const PC = {
@@ -363,6 +356,10 @@ export function getViewpointMedia({
 export default function ViewpointScreen() {
   const router      = useRouter();
   const insets = useSafeAreaInsets();
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
+  const { width, height } = useWindowDimensions();
+  const carouselHeight = Math.round(Math.min(width * 0.56, height * 0.3));
   const params      = useLocalSearchParams();
   const viewpointId = params.viewpointId as string | undefined;
   const mountainId  = params.mountainId as string | undefined;
@@ -453,12 +450,12 @@ export default function ViewpointScreen() {
     return (
       <View style={styles.errorContainer}>
         <View style={styles.errorIcon}>
-          <Ionicons name="alert-circle-outline" size={32} color={PC.gold} />
+          <Ionicons name="alert-circle-outline" size={32} color={colors.accent} />
         </View>
         <Text style={styles.errorTitle}>Viewpoint not found</Text>
         <Text style={styles.errorSub}>This stop doesn't exist in the trail data.</Text>
         <TouchableOpacity onPress={() => router.back()} style={styles.errorBtn}>
-          <Ionicons name="chevron-back" size={14} color={PC.textSecondary} />
+          <Ionicons name="chevron-back" size={14} color={colors.textSecondary} />
           <Text style={styles.errorBtnText}>Go Back</Text>
         </TouchableOpacity>
       </View>
@@ -469,61 +466,45 @@ export default function ViewpointScreen() {
     <View style={styles.container}>
       <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
 
-      <View style={styles.bodyRow}>
-        <View style={styles.leftColumn}>
-          <VerticalMediaCarousel
-            media={mediaList}
-            height={SCREEN_HEIGHT}
-            fallbackLabel={data.name}
-            onPressImage={openMediaModal}
-            onActiveImageReady={markActiveImageReady}
-          />
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+      <View style={styles.heroMediaContainer}>
+            <VerticalMediaCarousel
+              horizontal
+              key={data.id}
+              media={mediaList}
+              height={carouselHeight}
+              fallbackLabel={data.name}
+              onPressImage={openMediaModal}
+              onActiveImageReady={markActiveImageReady}
+            />
+            <TouchableOpacity
+              onPress={() => router.back()}
+              style={[styles.mapBackBtn, { top: 22 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              hitSlop={8}
+            >
+              <Ionicons name="chevron-back" size={20} color={colors.text} />
+            </TouchableOpacity>
+            <TutorialHelpButton onPress={tutorial.open} style={[styles.tutorialBtn, { top: 29 }]} />
+            <View style={[styles.offlineSlot, { top: 22 }]}>
+              <OfflineStatusIndicator />
+            </View>
+      </View>
 
-          <TouchableOpacity onPress={() => router.back()} style={styles.mapBackBtn}>
-            <Ionicons name="map-outline" size={17} color={PC.textSecondary} />
-          </TouchableOpacity>
-
-          <TutorialHelpButton onPress={tutorial.open} style={styles.tutorialBtn} />
-        </View>
-
-        <View style={styles.rightWrap}>
-          <ScrollView
-            style={styles.rightColumn}
-            contentContainerStyle={styles.rightColumnContent}
-            showsVerticalScrollIndicator={false}
-          >
             <View style={styles.headerCard}>
-              <View style={styles.headerTopRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.subtitleText} numberOfLines={1}>{data.subtitle}</Text>
-                  <Text style={styles.titleText} numberOfLines={2}>{data.name}</Text>
-                </View>
-                <OfflineStatusIndicator />
-                <View style={styles.elevBadge}>
-                  <Ionicons name="trending-up-outline" size={10} color={PC.bgCard} />
-                  <Text style={styles.elevText}>{data.elevation}</Text>
-                </View>
-              </View>
+              <Text style={styles.titleText}>{data.name}</Text>
+              <Text style={styles.subtitleText}>{data.subtitle}</Text>
 
               <View style={styles.statsGridInline}>
                 <StatChip icon="walk-outline" label="Distance" value={data.distanceFromStart} />
-                <StatChip icon="time-outline" label="Est. hike" value={data.estimatedHike} />
                 <StatChip icon="trending-up-outline" label="Elevation" value={data.elevation ?? '—'} />
                 <StatChip icon="sunny-outline" label="Best time" value={data.bestTime.split(' ')[0]} />
               </View>
-
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.tagsScrollInline}
-                contentContainerStyle={styles.tagsContent}
-              >
-                {data.tags.map((tag: string) => (
-                  <View key={tag} style={styles.tag}>
-                    <Text style={styles.tagText}>{tag}</Text>
-                  </View>
-                ))}
-              </ScrollView>
             </View>
 
             <View style={styles.panel}>
@@ -532,35 +513,6 @@ export default function ViewpointScreen() {
                 <Text style={styles.panelTitle}>About this Stop</Text>
               </View>
               <Text style={styles.description}>{data.description}</Text>
-
-              <View style={styles.innerDivider} />
-
-              <View style={styles.bestTimeInline}>
-                <Ionicons name="alarm-outline" size={13} color={PC.gold} />
-                <Text style={styles.bestTimeInlineText}>{data.bestTime}</Text>
-              </View>
-
-              <View style={styles.innerDivider} />
-
-              <View style={styles.difficultyRowInline}>
-                <View style={styles.difficultyChip}>
-                  <Ionicons name="flag-outline" size={12} color={PC.gold} />
-                  <Text style={styles.difficultyLabel}>Difficulty</Text>
-                  <Text style={styles.difficultyValue}>{data.difficulty ?? 'Moderate'}</Text>
-                </View>
-                <View style={styles.statDividerV} />
-                <View style={styles.difficultyChip}>
-                  <Ionicons name="shield-checkmark-outline" size={12} color={PC.green} />
-                  <Text style={styles.difficultyLabel}>Status</Text>
-                  <Text style={[styles.difficultyValue, { color: PC.green }]}>{data.trailStatus ?? 'Open'}</Text>
-                </View>
-                <View style={styles.statDividerV} />
-                <View style={styles.difficultyChip}>
-                  <Ionicons name="people-outline" size={12} color={PC.textMuted} />
-                  <Text style={styles.difficultyLabel}>Crowd</Text>
-                  <Text style={styles.difficultyValue}>{data.crowdLevel ?? 'Low'}</Text>
-                </View>
-              </View>
             </View>
 
             <View style={styles.panel}>
@@ -577,17 +529,14 @@ export default function ViewpointScreen() {
                       i === data.features.length - 1 && !data.trailNotes?.length && styles.featureRowLast,
                     ]}
                   >
-                    <View style={[
-                      styles.featureIcon,
-                      { backgroundColor: f.safe ? 'rgba(111,175,138,0.12)' : PC.bgDangerSubtle },
-                    ]}>
+                    <View style={styles.featureIcon}>
                       <Ionicons
                         name={f.icon as any}
                         size={12}
-                        color={f.safe ? PC.green : PC.danger}
+                        color={f.safe ? colors.success : colors.danger}
                       />
                     </View>
-                    <Text style={[styles.featureText, !f.safe && { color: PC.danger }]}>
+                    <Text style={[styles.featureText, !f.safe && { color: colors.danger }]}>
                       {f.text}
                     </Text>
                   </View>
@@ -603,38 +552,12 @@ export default function ViewpointScreen() {
                   </View>
                   {data.trailNotes.map((note: string, i: number) => (
                     <View key={i} style={styles.noteRow}>
-                      <Ionicons name="chevron-forward-outline" size={11} color={PC.gold} style={{ marginTop: 2 }} />
+                      <Ionicons name="chevron-forward-outline" size={11} color={colors.accent} style={{ marginTop: 2 }} />
                       <Text style={styles.noteText}>{note}</Text>
                     </View>
                   ))}
                 </>
               )}
-            </View>
-
-            <View style={styles.actionsRow}>
-              <TouchableOpacity
-                style={styles.primaryBtn}
-                onPress={() => {
-                  if (!mountainId) return;
-                  router.push({
-                    pathname: '/Calendar',
-                    params: { mountainId },
-                  });
-                }}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="calendar-outline" size={14} color={PC.bgCard} />
-                <Text style={styles.primaryBtnText}>Schedule Hike</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.secondaryBtn}
-                onPress={() => router.back()}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="map-outline" size={14} color={PC.textSecondary} />
-                <Text style={styles.secondaryBtnText}>Back to Map</Text>
-              </TouchableOpacity>
             </View>
 
             <SakagramSection
@@ -643,14 +566,32 @@ export default function ViewpointScreen() {
               mountainName={mountainName}
               mountainId={data.mountainId || mountainId}
               onPressAuthor={setProfileUserId}
+              fullWidth
             />
-          </ScrollView>
-        </View>
+      </ScrollView>
+
+      <View style={[styles.actionsRow, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        <TouchableOpacity style={styles.secondaryBtn} onPress={() => router.back()} activeOpacity={0.85}>
+          <Ionicons name="map-outline" size={16} color={colors.textSecondary} />
+          <Text style={styles.secondaryBtnText}>Back to Map</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.primaryBtn}
+          onPress={() => {
+            if (!mountainId) return;
+            router.push({ pathname: '/Calendar', params: { mountainId } });
+          }}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="calendar-outline" size={16} color={colors.background} />
+          <Text style={styles.primaryBtnText}>Schedule Hike</Text>
+        </TouchableOpacity>
       </View>
 
       <Modal
         {...FULLSCREEN_MODAL_PROPS}
         visible={imageModalVisible}
+        supportedOrientations={['portrait']}
         animationType="fade"
         onRequestClose={() => setImageModalVisible(false)}
       >
@@ -661,22 +602,22 @@ export default function ViewpointScreen() {
               <View style={styles.imageModalCard}>
                 {modalMedia?.type === 'video' ? (
                   <View style={styles.imageModalPlaceholder}>
-                    <Ionicons name="videocam-outline" size={28} color={PC.gold} />
+                    <Ionicons name="videocam-outline" size={28} color={colors.accent} />
                     <Text style={styles.imageModalPlaceholderText}>Video unavailable</Text>
                   </View>
                 ) : modalImageSource ? (
-                  <Image source={modalImageSource} style={styles.imageModalImage} resizeMode="cover" />
+                  <Image source={modalImageSource} style={styles.imageModalImage} resizeMode="contain" />
                 ) : null}
                 <TouchableOpacity
                   style={[
                     styles.imageModalClose,
-                    { top: insets.top + 22, left: insets.left + 0 },
+                    { top: insets.top + 12, left: 16 },
                   ]}
                   onPress={() => setImageModalVisible(false)}
                   accessibilityLabel="Close media viewer"
                   accessibilityRole="button"
                 >
-                  <Ionicons name="close" size={18} color={PC.bgCard} />
+                  <Ionicons name="close" size={18} color={colors.background} />
                 </TouchableOpacity>
               </View>
             </TouchableWithoutFeedback>
@@ -711,7 +652,7 @@ export default function ViewpointScreen() {
   );
 }
 
-// ── Card-stack vertical carousel (left column) ──────────────────────────────
+// ── Card-stack vertical carousel ──────────────────────────────
 const CARD_HEIGHT_RATIO = 0.5;
 const CARD_GAP = -10;
 const CARD_INSET = 10;
@@ -723,20 +664,25 @@ export function VerticalMediaCarousel({
   fallbackLabel,
   onPressImage,
   onActiveImageReady,
+  horizontal = false,
 }: {
+  horizontal?: boolean;
   media: MediaItem[];
   height: number;
   fallbackLabel?: string;
   onPressImage: (item: MediaItem) => void;
   onActiveImageReady: () => void;
 }) {
-  const [activeIndex, setActiveIndex] = React.useState(0);
-  const scrollY = React.useRef(new Animated.Value(0)).current;
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
+  const scrollPos = React.useRef(new Animated.Value(0)).current;
   const listRef = React.useRef<any>(null);
 
-  const CARD_HEIGHT = height * CARD_HEIGHT_RATIO;
-  const ITEM_HEIGHT = CARD_HEIGHT + CARD_GAP;
-  const VERTICAL_PADDING = (height - CARD_HEIGHT) / 2;
+  const { width } = useWindowDimensions();
+  const CARD_HEIGHT = horizontal ? height : height * CARD_HEIGHT_RATIO;
+  const CARD_WIDTH = horizontal ? Math.round(width * 0.9) : Math.round(width * 0.78);
+  const ITEM_SIZE = horizontal ? CARD_WIDTH : CARD_HEIGHT + CARD_GAP;
+  const EDGE_PADDING = horizontal ? (width - CARD_WIDTH) / 2 : (height - CARD_HEIGHT) / 2;
 
   const loopedMedia = React.useMemo(() => {
     if (media.length === 0) return [];
@@ -745,30 +691,21 @@ export function VerticalMediaCarousel({
   const middleRepeatStart = media.length * Math.floor(LOOP_REPEATS / 2);
   const edgeBuffer = media.length;
 
-  const viewabilityConfig = React.useRef({ itemVisiblePercentThreshold: 60 }).current;
-  const onViewableItemsChanged = React.useRef(
-    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
-      if (viewableItems.length > 0 && viewableItems[0].index != null) {
-        setActiveIndex(viewableItems[0].index);
-      }
-    }
-  ).current;
-
   const handleMomentumScrollEnd = (e: any) => {
     if (media.length === 0) return;
-    const offsetY = e.nativeEvent.contentOffset.y;
-    const index = Math.round(offsetY / ITEM_HEIGHT);
+    const offset = e.nativeEvent.contentOffset[horizontal ? 'x' : 'y'];
+    const index = Math.round(offset / ITEM_SIZE);
     if (index < edgeBuffer || index >= loopedMedia.length - edgeBuffer) {
       const positionInLoop = ((index % media.length) + media.length) % media.length;
       const recenteredIndex = middleRepeatStart + positionInLoop;
-      listRef.current?.scrollToOffset({ offset: recenteredIndex * ITEM_HEIGHT, animated: false });
+      listRef.current?.scrollToOffset({ offset: recenteredIndex * ITEM_SIZE, animated: false });
     }
   };
 
   if (media.length === 0) {
     return (
       <View style={[styles.emptyMediaState, { height }]}>
-        <Ionicons name="image-outline" size={28} color={PC.gold} />
+        <Ionicons name="image-outline" size={28} color={colors.accent} />
         {fallbackLabel ? (
           <Text style={styles.heroPlaceholderText} numberOfLines={2}>{fallbackLabel}</Text>
         ) : null}
@@ -777,43 +714,49 @@ export function VerticalMediaCarousel({
   }
 
   return (
-    <View style={{ height, width: '100%' }}>
+    <View style={{ height, width: '100%', overflow: 'hidden' }}>
       <Animated.FlatList
         ref={listRef}
         data={loopedMedia}
         keyExtractor={(_, i) => `media-${i}`}
+        horizontal={horizontal}
+        showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={false}
         decelerationRate="fast"
         bounces={false}
         initialScrollIndex={middleRepeatStart}
-        snapToInterval={ITEM_HEIGHT}
+        snapToInterval={ITEM_SIZE}
         snapToAlignment="start"
-        contentContainerStyle={{
-          paddingTop: VERTICAL_PADDING,
-          paddingBottom: VERTICAL_PADDING,
-          paddingHorizontal: CARD_INSET,
-        }}
+        contentContainerStyle={
+          horizontal
+            ? { paddingHorizontal: EDGE_PADDING }
+            : { paddingVertical: EDGE_PADDING, paddingHorizontal: CARD_INSET }
+        }
         onScroll={Animated.event(
-          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          [{ nativeEvent: { contentOffset: horizontal ? { x: scrollPos } : { y: scrollPos } } }],
           { useNativeDriver: true }
         )}
         onMomentumScrollEnd={handleMomentumScrollEnd}
         scrollEventThrottle={16}
-        viewabilityConfig={viewabilityConfig}
-        onViewableItemsChanged={onViewableItemsChanged}
-        getItemLayout={(_, index) => ({ length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index })}
+        // Keep cards mounted so photos don't pop in during a swipe or loop jump
+        windowSize={21}
+        initialNumToRender={3}
+        removeClippedSubviews={false}
+        disableIntervalMomentum
+        nestedScrollEnabled
+        getItemLayout={(_, index) => ({ length: ITEM_SIZE, offset: ITEM_SIZE * index, index })}
         renderItem={({ item, index }) => {
           const inputRange = [
-            (index - 1) * ITEM_HEIGHT,
-            index * ITEM_HEIGHT,
-            (index + 1) * ITEM_HEIGHT,
+            (index - 1) * ITEM_SIZE,
+            index * ITEM_SIZE,
+            (index + 1) * ITEM_SIZE,
           ];
-          const scale = scrollY.interpolate({
+          const scale = scrollPos.interpolate({
             inputRange,
             outputRange: [0.72, 1, 0.72],
             extrapolate: 'clamp',
           });
-          const opacity = scrollY.interpolate({
+          const opacity = scrollPos.interpolate({
             inputRange,
             outputRange: [0.3, 1, 0.3],
             extrapolate: 'clamp',
@@ -823,14 +766,16 @@ export function VerticalMediaCarousel({
             <Animated.View
               style={{
                 height: CARD_HEIGHT,
-                marginBottom: CARD_GAP,
+                ...(horizontal
+                  ? { width: CARD_WIDTH }
+                  : { marginBottom: CARD_GAP }),
                 transform: [{ scale }],
                 opacity,
               }}
             >
               <MediaCard
                 item={item}
-                isActive={index === activeIndex}
+                isActive={index === middleRepeatStart}
                 onPress={() => onPressImage(item)}
                 onActiveImageReady={onActiveImageReady}
               />
@@ -853,6 +798,8 @@ function MediaCard({
   onPress: () => void;
   onActiveImageReady: () => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [imageLoaded, setImageLoaded] = React.useState(false);
   const [imageFailed, setImageFailed] = React.useState(false);
   const imageSource = item.key
@@ -876,7 +823,7 @@ function MediaCard({
       >
         {item.type === 'video' ? (
           <View style={styles.cardMediaFill}>
-            <Ionicons name="videocam-outline" size={24} color={PC.gold} />
+            <Ionicons name="videocam-outline" size={24} color={colors.accent} />
             <Text style={styles.heroPlaceholderText}>Video</Text>
           </View>
         ) : imageSource ? (
@@ -886,7 +833,7 @@ function MediaCard({
                 <Ionicons
                   name={imageFailed ? 'alert-circle-outline' : 'image-outline'}
                   size={24}
-                  color={PC.gold}
+                  color={colors.accent}
                 />
                 {imageFailed && (
                   <Text style={styles.heroPlaceholderText}>Image unavailable</Text>
@@ -894,10 +841,12 @@ function MediaCard({
               </View>
             )}
             {!imageFailed && (
-              <Image
+              <ExpoImage
                 source={imageSource}
                 style={[styles.cardImage, !imageLoaded && styles.hiddenCardImage]}
-                resizeMode="cover"
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={0}
                 onLoad={() => setImageLoaded(true)}
                 onError={() => setImageFailed(true)}
               />
@@ -905,13 +854,13 @@ function MediaCard({
           </>
         ) : (
           <View style={styles.cardMediaFill}>
-            <Ionicons name="image-outline" size={24} color={PC.gold} />
+            <Ionicons name="image-outline" size={24} color={colors.accent} />
           </View>
         )}
 
         {item.type === 'video' && (
           <View style={styles.mediaTypeTag}>
-            <Ionicons name="videocam" size={11} color={PC.bgCard} />
+            <Ionicons name="videocam" size={11} color={colors.background} />
           </View>
         )}
       </TouchableOpacity>
@@ -920,9 +869,11 @@ function MediaCard({
 }
 
 function StatChip({ icon, label, value }: StatChipProps) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   return (
     <View style={styles.statChip}>
-      <Ionicons name={icon as any} size={14} color={PC.gold} />
+      <Ionicons name={icon as any} size={14} color={colors.accent} />
       <Text style={styles.statChipLabel} numberOfLines={1}>{label}</Text>
       <Text style={styles.statChipValue} numberOfLines={1}>{value}</Text>
     </View>
@@ -930,48 +881,43 @@ function StatChip({ icon, label, value }: StatChipProps) {
 }
 
 // ── Styles ────────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
-  container: { flex: 1, paddingHorizontal: 26, backgroundColor: PC.bgCard },
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
 
   errorContainer: {
     flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12,
-    backgroundColor: PC.bgCard, paddingHorizontal: 32,
+    backgroundColor: colors.background, paddingHorizontal: 32,
   },
   errorIcon: {
-    width: 56, height: 56, borderRadius: 28, backgroundColor: PC.bgPanel,
-    borderWidth: 1, borderColor: PC.borderGold,
+    width: 56, height: 56, borderRadius: 28, backgroundColor: colors.surface,
+    borderWidth: 1, borderColor: colors.accentBorder,
     alignItems: 'center', justifyContent: 'center',
   },
-  errorTitle: { fontSize: 15, fontWeight: '700', color: PC.textPrimary },
-  errorSub: { fontSize: 12, color: PC.textFaint, textAlign: 'center' },
+  errorTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+  errorSub: { fontSize: 12, color: colors.textFaint, textAlign: 'center' },
   errorBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
     paddingVertical: 8, paddingHorizontal: 16, borderRadius: PC.radiusBtn,
-    backgroundColor: PC.bgSubtle, borderWidth: 1, borderColor: PC.borderSubtle, marginTop: 4,
+    backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.borderSubtle, marginTop: 4,
   },
-  errorBtnText: { color: PC.textSecondary, fontSize: 12, fontWeight: '600' },
+  errorBtnText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
 
-  bodyRow: { flex: 1, flexDirection: 'row', position: 'relative' },
-  leftColumn: {
-    position: 'absolute', top: 0, bottom: 0, left: 0, width: LEFT_COLUMN_WIDTH,
-    height: '100%', backgroundColor: PC.bgCard, zIndex: 2, elevation: 2,
-  },
   mapBackBtn: {
-    position: 'absolute', top: 22, left: 16, width: 32, height: 32,
-    borderRadius: PC.radiusBtn, backgroundColor: 'rgba(14,21,32,0.78)',
-    borderWidth: 1, borderColor: PC.border,
-    alignItems: 'center', justifyContent: 'center', zIndex: 2,
+    position: 'absolute', left: 16, width: 36, height: 36, borderRadius: 18,
+    backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center',
   },
   // Sits beside the map button (32px, top 22), vertically centred on it
-  tutorialBtn: {
-    position: 'absolute', top: 29, left: 56, zIndex: 2,
-    backgroundColor: 'rgba(14,21,32,0.78)',
-  },
+  tutorialBtn: { position: 'absolute', right: 20, backgroundColor: colors.surface },
+  scroll: { flex: 1 },
+  scrollContent: { paddingBottom: 20 },
+  heroMediaContainer: { marginTop: 16 },
+  offlineSlot: { position: 'absolute', right: 52 },
   emptyMediaState: {
     width: '100%', alignItems: 'center', justifyContent: 'center',
-    gap: 8, paddingHorizontal: 10, backgroundColor: PC.bgAvatar,
+    gap: 8, paddingHorizontal: 10, backgroundColor: colors.surfaceAlt,
   },
-  heroPlaceholderText: { fontSize: 11, fontWeight: '700', color: PC.gold, textAlign: 'center' },
+  heroPlaceholderText: { fontSize: 11, fontWeight: '700', color: colors.accent, textAlign: 'center' },
   cardShadowWrap: {
     flex: 1, borderRadius: 20,
     shadowColor: '#000', shadowOffset: { width: 0, height: 6 },
@@ -979,97 +925,60 @@ const styles = StyleSheet.create({
   },
   card: {
     flex: 1, borderRadius: 20, overflow: 'hidden',
-    borderWidth: 1, borderColor: PC.border, backgroundColor: PC.bgAvatar,
+    borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceAlt,
   },
   cardImage: { width: '100%', height: '100%' },
   hiddenCardImage: { opacity: 0 },
   cardMediaFill: {
     width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center',
-    gap: 8, backgroundColor: PC.bgAvatar,
+    gap: 8, backgroundColor: colors.surfaceAlt,
   },
   mediaTypeTag: {
     position: 'absolute', top: 10, right: 10, width: 20, height: 20, borderRadius: 10,
-    backgroundColor: PC.gold, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center',
   },
-  rightWrap: { flex: 1, marginLeft: LEFT_COLUMN_WIDTH, zIndex: 1 },
-  rightColumn: { flex: 1 },
-  rightColumnContent: { paddingTop: 20, paddingBottom: 20 },
-  headerCard: {
-    marginHorizontal: 12, marginTop: 0, backgroundColor: PC.bgPanel,
-    borderRadius: PC.radius, borderWidth: 1, borderColor: PC.border, padding: 12,
-  },
+  headerCard: { paddingHorizontal: 8, paddingTop: 16 },
   headerTopRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  subtitleText: {
-    fontSize: 9, color: PC.textFaint, fontWeight: '600',
-    letterSpacing: 1, textTransform: 'uppercase', marginBottom: 3,
-  },
-  titleText: { fontSize: 18, fontWeight: '800', color: PC.textPrimary, lineHeight: 22 },
-  elevBadge: {
-    alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingHorizontal: 8, paddingVertical: 4, borderRadius: PC.radiusBtn, backgroundColor: PC.gold,
-  },
-  elevText: { color: PC.bgCard, fontSize: 10, fontWeight: '700' },
+  subtitleText: { fontSize: 13, color: colors.textMuted, marginTop: 4 },
+  titleText: { fontSize: 24, fontWeight: '800', color: colors.text, lineHeight: 29 },
   statsGridInline: {
-    flexDirection: 'row', flexWrap: 'wrap', marginTop: 10, paddingTop: 8,
-    borderTopWidth: 1, borderTopColor: PC.border,
+    flexDirection: 'row', marginTop: 14, paddingVertical: 10,
+    borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.borderSubtle,
   },
-  statChip: { width: '50%', alignItems: 'center', gap: 2, paddingVertical: 4 },
-  statChipLabel: {
-    fontSize: 8, color: PC.textFaint, fontWeight: '600',
-    textTransform: 'uppercase', letterSpacing: 0.4,
-  },
-  statChipValue: { fontSize: 10, color: PC.textPrimary, fontWeight: '700', textAlign: 'center' },
-  tagsScrollInline: { marginTop: 8 },
-  tagsContent: { gap: 5, paddingRight: 4 },
-  tag: {
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20,
-    backgroundColor: PC.bgPanel, borderWidth: 1, borderColor: PC.borderGold,
-  },
-  tagText: { fontSize: 10, fontWeight: '600', color: PC.gold },
-  panel: {
-    marginHorizontal: 12, marginTop: 10, backgroundColor: PC.bgPanel,
-    borderRadius: PC.radius, borderWidth: 1, borderColor: PC.border, padding: 12,
-  },
-  innerDivider: { height: 1, backgroundColor: PC.border, marginVertical: 10 },
+  statChip: { flex: 1, alignItems: 'center', gap: 3, paddingHorizontal: 2 },
+  statChipLabel: { fontSize: 10, color: colors.textMuted },
+  statChipValue: { fontSize: 12, color: colors.text, fontWeight: '700', textAlign: 'center' },
+  panel: { paddingHorizontal: 8 },
+  innerDivider: { height: 1, backgroundColor: colors.border, marginVertical: 10 },
   panelHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 8 },
-  panelAccent: { width: 3, height: 14, borderRadius: 2, backgroundColor: PC.gold },
-  panelTitle: { fontSize: 11, fontWeight: '700', color: PC.textPrimary, letterSpacing: 0.3 },
-  description: { fontSize: 12, color: PC.textSecondary, lineHeight: 19 },
-  bestTimeInline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  bestTimeInlineText: { fontSize: 11, fontWeight: '600', color: PC.gold, flex: 1 },
+  panelAccent: { width: 3, height: 14, borderRadius: 2, backgroundColor: colors.accent },
+  panelTitle: { fontSize: 14, fontWeight: '700', color: colors.text },
+  description: { fontSize: 14, color: colors.textSecondary, lineHeight: 22 },
   featuresList: { gap: 0 },
   featureRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7,
-    borderBottomWidth: 1, borderBottomColor: PC.border,
+    borderBottomWidth: 1, borderBottomColor: colors.border,
   },
   featureRowLast: { borderBottomWidth: 0, paddingBottom: 0 },
-  featureIcon: {
-    width: 24, height: 24, borderRadius: 6,
-    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+  featureIcon: { width: 20, alignItems: 'center', flexShrink: 0 },
+  featureText: { fontSize: 13, color: colors.textSecondary, flex: 1, lineHeight: 18 },
+  actionsRow: {
+    flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12,
+    borderTopWidth: 1, borderTopColor: colors.borderSubtle, backgroundColor: colors.background,
   },
-  featureText: { fontSize: 11, color: PC.textSecondary, flex: 1, lineHeight: 16 },
-  actionsRow: { flexDirection: 'row', gap: 8, marginHorizontal: 12, marginTop: 12 },
   primaryBtn: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingVertical: 10, borderRadius: PC.radiusBtn, backgroundColor: PC.gold,
+    flex: 1.4, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 7, borderRadius: PC.radiusBtn, backgroundColor: colors.accent,
   },
-  primaryBtnText: { color: PC.bgCard, fontSize: 12, fontWeight: '700' },
+  primaryBtnText: { color: colors.background, fontSize: 14, fontWeight: '700' },
   secondaryBtn: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingVertical: 10, borderRadius: PC.radiusBtn,
-    backgroundColor: PC.bgSubtle, borderWidth: 1, borderColor: PC.borderSubtle,
+    flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 7, borderRadius: PC.radiusBtn, backgroundColor: colors.surfaceSubtle,
+    borderWidth: 1, borderColor: colors.borderSubtle,
   },
-  secondaryBtnText: { color: PC.textSecondary, fontSize: 12, fontWeight: '600' },
+  secondaryBtnText: { color: colors.textSecondary, fontSize: 14, fontWeight: '600' },
   noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginBottom: 6 },
-  noteText: { fontSize: 11, color: PC.textSecondary, flex: 1, lineHeight: 16 },
-  difficultyRowInline: { flexDirection: 'row', gap: 6 },
-  difficultyChip: { flex: 1, alignItems: 'center', gap: 2 },
-  difficultyLabel: {
-    fontSize: 8, color: PC.textFaint, fontWeight: '600',
-    textTransform: 'uppercase', letterSpacing: 0.4,
-  },
-  difficultyValue: { fontSize: 10, color: PC.textPrimary, fontWeight: '700', textAlign: 'center' },
-  statDividerV: { width: 1, alignSelf: 'stretch', backgroundColor: PC.borderSubtle },
+  noteText: { fontSize: 13, color: colors.textSecondary, flex: 1, lineHeight: 19 },
   imageModalBackdrop: {
     flex: 1, backgroundColor: '#000000',
   },
@@ -1081,10 +990,11 @@ const styles = StyleSheet.create({
     width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center',
     backgroundColor: '#000000', gap: 10,
   },
-  imageModalPlaceholderText: { color: PC.textSecondary, fontSize: 12, fontWeight: '600' },
+  imageModalPlaceholderText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
   imageModalClose: {
     position: 'absolute', width: 34, height: 34, borderRadius: 17, zIndex: 2, elevation: 3,
-    backgroundColor: PC.gold,
+    backgroundColor: colors.accent,
     alignItems: 'center', justifyContent: 'center',
   },
-});
+  });
+}

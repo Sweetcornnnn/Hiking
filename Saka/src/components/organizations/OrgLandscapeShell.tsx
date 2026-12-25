@@ -7,7 +7,7 @@
  * Put this file at src/components/organizations/OrgLandscapeShell.tsx.
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -34,60 +34,76 @@ import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../ModalScrim';
 import AdminModal from '../../admin/AdminModal';
 import Toast, { type ToastHandle } from '../Toast';
 import { useAuthStore } from '../../store/authStore';
-import {
-  CHAT_BG,
-  CHAT_BORDER,
-  CHAT_BORDER_STRONG,
-  CHAT_ONLINE,
-  CHAT_PANEL,
-  TEXT_MUTED,
-  TEXT_PRIMARY,
-  ACCENT_GOLD,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
 // ── Design tokens ───────────────────────────────────────────────────────────
-export const PC = {
-  bgScreen:      CHAT_BG,
-  bgRail:        CHAT_BG,
-  bgPanel:       'rgba(255,255,255,0.025)',
-  bgSubtle:      'rgba(255,255,255,0.05)',
-  border:        CHAT_BORDER,
-  borderSoft:    'rgba(255,255,255,0.06)',
-  borderCtrl:    'rgba(255,255,255,0.08)',
-  borderGold:    'rgba(201,169,110,0.3)',
-  gold:          '#C9A96E',
-  goldSoft:      'rgba(201,169,110,0.12)',
-  green:         '#3FD69D',
-  danger:        '#E07070',
-  orange:        '#E67E22',
-  textPrimary:   TEXT_PRIMARY,
-  textSecondary: 'rgba(255,255,255,0.72)',
-  textMuted:     'rgba(255,255,255,0.5)',
-  textBody:      'rgba(255,255,255,0.78)',
-  textMeta:      'rgba(255,255,255,0.6)',
-  textFaint:     'rgba(255,255,255,0.4)',
+function createOrgPalette(colors: AppThemeColors) {
+  return {
+  bgScreen:      colors.background,
+  bgRail:        colors.surface,
+  bgPanel:       colors.surface,
+  bgSubtle:      colors.surfaceSubtle,
+  border:        colors.border,
+  borderSoft:    colors.borderSubtle,
+  borderSubtle:  colors.borderSubtle,
+  borderCtrl:    colors.border,
+  borderGold:    colors.accentBorder,
+  gold:          colors.accent,
+  goldSoft:      colors.accentSubtle,
+  green:         colors.success,
+  greenSoft:     colors.successSubtle,
+  borderGreen:   colors.successBorder,
+  danger:        colors.danger,
+  dangerSoft:    colors.dangerSubtle,
+  borderDanger:  colors.dangerBorder,
+  orange:        '#D9822B',
+  textPrimary:   colors.text,
+  textSecondary: colors.textSecondary,
+  textMuted:     colors.textMuted,
+  textBody:      colors.textSecondary,
+  textMeta:      colors.textMuted,
+  textFaint:     colors.textFaint,
+  onAccent:      colors.background,
+  surfaceAlt:    colors.surfaceAlt,
   radius:        12,
   radiusBtn:     10,
   radiusControl: 9,
-};
+  };
+}
+
+export type OrgPalette = ReturnType<typeof createOrgPalette>;
+
+export function useOrgUi() {
+  const colors = useThemeStore((state) => state.colors);
+  const mode = useThemeStore((state) => state.mode);
+  const PC = useMemo(() => createOrgPalette(colors), [colors]);
+  const s = useMemo(() => createStyles(PC), [PC]);
+  return { PC, s, mode };
+}
 
 export const SP = { xs: 4, sm: 6, md: 10, lg: 14, xl: 20 } as const;
 export const FS = { micro: 9, small: 10, body: 11, base: 12, title: 14 } as const;
 export const HIT = { top: 6, bottom: 6, left: 6, right: 6 };
 
 /** Status colors shared by event + RSVP pills. */
-export const STATUS_META: Record<string, { bg: string; text: string; label: string }> = {
-  draft:     { bg: 'rgba(201,169,110,0.18)', text: '#C9A96E', label: 'Draft' },
-  published: { bg: 'rgba(29,143,106,0.2)',   text: '#3FD69D', label: 'Published' },
-  full:      { bg: 'rgba(230,126,34,0.2)',   text: '#E67E22', label: 'Full' },
-  cancelled: { bg: 'rgba(224,112,112,0.18)', text: '#E07070', label: 'Cancelled' },
-  completed: { bg: 'rgba(106,127,149,0.2)',  text: '#8FA4BA', label: 'Completed' },
-  confirmed: { bg: 'rgba(29,143,106,0.2)',   text: '#3FD69D', label: 'Confirmed' },
-  pending:   { bg: 'rgba(201,169,110,0.18)', text: '#C9A96E', label: 'Pending' },
-  waitlist:  { bg: 'rgba(201,169,110,0.15)', text: '#C9A96E', label: 'Waitlist' },
+export const getStatusMeta = (status: string, PC: OrgPalette) => {
+  const meta: Record<string, { bg: string; text: string; label: string }> = {
+    draft:     { bg: PC.goldSoft, text: PC.gold, label: 'Draft' },
+    published: { bg: PC.greenSoft, text: PC.green, label: 'Published' },
+    full:      { bg: 'rgba(217,130,43,0.16)', text: PC.orange, label: 'Full' },
+    cancelled: { bg: PC.dangerSoft, text: PC.danger, label: 'Cancelled' },
+    completed: { bg: PC.surfaceAlt, text: PC.textMuted, label: 'Completed' },
+    confirmed: { bg: PC.greenSoft, text: PC.green, label: 'Confirmed' },
+    pending:   { bg: PC.goldSoft, text: PC.gold, label: 'Pending' },
+    waitlist:  { bg: PC.goldSoft, text: PC.gold, label: 'Waitlist' },
+  };
+  return meta[status] ?? { bg: PC.bgSubtle, text: PC.textMuted, label: status };
 };
-export const getStatusMeta = (status: string) =>
-  STATUS_META[status] ?? { bg: 'rgba(255,255,255,0.08)', text: 'rgba(255,255,255,0.6)', label: status };
+
+/*
+ * Palette values are resolved from the active app theme so every organizer
+ * screen and shared control updates together when the appearance changes.
+ */
 
 // ── Shell ───────────────────────────────────────────────────────────────────
 export type OrgNavKey = 'overview' | 'events' | 'profile';
@@ -143,6 +159,7 @@ export function OrgLandscapeShell({
   refreshControl,
   children,
 }: ShellProps) {
+  const { PC, s, mode } = useOrgUi();
   const router = useRouter();
   const { signOut, clearError } = useAuthStore();
   const [logoutOpen, setLogoutOpen] = useState(false);
@@ -175,7 +192,7 @@ export function OrgLandscapeShell({
 
   return (
     <SafeAreaView style={s.screen} edges={['top', 'bottom']}>
-      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+      <StatusBar barStyle={mode === 'light' ? 'dark-content' : 'light-content'} translucent backgroundColor="transparent" />
 
       <View style={s.shell}>
         {/* ── SIDEBAR: navigation only ─────────────────────────────────── */}
@@ -183,7 +200,7 @@ export function OrgLandscapeShell({
           <View style={s.sidebar}>
             <View style={s.sbHeader}>
               <View style={s.brandIcon}>
-                <Ionicons name="business-outline" size={15} color={ACCENT_GOLD} />
+                <Ionicons name="business-outline" size={15} color={PC.gold} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.sbTitle} numberOfLines={1}>Organizer</Text>
@@ -206,7 +223,7 @@ export function OrgLandscapeShell({
                 accessibilityRole="button"
                 accessibilityLabel="Create event"
               >
-                <Ionicons name="add" size={15} color={CHAT_BG} />
+                <Ionicons name="add" size={15} color={PC.onAccent} />
                 <Text style={s.sbNewText}>New event</Text>
               </TouchableOpacity>
 
@@ -221,7 +238,7 @@ export function OrgLandscapeShell({
                     accessibilityRole="button"
                     accessibilityState={{ selected: on }}
                   >
-                    <Ionicons name={item.icon} size={15} color={on ? ACCENT_GOLD : TEXT_MUTED} />
+                    <Ionicons name={item.icon} size={15} color={on ? PC.gold : PC.textMuted} />
                     <Text style={[s.navLabel, on && s.navLabelActive]} numberOfLines={1}>{item.label}</Text>
                   </TouchableOpacity>
                 );
@@ -230,7 +247,7 @@ export function OrgLandscapeShell({
 
             <View style={s.sbFooter}>
               <TouchableOpacity onPress={() => router.replace('/Home')} activeOpacity={0.85} style={s.footerBtn}>
-                <Ionicons name="compass-outline" size={13} color={TEXT_MUTED} />
+                <Ionicons name="compass-outline" size={13} color={PC.textMuted} />
                 <Text style={s.footerBtnText}>Browse app</Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -286,7 +303,7 @@ export function OrgLandscapeShell({
                         <Text style={[s.tabText, on && s.tabTextActive]}>{t.label}</Text>
                         {t.count !== undefined ? (
                           <View style={[s.tabCount, on && s.tabCountActive]}>
-                            <Text style={[s.tabCountText, on && { color: ACCENT_GOLD }]}>{t.count}</Text>
+                            <Text style={[s.tabCountText, on && { color: PC.gold }]}>{t.count}</Text>
                           </View>
                         ) : null}
                       </View>
@@ -352,7 +369,8 @@ export function HeaderButton({
   disabled?: boolean;
   loading?: boolean;
 }) {
-  const fg = variant === 'primary' ? CHAT_BG : variant === 'danger' ? PC.danger : PC.textSecondary;
+  const { PC, s } = useOrgUi();
+  const fg = variant === 'primary' ? PC.onAccent : variant === 'danger' ? PC.danger : PC.textSecondary;
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -406,18 +424,19 @@ export function ConfirmModal({
   loading?: boolean;
   onConfirm: () => void;
 }) {
+  const { PC, s } = useOrgUi();
   return (
     <AdminModal visible={visible} onClose={onClose} locked={loading}>
       <View style={s.cm}>
         <View style={s.cmHeader}>
           <View style={s.cmTitleRow}>
             <View style={s.cmIconWrap}>
-              <Ionicons name={icon} size={13} color={ACCENT_GOLD} />
+              <Ionicons name={icon} size={13} color={PC.gold} />
             </View>
             <Text style={s.cmTitle} numberOfLines={1}>{title}</Text>
           </View>
           <TouchableOpacity onPress={onClose} disabled={loading} style={s.cmClose} accessibilityLabel="Close">
-            <Ionicons name="close" size={13} color={TEXT_MUTED} />
+            <Ionicons name="close" size={13} color={PC.textMuted} />
           </TouchableOpacity>
         </View>
         <View style={s.cmBody}>
@@ -433,8 +452,8 @@ export function ConfirmModal({
             activeOpacity={0.8}
             style={[s.cmBtn, tone === 'danger' ? s.cmBtnDanger : s.cmBtnPrimary, loading && { opacity: 0.6 }]}
           >
-            {loading ? <ActivityIndicator size="small" color={tone === 'danger' ? '#fff' : CHAT_BG} /> : null}
-            <Text style={[s.cmBtnText, { color: tone === 'danger' ? '#fff' : CHAT_BG, fontWeight: '800' }]}>
+            {loading ? <ActivityIndicator size="small" color={tone === 'danger' ? '#fff' : PC.onAccent} /> : null}
+            <Text style={[s.cmBtnText, { color: tone === 'danger' ? '#fff' : PC.onAccent, fontWeight: '800' }]}>
               {confirmLabel}
             </Text>
           </TouchableOpacity>
@@ -447,12 +466,12 @@ export function ConfirmModal({
 // ── Buttons ─────────────────────────────────────────────────────────────────
 type Variant = 'primary' | 'secondary' | 'gold' | 'danger';
 
-const VARIANTS: Record<Variant, { bg: string; border: string; fg: string }> = {
-  primary:   { bg: PC.gold,                  border: PC.gold,                  fg: '#0E1520' },
-  secondary: { bg: PC.bgSubtle,              border: PC.borderCtrl,            fg: PC.textPrimary },
-  gold:      { bg: 'rgba(201,169,110,0.08)', border: PC.borderGold,             fg: PC.gold },
-  danger:    { bg: 'rgba(224,112,112,0.06)', border: 'rgba(224,112,112,0.32)', fg: PC.danger },
-};
+const createVariants = (PC: OrgPalette): Record<Variant, { bg: string; border: string; fg: string }> => ({
+  primary:   { bg: PC.gold, border: PC.gold, fg: PC.onAccent },
+  secondary: { bg: PC.bgSubtle, border: PC.borderCtrl, fg: PC.textPrimary },
+  gold:      { bg: PC.goldSoft, border: PC.borderGold, fg: PC.gold },
+  danger:    { bg: PC.dangerSoft, border: PC.borderDanger, fg: PC.danger },
+});
 
 export function RailButton({
   icon,
@@ -469,7 +488,8 @@ export function RailButton({
   disabled?: boolean;
   loading?: boolean;
 }) {
-  const v = VARIANTS[variant];
+  const { PC, s } = useOrgUi();
+  const v = createVariants(PC)[variant];
   return (
     <TouchableOpacity
       style={[
@@ -507,6 +527,7 @@ export function RailIconButton({
   label: string;
   onPress: () => void;
 }) {
+  const { s } = useOrgUi();
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -532,6 +553,7 @@ export function Chip({
   onPress: () => void;
   disabled?: boolean;
 }) {
+  const { s } = useOrgUi();
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -559,6 +581,7 @@ export function OptionRow({
   active?: boolean;
   onPress: () => void;
 }) {
+  const { s } = useOrgUi();
   return (
     <TouchableOpacity
       style={[s.optionRow, active && s.optionRowActive]}
@@ -587,6 +610,7 @@ export function CenteredState({
   actionLabel?: string;
   onAction?: () => void;
 }) {
+  const { PC, s } = useOrgUi();
   return (
     <View style={s.centered}>
       {loading ? (
@@ -610,11 +634,11 @@ export function CenteredState({
 }
 
 type BannerTone = 'info' | 'error' | 'success';
-const BANNER: Record<BannerTone, { bg: string; border: string; fg: string; accent: string; icon: keyof typeof Ionicons.glyphMap }> = {
-  info:    { bg: 'rgba(201,169,110,0.07)', border: 'rgba(201,169,110,0.22)', fg: '#E8D7AE', accent: PC.gold,   icon: 'information-circle-outline' },
-  error:   { bg: 'rgba(224,112,112,0.08)', border: 'rgba(224,112,112,0.28)', fg: PC.danger, accent: PC.danger, icon: 'alert-circle-outline' },
-  success: { bg: 'rgba(63,214,157,0.07)',  border: 'rgba(63,214,157,0.28)',  fg: PC.green,  accent: PC.green,  icon: 'checkmark-circle' },
-};
+const createBanners = (PC: OrgPalette): Record<BannerTone, { bg: string; border: string; fg: string; accent: string; icon: keyof typeof Ionicons.glyphMap }> => ({
+  info:    { bg: PC.goldSoft, border: PC.borderGold, fg: PC.gold, accent: PC.gold, icon: 'information-circle-outline' },
+  error:   { bg: PC.dangerSoft, border: PC.borderDanger, fg: PC.danger, accent: PC.danger, icon: 'alert-circle-outline' },
+  success: { bg: PC.greenSoft, border: PC.borderGreen, fg: PC.green, accent: PC.green, icon: 'checkmark-circle' },
+});
 
 export function Banner({
   tone = 'info',
@@ -627,7 +651,8 @@ export function Banner({
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
-  const t = BANNER[tone];
+  const { PC, s } = useOrgUi();
+  const t = createBanners(PC)[tone];
   return (
     <View
       style={[s.banner, { backgroundColor: t.bg, borderColor: t.border }, style]}
@@ -650,9 +675,10 @@ export function EmptyState({
   hint?: string;
   children?: React.ReactNode;
 }) {
+  const { PC, s } = useOrgUi();
   return (
     <View style={s.empty}>
-      <Ionicons name={icon} size={22} color="rgba(255,255,255,0.25)" />
+      <Ionicons name={icon} size={22} color={PC.textFaint} />
       <Text style={s.emptyTitle}>{title}</Text>
       {hint ? <Text style={s.emptyHint}>{hint}</Text> : null}
       {children}
@@ -672,6 +698,7 @@ export function Card({
   style?: StyleProp<ViewStyle>;
   padded?: boolean;
 }) {
+  const { s } = useOrgUi();
   const st = [s.card, padded && s.cardPad, style];
   if (onPress) {
     return (
@@ -698,6 +725,7 @@ export function Pill({
   icon?: keyof typeof Ionicons.glyphMap;
   uppercase?: boolean;
 }) {
+  const { s } = useOrgUi();
   return (
     <View style={[s.pill, { backgroundColor: bg }, border ? { borderWidth: 1, borderColor: border } : null]}>
       {icon ? <Ionicons name={icon} size={9} color={color} /> : null}
@@ -716,7 +744,8 @@ export function Pill({
 }
 
 export function StatusPill({ status }: { status: string }) {
-  const m = getStatusMeta(status);
+  const { PC } = useOrgUi();
+  const m = getStatusMeta(status, PC);
   return <Pill label={m.label} bg={m.bg} color={m.text} />;
 }
 
@@ -724,8 +753,8 @@ export function StatusPill({ status }: { status: string }) {
 export function MetaRow({
   icon,
   text,
-  iconColor = 'rgba(255,255,255,0.45)',
-  textColor = PC.textMeta,
+  iconColor,
+  textColor,
   children,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
@@ -734,11 +763,12 @@ export function MetaRow({
   textColor?: string;
   children?: React.ReactNode;
 }) {
+  const { PC, s } = useOrgUi();
   return (
     <View style={s.metaRow}>
-      <Ionicons name={icon} size={12} color={iconColor} />
+      <Ionicons name={icon} size={12} color={iconColor ?? PC.textMeta} />
       {text !== undefined ? (
-        <Text style={[s.metaText, { color: textColor }]} numberOfLines={1}>{text}</Text>
+        <Text style={[s.metaText, { color: textColor ?? PC.textMeta }]} numberOfLines={1}>{text}</Text>
       ) : (
         children
       )}
@@ -757,6 +787,7 @@ export function StatCard({
   sub?: string;
   accent?: string;
 }) {
+  const { s } = useOrgUi();
   return (
     <View style={s.stat}>
       <Text style={s.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
@@ -781,6 +812,7 @@ export function InfoRow({
   value: string;
   lines?: number;
 }) {
+  const { PC, s } = useOrgUi();
   return (
     <View style={s.infoRow}>
       <View style={s.infoIcon}>
@@ -803,6 +835,7 @@ export function Block({
   children: React.ReactNode;
   accent?: string;
 }) {
+  const { s } = useOrgUi();
   return (
     <View style={[s.block, accent ? { borderColor: accent } : null]}>
       <Text style={s.blockLabel}>{label}</Text>
@@ -854,6 +887,7 @@ export function FormRow({
   children: React.ReactNode;
   weights?: number[];
 }) {
+  const { s } = useOrgUi();
   const items = React.Children.toArray(children);
   return (
     <View style={s.formRow}>
@@ -876,6 +910,7 @@ export function Field({
   hint?: string;
   children: React.ReactNode;
 }) {
+  const { s } = useOrgUi();
   return (
     <View style={s.field}>
       <Text style={s.fieldLabel} numberOfLines={1}>{label}</Text>
@@ -886,10 +921,11 @@ export function Field({
 }
 
 export function FormInput({ style, onFocus, onBlur, multiline, editable = true, ...rest }: TextInputProps) {
+  const { PC, s } = useOrgUi();
   const [focused, setFocused] = useState(false);
   return (
     <TextInput
-      placeholderTextColor="rgba(255,255,255,0.28)"
+      placeholderTextColor={PC.textFaint}
       {...rest}
       multiline={multiline}
       editable={editable}
@@ -927,6 +963,7 @@ export function SelectField({
   onClear?: () => void;
   disabled?: boolean;
 }) {
+  const { PC, s } = useOrgUi();
   return (
     <TouchableOpacity
       style={[s.select, disabled && s.btnDisabled]}
@@ -936,14 +973,14 @@ export function SelectField({
       accessibilityRole="button"
       accessibilityLabel={text}
     >
-      <Ionicons name={icon} size={13} color={selected ? PC.gold : 'rgba(255,255,255,0.4)'} />
+      <Ionicons name={icon} size={13} color={selected ? PC.gold : PC.textMuted} />
       <Text style={[s.selectText, selected && s.selectTextOn]} numberOfLines={1}>{text}</Text>
       {selected && onClear ? (
         <TouchableOpacity onPress={onClear} hitSlop={HIT} accessibilityLabel="Clear selection">
-          <Ionicons name="close-circle" size={14} color="rgba(255,255,255,0.4)" />
+          <Ionicons name="close-circle" size={14} color={PC.textMuted} />
         </TouchableOpacity>
       ) : (
-        <Ionicons name="chevron-down" size={12} color="rgba(255,255,255,0.3)" />
+        <Ionicons name="chevron-down" size={12} color={PC.textFaint} />
       )}
     </TouchableOpacity>
   );
@@ -974,13 +1011,20 @@ export function PickerModal({
   onClose: () => void;
   emptyText?: string;
 }) {
+  const { PC, s } = useOrgUi();
   return (
     <Modal
       {...FULLSCREEN_MODAL_PROPS}
       visible={visible}
       animationType="fade"
       onRequestClose={onClose}
-      supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
+      supportedOrientations={[
+        'portrait',
+        'portrait-upside-down',
+        'landscape',
+        'landscape-left',
+        'landscape-right',
+      ]}
     >
       <View style={s.modalOverlay}>
         <ModalScrim color="rgba(0,0,0,0.6)" />
@@ -994,7 +1038,7 @@ export function PickerModal({
               accessibilityRole="button"
               accessibilityLabel="Close"
             >
-              <Ionicons name="close" size={14} color="rgba(255,255,255,0.6)" />
+              <Ionicons name="close" size={14} color={PC.textSecondary} />
             </TouchableOpacity>
           </View>
           <FlatList
@@ -1020,7 +1064,7 @@ export function PickerModal({
                   <Ionicons
                     name={active ? 'checkmark-circle' : 'chevron-forward'}
                     size={active ? 15 : 12}
-                    color={active ? PC.gold : 'rgba(255,255,255,0.3)'}
+                    color={active ? PC.gold : PC.textFaint}
                   />
                 </TouchableOpacity>
               );
@@ -1034,80 +1078,81 @@ export function PickerModal({
 }
 
 // ── Styles ──────────────────────────────────────────────────────────────────
-const s = StyleSheet.create({
+function createStyles(PC: OrgPalette) {
+  return StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: 36, backgroundColor: PC.bgScreen },
   shell: { flex: 1, flexDirection: 'row', backgroundColor: PC.bgScreen },
 
   // Sidebar (navigation only, same rail as Manager)
-  sidebar: { width: SIDEBAR_W, borderRightWidth: 1, borderRightColor: CHAT_BORDER, backgroundColor: CHAT_BG },
+  sidebar: { width: SIDEBAR_W, borderRightWidth: 1, borderRightColor: PC.border, backgroundColor: PC.bgRail },
   sbHeader: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingHorizontal: 10, paddingVertical: 10,
-    borderBottomWidth: 1, borderBottomColor: CHAT_BORDER,
+    borderBottomWidth: 1, borderBottomColor: PC.border,
   },
   brandIcon: {
     width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
     backgroundColor: PC.goldSoft, borderWidth: 1, borderColor: PC.borderGold,
   },
-  sbTitle: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700', letterSpacing: -0.1 },
+  sbTitle: { color: PC.textPrimary, fontSize: 13, fontWeight: '700', letterSpacing: -0.1 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
-  statusDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: CHAT_ONLINE },
-  statusText: { fontSize: 9.5, color: TEXT_MUTED, fontWeight: '500', letterSpacing: 0.2 },
+  statusDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: PC.green },
+  statusText: { fontSize: 9.5, color: PC.textMuted, fontWeight: '500', letterSpacing: 0.2 },
   navContent: { padding: 8, gap: 2 },
   sbNewBtn: {
     height: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
-    borderRadius: 9, backgroundColor: ACCENT_GOLD, marginBottom: 8,
+    borderRadius: 9, backgroundColor: PC.gold, marginBottom: 8,
   },
-  sbNewText: { color: CHAT_BG, fontSize: 12, fontWeight: '800' },
+  sbNewText: { color: PC.onAccent, fontSize: 12, fontWeight: '800' },
   navItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, height: 34, borderRadius: 9 },
-  navItemActive: { backgroundColor: 'rgba(201,169,110,0.12)' },
-  navLabel: { flex: 1, color: TEXT_MUTED, fontSize: 12, fontWeight: '600' },
-  navLabelActive: { color: TEXT_PRIMARY },
-  sbFooter: { padding: 8, gap: 6, borderTopWidth: 1, borderTopColor: CHAT_BORDER },
+  navItemActive: { backgroundColor: PC.goldSoft },
+  navLabel: { flex: 1, color: PC.textMuted, fontSize: 12, fontWeight: '600' },
+  navLabelActive: { color: PC.textPrimary },
+  sbFooter: { padding: 8, gap: 6, borderTopWidth: 1, borderTopColor: PC.border },
   footerBtn: {
     height: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 8, backgroundColor: PC.bgSubtle, borderWidth: 1, borderColor: PC.borderSoft,
   },
-  footerBtnDanger: { backgroundColor: 'rgba(224,112,112,0.06)', borderColor: 'rgba(224,112,112,0.2)' },
-  footerBtnText: { color: TEXT_MUTED, fontSize: 11, fontWeight: '600' },
+  footerBtnDanger: { backgroundColor: PC.dangerSoft, borderColor: PC.borderDanger },
+  footerBtnText: { color: PC.textMuted, fontSize: 11, fontWeight: '600' },
 
   // Main panel header
-  main: { flex: 1, minWidth: 0, backgroundColor: CHAT_BG },
+  main: { flex: 1, minWidth: 0, backgroundColor: PC.bgScreen },
   header: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     height: 52, paddingHorizontal: 16,
-    borderBottomWidth: 1, borderBottomColor: CHAT_BORDER,
+    borderBottomWidth: 1, borderBottomColor: PC.border,
   },
   headerBack: {
     width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: PC.bgSubtle, borderWidth: 1, borderColor: PC.borderCtrl,
   },
-  headerTitle: { color: TEXT_PRIMARY, fontSize: 14, fontWeight: '700', letterSpacing: -0.1 },
-  headerSubtitle: { color: TEXT_MUTED, fontSize: 10.5, marginTop: 1 },
+  headerTitle: { color: PC.textPrimary, fontSize: 14, fontWeight: '700', letterSpacing: -0.1 },
+  headerSubtitle: { color: PC.textMuted, fontSize: 10.5, marginTop: 1 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
   hBtn: {
     height: 26, paddingHorizontal: 12, borderRadius: 13, flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: PC.bgSubtle, borderWidth: 1, borderColor: PC.borderCtrl,
   },
-  hBtnPrimary: { backgroundColor: ACCENT_GOLD, borderColor: ACCENT_GOLD },
-  hBtnDanger: { backgroundColor: 'rgba(224,112,112,0.07)', borderColor: 'rgba(224,112,112,0.25)' },
+  hBtnPrimary: { backgroundColor: PC.gold, borderColor: PC.gold },
+  hBtnDanger: { backgroundColor: PC.dangerSoft, borderColor: PC.borderDanger },
   hBtnText: { fontSize: 11, fontWeight: '700' },
 
   // Underline tabs
-  tabBar: { borderBottomWidth: 1, borderBottomColor: CHAT_BORDER },
+  tabBar: { borderBottomWidth: 1, borderBottomColor: PC.border },
   tabRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 20 },
   tab: { minHeight: 38, justifyContent: 'space-between', paddingTop: 10 },
   tabLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  tabText: { color: TEXT_MUTED, fontSize: 11, fontWeight: '600' },
-  tabTextActive: { color: ACCENT_GOLD, fontWeight: '700' },
+  tabText: { color: PC.textMuted, fontSize: 11, fontWeight: '600' },
+  tabTextActive: { color: PC.gold, fontWeight: '700' },
   tabCount: {
     minWidth: 16, height: 14, paddingHorizontal: 4, borderRadius: 7,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center', justifyContent: 'center', backgroundColor: PC.bgSubtle,
   },
   tabCountActive: { backgroundColor: PC.goldSoft },
-  tabCountText: { color: TEXT_MUTED, fontSize: 9, fontWeight: '700' },
+  tabCountText: { color: PC.textMuted, fontSize: 9, fontWeight: '700' },
   tabIndicator: { width: '100%', height: 2, borderRadius: 2, backgroundColor: 'transparent', marginTop: 8 },
-  tabIndicatorActive: { backgroundColor: ACCENT_GOLD },
+  tabIndicatorActive: { backgroundColor: PC.gold },
 
   iconButton: {
     width: 28, height: 28, borderRadius: 9, backgroundColor: PC.bgSubtle,
@@ -1116,30 +1161,30 @@ const s = StyleSheet.create({
 
   // Confirm popup (AdminModal card)
   cm: {
-    width: '100%', maxWidth: 360, backgroundColor: CHAT_PANEL, borderRadius: 16,
-    borderWidth: 1, borderColor: CHAT_BORDER_STRONG, overflow: 'hidden',
+    width: '100%', maxWidth: 360, backgroundColor: PC.bgPanel, borderRadius: 16,
+    borderWidth: 1, borderColor: PC.borderCtrl, overflow: 'hidden',
   },
   cmHeader: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 14, height: 44, borderBottomWidth: 1, borderBottomColor: CHAT_BORDER,
+    paddingHorizontal: 14, height: 44, borderBottomWidth: 1, borderBottomColor: PC.border,
   },
   cmTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
   cmIconWrap: {
     width: 24, height: 24, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
     backgroundColor: PC.goldSoft, borderWidth: 1, borderColor: PC.borderGold,
   },
-  cmTitle: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700', flex: 1 },
+  cmTitle: { color: PC.textPrimary, fontSize: 13, fontWeight: '700', flex: 1 },
   cmClose: { width: 24, height: 24, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: PC.bgSubtle },
   cmBody: { paddingHorizontal: 14, paddingVertical: 14 },
   cmText: { color: PC.textSecondary, fontSize: 12, lineHeight: 18 },
   cmFooter: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingBottom: 14 },
   cmBtn: {
     flex: 1, height: 36, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: PC.bgSubtle, borderWidth: 1, borderColor: PC.borderCtrl,
   },
-  cmBtnPrimary: { backgroundColor: ACCENT_GOLD, borderColor: ACCENT_GOLD },
+  cmBtnPrimary: { backgroundColor: PC.gold, borderColor: PC.gold },
   cmBtnDanger: { backgroundColor: PC.danger, borderColor: PC.danger },
-  cmBtnText: { color: TEXT_MUTED, fontSize: 12, fontWeight: '600' },
+  cmBtnText: { color: PC.textMuted, fontSize: 12, fontWeight: '600' },
 
   // Buttons
   btn: {
@@ -1201,7 +1246,7 @@ const s = StyleSheet.create({
     backgroundColor: PC.gold,
     borderRadius: PC.radiusBtn,
   },
-  retryText: { color: '#0E1520', fontWeight: '700', fontSize: FS.body },
+  retryText: { color: PC.onAccent, fontWeight: '700', fontSize: FS.body },
 
   banner: {
     flexDirection: 'row',
@@ -1283,7 +1328,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.2)',
+    borderColor: PC.borderGold,
   },
   infoLabel: { color: PC.textFaint, fontSize: FS.micro + 0.5, fontWeight: '600' },
   infoValue: { color: PC.textPrimary, fontSize: FS.base - 0.5, fontWeight: '600', marginTop: 1 },
@@ -1305,7 +1350,7 @@ const s = StyleSheet.create({
   fieldHint: { color: PC.textFaint, fontSize: FS.micro },
   input: {
     minHeight: 38,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: PC.bgSubtle,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: PC.borderCtrl,
@@ -1345,7 +1390,7 @@ const s = StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     maxHeight: '100%',
-    backgroundColor: CHAT_PANEL,
+    backgroundColor: PC.bgPanel,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: PC.borderCtrl,
@@ -1386,4 +1431,5 @@ const s = StyleSheet.create({
   // Panel
   panel: { flex: 1 },
   panelContent: { paddingLeft: SP.md, gap: SP.sm },
-});
+  });
+}

@@ -1,7 +1,7 @@
 // SafetyScreen.tsx - Hiking Safety Feature UI
 // Provides intuitive controls for location tracking and emergency SOS
 
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -22,6 +22,7 @@ import {
   savePendingSosAlert,
   subscribeToSosAlertSent,
 } from '../services/sosService';
+import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 
 // Get screen dimensions for responsive design
 const screenWidth = Dimensions.get('window').width;
@@ -45,6 +46,8 @@ interface TrackingStatus {
 }
 
 export default function SafetyScreen() {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   // State management for tracking and location display
   const [isTracking, setIsTracking] = useState(false);
   const [lastLocation, setLastLocation] = useState<LocationData | null>(null);
@@ -409,7 +412,7 @@ export default function SafetyScreen() {
   if (isLoading && !lastLocation) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#FF6B6B" />
+        <ActivityIndicator size="large" color={colors.danger} />
         <Text style={styles.loadingText}>Initializing Safety Feature...</Text>
       </View>
     );
@@ -419,7 +422,7 @@ export default function SafetyScreen() {
     <ScrollView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <Ionicons name="shield-checkmark" size={40} color="#FF6B6B" />
+        <Ionicons name="shield-checkmark" size={40} color={colors.danger} />
         <Text style={styles.title}>Hiking Safety</Text>
         <Text style={styles.subtitle}>Emergency Location Tracking</Text>
       </View>
@@ -430,7 +433,7 @@ export default function SafetyScreen() {
         <View
           style={[
             styles.statusCard,
-            { borderLeftColor: isTracking ? '#4CAF50' : '#999' },
+            { borderLeftColor: isTracking ? colors.success : colors.textFaint },
           ]}
         >
           <View style={styles.statusRow}>
@@ -438,7 +441,7 @@ export default function SafetyScreen() {
             <View
               style={[
                 styles.statusBadge,
-                { backgroundColor: isTracking ? '#4CAF50' : '#999' },
+                { backgroundColor: isTracking ? colors.success : colors.textFaint },
               ]}
             >
               <Text style={styles.statusBadgeText}>
@@ -465,7 +468,7 @@ export default function SafetyScreen() {
         <View
           style={[
             styles.statusCard,
-            { borderLeftColor: trackingStatus.isOnline ? '#4CAF50' : '#FF9800' },
+            { borderLeftColor: trackingStatus.isOnline ? colors.success : colors.accent },
           ]}
         >
           <View style={styles.statusRow}>
@@ -474,7 +477,7 @@ export default function SafetyScreen() {
               style={[
                 styles.statusBadge,
                 {
-                  backgroundColor: trackingStatus.isOnline ? '#4CAF50' : '#FF9800',
+                  backgroundColor: trackingStatus.isOnline ? colors.success : colors.accent,
                 },
               ]}
             >
@@ -509,7 +512,7 @@ export default function SafetyScreen() {
           <Text style={styles.statusLabel}>Weather Safety</Text>
           {weatherLoading ? (
             <View style={styles.weatherLoadingRow}>
-              <ActivityIndicator size="small" color="#1976D2" />
+              <ActivityIndicator size="small" color={colors.accent} />
               <Text style={styles.statusDetail}>Loading weather data...</Text>
             </View>
           ) : weather ? (
@@ -543,7 +546,7 @@ export default function SafetyScreen() {
             styles.button,
             styles.trackingButton,
             {
-              backgroundColor: isTracking ? '#d32f2f' : '#4CAF50',
+              backgroundColor: isTracking ? colors.danger : colors.success,
               opacity: isLoading ? 0.7 : 1,
             },
           ]}
@@ -553,7 +556,7 @@ export default function SafetyScreen() {
           <Ionicons
             name={isTracking ? 'stop-circle' : 'play-circle'}
             size={24}
-            color="#fff"
+            color={colors.background}
           />
           <Text style={styles.buttonText}>
             {isTracking ? 'STOP TRACKING' : 'START TRACKING'}
@@ -566,7 +569,7 @@ export default function SafetyScreen() {
           onPress={handleViewLocation}
           disabled={isLoading}
         >
-          <Ionicons name="location" size={24} color="#1976D2" />
+          <Ionicons name="location" size={24} color={colors.accent} />
           <Text style={styles.buttonTextSecondary}>VIEW LOCATION</Text>
         </TouchableOpacity>
 
@@ -581,7 +584,7 @@ export default function SafetyScreen() {
             onPress={handleRetryUploads}
             disabled={isLoading}
           >
-            <Ionicons name="cloud-upload" size={24} color="#FF9800" />
+            <Ionicons name="cloud-upload" size={24} color={colors.accent} />
             <Text style={styles.buttonTextWarning}>
               RETRY UPLOADS ({trackingStatus.queuedUploads})
             </Text>
@@ -598,10 +601,10 @@ export default function SafetyScreen() {
           disabled={sosLoading}
         >
           {sosLoading ? (
-            <ActivityIndicator size="large" color="#fff" />
+            <ActivityIndicator size="large" color={colors.background} />
           ) : (
             <>
-              <Ionicons name="alert-circle" size={64} color="#fff" />
+              <Ionicons name="alert-circle" size={64} color={colors.background} />
               <Text style={styles.sosButtonText}>SOS</Text>
               <Text style={styles.sosButtonSubtext}>Press for emergency</Text>
             </>
@@ -632,210 +635,42 @@ export default function SafetyScreen() {
   );
 }
 
-// Styles
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f5f5f5',
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f5f5f5',
-  },
-  loadingText: {
-    marginTop: 10,
-    fontSize: 16,
-    color: '#666',
-  },
-  header: {
-    alignItems: 'center',
-    paddingVertical: 24,
-    paddingHorizontal: 16,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#333',
-    marginTop: 8,
-  },
-  subtitle: {
-    fontSize: 14,
-    color: '#999',
-    marginTop: 4,
-  },
-  statusSection: {
-    padding: 16,
-    gap: 12,
-  },
-  statusCard: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    borderLeftWidth: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  statusRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  statusLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#666',
-  },
-  statusBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-  },
-  statusBadgeText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#fff',
-  },
-  statusDetail: {
-    fontSize: 12,
-    color: '#999',
-    marginTop: 4,
-  },
-  weatherLoadingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 8,
-  },
-  weatherText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#333',
-    marginTop: 8,
-  },
-  weatherAdvice: {
-    fontSize: 13,
-    color: '#444',
-    marginTop: 8,
-    lineHeight: 18,
-  },
-  weatherErrorText: {
-    color: '#d32f2f',
-  },
-  locationText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginTop: 8,
-  },
-  buttonSection: {
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    gap: 10,
-  },
-  button: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 16,
-    borderRadius: 12,
-    gap: 10,
-  },
-  trackingButton: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  infoButton: {
-    backgroundColor: '#e3f2fd',
-  },
-  warningButton: {
-    backgroundColor: '#fff3e0',
-  },
-  buttonText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#fff',
-  },
-  buttonTextSecondary: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#1976D2',
-  },
-  buttonTextWarning: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FF9800',
-  },
-  sosSection: {
-    paddingVertical: 24,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    marginVertical: 12,
-  },
-  sosWarning: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#FF6B6B',
-    marginBottom: 16,
-    letterSpacing: 1,
-  },
-  sosButton: {
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: '#FF6B6B',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#FF6B6B',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 8,
-  },
-  sosButtonText: {
-    fontSize: 36,
-    fontWeight: 'bold',
-    color: '#fff',
-    marginTop: 4,
-  },
-  sosButtonSubtext: {
-    fontSize: 10,
-    color: '#fff',
-    marginTop: 2,
-  },
-  infoSection: {
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    backgroundColor: '#fff',
-    marginBottom: 24,
-    borderRadius: 12,
-  },
-  infoTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 12,
-  },
-  infoText: {
-    fontSize: 13,
-    color: '#666',
-    marginBottom: 8,
-    lineHeight: 18,
-  },
-  infoBold: {
-    fontWeight: '600',
-    color: '#333',
-  },
-});
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background },
+    loadingText: { marginTop: 10, fontSize: 16, color: colors.textMuted },
+    header: { alignItems: 'center', paddingVertical: 24, paddingHorizontal: 16, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
+    title: { fontSize: 28, fontWeight: 'bold', color: colors.text, marginTop: 8 },
+    subtitle: { fontSize: 14, color: colors.textMuted, marginTop: 4 },
+    statusSection: { padding: 16, gap: 12 },
+    statusCard: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, borderLeftWidth: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 3, elevation: 2 },
+    statusRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+    statusLabel: { fontSize: 14, fontWeight: '600', color: colors.textMuted },
+    statusBadge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
+    statusBadgeText: { fontSize: 12, fontWeight: 'bold', color: colors.background },
+    statusDetail: { fontSize: 12, color: colors.textSecondary, marginTop: 4 },
+    weatherLoadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+    weatherText: { fontSize: 16, fontWeight: '700', color: colors.text, marginTop: 8 },
+    weatherAdvice: { fontSize: 13, color: colors.textSecondary, marginTop: 8, lineHeight: 18 },
+    weatherErrorText: { color: colors.danger },
+    locationText: { fontSize: 16, fontWeight: '600', color: colors.text, marginTop: 8 },
+    buttonSection: { paddingHorizontal: 16, paddingBottom: 12, gap: 10 },
+    button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 16, borderRadius: 12, gap: 10 },
+    trackingButton: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 4, elevation: 4 },
+    infoButton: { backgroundColor: colors.surfaceSubtle },
+    warningButton: { backgroundColor: colors.accentSubtle },
+    buttonText: { fontSize: 16, fontWeight: 'bold', color: colors.background },
+    buttonTextSecondary: { fontSize: 16, fontWeight: 'bold', color: colors.accent },
+    buttonTextWarning: { fontSize: 16, fontWeight: 'bold', color: colors.accent },
+    sosSection: { paddingVertical: 24, paddingHorizontal: 16, alignItems: 'center', backgroundColor: colors.surface, marginVertical: 12 },
+    sosWarning: { fontSize: 14, fontWeight: 'bold', color: colors.danger, marginBottom: 16, letterSpacing: 1 },
+    sosButton: { width: 140, height: 140, borderRadius: 70, backgroundColor: colors.danger, justifyContent: 'center', alignItems: 'center', shadowColor: colors.danger, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 8 },
+    sosButtonText: { fontSize: 36, fontWeight: 'bold', color: colors.background, marginTop: 4 },
+    sosButtonSubtext: { fontSize: 10, color: colors.background, marginTop: 2 },
+    infoSection: { paddingHorizontal: 16, paddingVertical: 16, backgroundColor: colors.surface, marginBottom: 24, borderRadius: 12 },
+    infoTitle: { fontSize: 16, fontWeight: 'bold', color: colors.text, marginBottom: 12 },
+    infoText: { fontSize: 13, color: colors.textSecondary, marginBottom: 8, lineHeight: 18 },
+    infoBold: { fontWeight: '600', color: colors.text },
+  });
+}

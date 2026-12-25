@@ -11,16 +11,8 @@ import {
   Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  ACCENT_GOLD,
-  TEXT_PRIMARY,
-  TEXT_MUTED,
-  CHAT_BG,
-  CHAT_PANEL,
-  CHAT_BORDER,
-  CHAT_ONLINE,
-  CHAT_RADIUS_BTN,
-} from '../../theme/designTokens';
+import { CHAT_RADIUS_BTN } from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import UserSearch from '../../components/chat/UserSearch';
 import ChatLoadingSkeleton from '../../components/chat/ChatLoadingSkeleton';
 import { ChatPanel, ChatDialog, MenuRow } from '../../components/chat/ChatPanels';
@@ -69,6 +61,8 @@ export default function PrivateChatScreen({
   activeConversationId?: string | null;
 }) {
   const router = useRouter();
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [showCreateLocal, setShowCreateLocal] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -489,7 +483,7 @@ export default function PrivateChatScreen({
           {isOnline && <View style={styles.onlineIndicator} />}
           {isGroup && (
             <View style={styles.groupBadgeSmall}>
-              <Ionicons name="people" size={9} color={CHAT_BG} />
+              <Ionicons name="people" size={9} color={colors.background} />
             </View>
           )}
         </View>
@@ -580,7 +574,7 @@ export default function PrivateChatScreen({
                   onPress={openCreateGroup}
                   activeOpacity={0.85}
                 >
-                  <Ionicons name="add" size={13} color={CHAT_BG} />
+                  <Ionicons name="add" size={13} color={colors.background} />
                   <Text style={styles.createButtonText}>New Group</Text>
                 </TouchableOpacity>
               </View>
@@ -622,7 +616,7 @@ export default function PrivateChatScreen({
             <Ionicons
               name="chatbubbles-outline"
               size={32}
-              color={TEXT_MUTED}
+              color={colors.textMuted}
               style={{ opacity: 0.35 }}
             />
             <Text style={styles.emptyText}>
@@ -645,8 +639,8 @@ export default function PrivateChatScreen({
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={ACCENT_GOLD}
-            colors={[ACCENT_GOLD]}
+            tintColor={colors.accent}
+            colors={[colors.accent]}
           />
         }
         initialNumToRender={15}
@@ -712,10 +706,11 @@ export default function PrivateChatScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: CHAT_PANEL },
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.surface },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  loadingText: { marginTop: 6, fontSize: 11, color: TEXT_MUTED },
+  loadingText: { marginTop: 6, fontSize: 11, color: colors.textMuted },
 
   headerContainer: {
     paddingTop: Platform.OS === 'ios' ? 4 : 6,
@@ -734,11 +729,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 17,
     fontWeight: '800',
-    color: TEXT_PRIMARY,
+    color: colors.text,
     letterSpacing: -0.3,
     marginBottom: 2,
   },
-  hint: { fontSize: 10, color: TEXT_MUTED, opacity: 0.75 },
+  hint: { fontSize: 10, color: colors.textMuted, opacity: 0.75 },
   createButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -746,9 +741,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: CHAT_RADIUS_BTN,
-    backgroundColor: ACCENT_GOLD,
+    backgroundColor: colors.accent,
   },
-  createButtonText: { fontWeight: '700', fontSize: 11, color: CHAT_BG },
+  createButtonText: { fontWeight: '700', fontSize: 11, color: colors.background },
 
   searchWrapper: { paddingHorizontal: 12, marginBottom: 8 },
 
@@ -759,19 +754,19 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
+    borderColor: colors.border,
   },
   filterChipActive: {
-    backgroundColor: 'rgba(201,169,110,0.12)',
-    borderColor: 'rgba(201,169,110,0.35)',
+    backgroundColor: colors.accentSubtle,
+    borderColor: colors.accentBorder,
   },
-  filterText: { fontSize: 11.5, fontWeight: '600', color: TEXT_MUTED },
-  filterTextActive: { color: ACCENT_GOLD, fontWeight: '700' },
+  filterText: { fontSize: 11.5, fontWeight: '600', color: colors.textMuted },
+  filterTextActive: { color: colors.accent, fontWeight: '700' },
 
   listContent: { paddingTop: 2, paddingBottom: 24 },
-  separator: { height: StyleSheet.hairlineWidth, backgroundColor: CHAT_BORDER, marginLeft: 69 },
+  separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: 69 },
 
   // Flat rows: no card chrome. The active chat gets a gold marker on its edge.
   conversationItem: {
@@ -784,8 +779,8 @@ const styles = StyleSheet.create({
     borderLeftColor: 'transparent',
   },
   conversationItemActive: {
-    backgroundColor: 'rgba(201,169,110,0.10)',
-    borderLeftColor: ACCENT_GOLD,
+    backgroundColor: colors.accentSubtle,
+    borderLeftColor: colors.accent,
   },
   avatarWrap: { position: 'relative', marginRight: 11 },
   avatar: {
@@ -809,9 +804,9 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: CHAT_ONLINE,
+    backgroundColor: colors.success,
     borderWidth: 2,
-    borderColor: CHAT_BG,
+    borderColor: colors.surface,
   },
   groupBadgeSmall: {
     position: 'absolute',
@@ -820,11 +815,11 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: ACCENT_GOLD,
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: CHAT_BG,
+    borderColor: colors.surface,
   },
 
   conversationContent: { flex: 1, minWidth: 0, gap: 3 },
@@ -838,18 +833,18 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13.5,
     fontWeight: '600',
-    color: TEXT_PRIMARY,
+    color: colors.text,
   },
   conversationTitleUnread: { fontWeight: '700' },
   conversationTime: {
     fontSize: 10.5,
-    color: TEXT_MUTED,
+    color: colors.textMuted,
     opacity: 0.7,
     fontWeight: '500',
     fontVariant: ['tabular-nums'],
     letterSpacing: 0.2,
   },
-  conversationTimeUnread: { color: ACCENT_GOLD, opacity: 1, fontWeight: '700' },
+  conversationTimeUnread: { color: colors.accent, opacity: 1, fontWeight: '700' },
   previewRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -859,11 +854,11 @@ const styles = StyleSheet.create({
   conversationPreview: {
     flex: 1,
     fontSize: 12,
-    color: TEXT_MUTED,
+    color: colors.textMuted,
     opacity: 0.8,
   },
   conversationPreviewUnread: {
-    color: 'rgba(255,255,255,0.85)',
+    color: colors.textSecondary,
     opacity: 1,
     fontWeight: '500',
   },
@@ -873,11 +868,11 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: ACCENT_GOLD,
+    backgroundColor: colors.accent,
     paddingHorizontal: 5,
   },
   unreadText: {
-    color: CHAT_BG,
+    color: colors.background,
     fontSize: 10,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
@@ -890,8 +885,8 @@ const styles = StyleSheet.create({
     paddingTop: 60,
     gap: 6,
   },
-  emptyText: { fontSize: 13, fontWeight: '600', color: TEXT_MUTED, marginTop: 6 },
-  emptySubtext: { fontSize: 11, color: TEXT_MUTED, opacity: 0.6 },
+  emptyText: { fontSize: 13, fontWeight: '600', color: colors.textMuted, marginTop: 6 },
+  emptySubtext: { fontSize: 11, color: colors.textMuted, opacity: 0.6 },
 
   errorBanner: {
     marginHorizontal: 14,
@@ -899,11 +894,12 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 10,
     borderRadius: CHAT_RADIUS_BTN,
-    backgroundColor: 'rgba(224,112,112,0.10)',
+    backgroundColor: colors.dangerSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(224,112,112,0.22)',
+    borderColor: colors.dangerBorder,
   },
-  errorText: { color: '#E07070', fontSize: 11, textAlign: 'center' },
+  errorText: { color: colors.danger, fontSize: 11, textAlign: 'center' },
 
 
-});
+  });
+}

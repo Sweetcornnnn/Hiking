@@ -15,13 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import {
-  ACCENT_GOLD,
-  CHAT_BG,
-  CHAT_BORDER,
-  TEXT_MUTED,
-  TEXT_PRIMARY,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import ChatSidebar, { CHAT_SIDEBAR_WIDTH, ChatSidebarTab } from '../../components/chat/ChatSidebar';
 import CreateGroupModal from '../../components/chat/CreateGroupModal';
 import WorldChatScreen from './WorldChatScreen';
@@ -36,6 +30,8 @@ type ActiveConversation = { type: 'private' | 'group'; id: string };
 
 export default function ChatScreen() {
   const router = useRouter();
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const { width } = useWindowDimensions();
 
   const [active, setActive] = useState<ChatSidebarTab>('world');
@@ -137,7 +133,7 @@ export default function ChatScreen() {
                 ) : (
                   <View style={styles.emptyState}>
                     <View style={styles.emptyIconWrap}>
-                      <Ionicons name="chatbubbles-outline" size={44} color={ACCENT_GOLD} />
+                      <Ionicons name="chatbubbles-outline" size={44} color={colors.accent} />
                     </View>
                     <Text style={styles.emptyTitle}>Pick a conversation</Text>
                     <Text style={styles.emptySubtitle}>
@@ -173,15 +169,16 @@ export default function ChatScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, paddingHorizontal: SCREEN_PAD_H, backgroundColor: CHAT_BG },
-  shell: { flex: 1, flexDirection: 'row', backgroundColor: CHAT_BG },
-  main: { flex: 1, minWidth: 0, backgroundColor: CHAT_BG },
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+  screen: { flex: 1, paddingHorizontal: SCREEN_PAD_H, backgroundColor: colors.background },
+  shell: { flex: 1, flexDirection: 'row', backgroundColor: colors.background },
+  main: { flex: 1, minWidth: 0, backgroundColor: colors.background },
 
   split: { flex: 1, flexDirection: 'row' },
-  listPane: { height: '100%', backgroundColor: CHAT_BG },
-  listPaneDivider: { borderRightWidth: 1, borderRightColor: CHAT_BORDER },
-  chatPane: { flex: 1, minWidth: 0, backgroundColor: CHAT_BG },
+  listPane: { height: '100%', backgroundColor: colors.background },
+  listPaneDivider: { borderRightWidth: 1, borderRightColor: colors.border },
+  chatPane: { flex: 1, minWidth: 0, backgroundColor: colors.background },
 
   // Same header metrics as Manager's panel header.
   panelHeader: {
@@ -191,11 +188,11 @@ const styles = StyleSheet.create({
     height: 52,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: CHAT_BORDER,
+    borderBottomColor: colors.border,
   },
   headerText: { flex: 1, minWidth: 0 },
-  panelTitle: { color: TEXT_PRIMARY, fontSize: 14, fontWeight: '700', letterSpacing: -0.1 },
-  panelSubtitle: { color: TEXT_MUTED, fontSize: 10.5, marginTop: 1 },
+  panelTitle: { color: colors.text, fontSize: 14, fontWeight: '700', letterSpacing: -0.1 },
+  panelSubtitle: { color: colors.textMuted, fontSize: 10.5, marginTop: 1 },
 
   // Empty state, same pattern as Manager's.
   emptyState: {
@@ -203,29 +200,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 40,
-    backgroundColor: CHAT_BG,
+    backgroundColor: colors.background,
   },
   emptyIconWrap: {
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: 'rgba(201,169,110,0.08)',
+    backgroundColor: colors.accentSubtle,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.2)',
+    borderColor: colors.accentBorder,
   },
   emptyTitle: {
     fontSize: 20,
     fontWeight: '800',
-    color: TEXT_PRIMARY,
+    color: colors.text,
     marginBottom: 8,
     letterSpacing: -0.3,
   },
   emptySubtitle: {
     fontSize: 13,
-    color: TEXT_MUTED,
+    color: colors.textMuted,
     textAlign: 'center',
     lineHeight: 20,
     maxWidth: 280,
@@ -235,9 +232,10 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 16,
     borderRadius: 10,
-    backgroundColor: 'rgba(201,169,110,0.1)',
+    backgroundColor: colors.accentSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.3)',
+    borderColor: colors.accentBorder,
   },
-  emptyActionText: { color: ACCENT_GOLD, fontSize: 12, fontWeight: '700' },
-});
+  emptyActionText: { color: colors.accent, fontSize: 12, fontWeight: '700' },
+  });
+}

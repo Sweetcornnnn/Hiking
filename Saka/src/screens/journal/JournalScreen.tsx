@@ -13,13 +13,16 @@ import { mountainService, type Mountain } from '../../services/mountainService';
 import { useJournalStore } from '../../store/journalStore';
 import { useProfileCardStore } from '../../store/profileCardStore';
 import type { JournalEntry, JournalImage } from '../../types/journal';
-import { ACCENT_GOLD, BG_CARD, BG_PANEL, BG_SUBTLE, BORDER_DEFAULT, BORDER_GOLD, BORDER_SUBTLE, CHAT_BORDER, CHAT_DANGER, CHAT_PANEL, CHAT_RADIUS_BTN, CHAT_RADIUS_MODAL, CHAT_SUBTLE, RADIUS_BTN, RADIUS_CARD, TEXT_FAINT, TEXT_MUTED, TEXT_PRIMARY } from '../../theme/designTokens';
+import { CHAT_RADIUS_BTN, CHAT_RADIUS_MODAL, RADIUS_BTN, RADIUS_CARD } from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
 type Mode = 'feed' | 'form';
 const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' });
 
 export default function JournalScreen() {
   const router = useRouter();
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
   const isLandscape = winW > winH;
@@ -252,7 +255,7 @@ export default function JournalScreen() {
   const renderStars = (size: number) =>
     [1, 2, 3, 4, 5].map((value) => (
       <TouchableOpacity key={value} onPress={() => setRating(value)} hitSlop={4}>
-        <Ionicons name={value <= rating ? 'star' : 'star-outline'} size={size} color={ACCENT_GOLD} />
+        <Ionicons name={value <= rating ? 'star' : 'star-outline'} size={size} color={colors.accent} />
       </TouchableOpacity>
     ));
 
@@ -272,7 +275,7 @@ export default function JournalScreen() {
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
-              <Ionicons name="chevron-back" size={20} color={ACCENT_GOLD} />
+              <Ionicons name="chevron-back" size={20} color={colors.accent} />
             </TouchableOpacity>
             <View style={styles.headerTextWrap}>
               <Text
@@ -296,7 +299,7 @@ export default function JournalScreen() {
                 accessibilityLabel="Post journal entry"
                 style={[styles.headerSave, isLoading && styles.disabled]}
               >
-                <Ionicons name="book-outline" size={16} color={ACCENT_GOLD} />
+                <Ionicons name="book-outline" size={16} color={colors.accent} />
                 <Text style={styles.headerSaveText}>{isLoading ? 'Posting…' : 'Post'}</Text>
               </TouchableOpacity>
             ) : (
@@ -322,7 +325,7 @@ export default function JournalScreen() {
                   style={[styles.syncButton, isLandscape && styles.syncButtonCompact]}
                   accessibilityRole="button"
                 >
-                  <Ionicons name="sync-outline" size={14} color={ACCENT_GOLD} />
+                  <Ionicons name="sync-outline" size={14} color={colors.accent} />
                   <Text style={styles.syncButtonText}>Retry pending journal sync</Text>
                 </TouchableOpacity>
               )}
@@ -348,7 +351,7 @@ export default function JournalScreen() {
               value={title}
               onChangeText={setTitle}
               placeholder="A day above the clouds"
-              placeholderTextColor={TEXT_FAINT}
+              placeholderTextColor={colors.textFaint}
               style={[styles.input, styles.lsInput]}
             />
             <Text style={[styles.lsLabel, { marginTop: 10 }]}>Your experience</Text>
@@ -356,7 +359,7 @@ export default function JournalScreen() {
               value={content}
               onChangeText={setContent}
               placeholder="What did you notice, feel, or learn on the trail?"
-              placeholderTextColor={TEXT_FAINT}
+              placeholderTextColor={colors.textFaint}
               multiline
               textAlignVertical="top"
               style={[styles.input, styles.lsTextArea]}
@@ -384,7 +387,7 @@ export default function JournalScreen() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoStrip} keyboardShouldPersistTaps="handled">
               {images.length < 6 && (
                 <TouchableOpacity onPress={pickImages} style={styles.addTile} accessibilityRole="button" accessibilityLabel="Add photos">
-                  <Ionicons name="images-outline" size={18} color={ACCENT_GOLD} />
+                  <Ionicons name="images-outline" size={18} color={colors.accent} />
                   <Text style={styles.addTileText}>Add</Text>
                 </TouchableOpacity>
               )}
@@ -398,7 +401,7 @@ export default function JournalScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Remove photo"
                   >
-                    <Ionicons name="close" size={11} color={TEXT_PRIMARY} />
+                    <Ionicons name="close" size={11} color={colors.text} />
                   </TouchableOpacity>
                 </View>
               ))}
@@ -425,7 +428,7 @@ export default function JournalScreen() {
                   <Ionicons
                     name={isPublic ? 'earth-outline' : 'lock-closed-outline'}
                     size={15}
-                    color={isPublic ? ACCENT_GOLD : TEXT_MUTED}
+                    color={isPublic ? colors.accent : colors.textMuted}
                   />
                   <Text style={styles.pillText}>{isPublic ? 'Public' : 'Private'}</Text>
                 </TouchableOpacity>
@@ -441,10 +444,10 @@ export default function JournalScreen() {
       ) : (
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 40 + insets.bottom }]} keyboardShouldPersistTaps="handled">
         <Text style={styles.label}>Title</Text>
-        <TextInput value={title} onChangeText={setTitle} placeholder="A day above the clouds" placeholderTextColor={TEXT_FAINT} style={styles.input} />
+        <TextInput value={title} onChangeText={setTitle} placeholder="A day above the clouds" placeholderTextColor={colors.textFaint} style={styles.input} />
 
         <Text style={styles.label}>Your experience</Text>
-        <TextInput value={content} onChangeText={setContent} placeholder="What did you notice, feel, or learn on the trail?" placeholderTextColor={TEXT_FAINT} multiline textAlignVertical="top" style={[styles.input, styles.textArea]} />
+        <TextInput value={content} onChangeText={setContent} placeholder="What did you notice, feel, or learn on the trail?" placeholderTextColor={colors.textFaint} multiline textAlignVertical="top" style={[styles.input, styles.textArea]} />
 
         <Text style={styles.label}>{preselectedViewpointId ? 'Mountain' : 'Mountain *'}</Text>
         {mountainChips}
@@ -462,7 +465,7 @@ export default function JournalScreen() {
         <View style={styles.rowHeader}>
           <Text style={styles.label}>Photos</Text>
           <TouchableOpacity onPress={pickImages} style={styles.addButton}>
-            <Ionicons name="images-outline" size={15} color={ACCENT_GOLD} />
+            <Ionicons name="images-outline" size={15} color={colors.accent} />
             <Text style={styles.addButtonText}>Add photos</Text>
           </TouchableOpacity>
         </View>
@@ -483,7 +486,7 @@ export default function JournalScreen() {
           <Ionicons
             name={isPublic ? 'earth-outline' : 'lock-closed-outline'}
             size={16}
-            color={isPublic ? ACCENT_GOLD : TEXT_MUTED}
+            color={isPublic ? colors.accent : colors.textMuted}
           />
           <View style={{ flex: 1, marginLeft: 10 }}>
             <Text style={styles.visibilityTitle}>
@@ -505,7 +508,7 @@ export default function JournalScreen() {
           accessibilityLabel="Post journal entry"
           style={[styles.saveButton, isLoading && styles.disabled]}
         >
-          <Ionicons name="book-outline" size={17} color={BG_PANEL} />
+          <Ionicons name="book-outline" size={17} color={colors.background} />
           <Text style={styles.saveText}>{isLoading ? 'Posting...' : 'Post'}</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -562,69 +565,70 @@ export default function JournalScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: BG_PANEL },
-  header: { marginHorizontal: 16, paddingHorizontal: 12, paddingTop: 20, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: BORDER_DEFAULT, marginBottom: 8 },
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
+  header: { marginHorizontal: 16, paddingHorizontal: 12, paddingTop: 20, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.border, marginBottom: 8 },
   headerCompact: { paddingTop: 12, paddingBottom: 6, marginBottom: 4 },
   headerRow: { flexDirection: 'row', alignItems: 'center', minHeight: 40 },
-  headerSave: { minWidth: 64, height: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 18, backgroundColor: BG_SUBTLE, borderWidth: 1, borderColor: BORDER_SUBTLE },
-  headerSaveText: { color: ACCENT_GOLD, fontSize: 12, fontWeight: '700' },
+  headerSave: { minWidth: 64, height: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 18, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.borderSubtle },
+  headerSaveText: { color: colors.accent, fontSize: 12, fontWeight: '700' },
   headerActionPlaceholder: { width: 36, height: 36 },
   headerTextWrap: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2, paddingHorizontal: 6 },
   iconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  title: { color: TEXT_PRIMARY, fontFamily: SERIF, fontSize: 20, textAlign: 'center' },
-  headerTagline: { color: TEXT_MUTED, fontSize: 12, textAlign: 'center' },
-  newEntryButton: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 999, backgroundColor: ACCENT_GOLD },
-  newEntryButtonText: { color: BG_PANEL, fontSize: 12, fontWeight: '800' },
-  feedScreen: { flex: 1, backgroundColor: BG_CARD },
-  feedBanners: { backgroundColor: BG_CARD, paddingBottom: 4 },
+  title: { color: colors.text, fontFamily: SERIF, fontSize: 20, textAlign: 'center' },
+  headerTagline: { color: colors.textMuted, fontSize: 12, textAlign: 'center' },
+  newEntryButton: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 999, backgroundColor: colors.accent },
+  newEntryButtonText: { color: colors.background, fontSize: 12, fontWeight: '800' },
+  feedScreen: { flex: 1, backgroundColor: colors.surface },
+  feedBanners: { backgroundColor: colors.surface, paddingBottom: 4 },
   feedContent: { flex: 1, padding: 20, maxWidth: 680, width: '100%', alignSelf: 'center' },
   feedContentLandscape: { padding: 6, maxWidth: 1400 },
   content: { padding: 24, paddingBottom: 40, maxWidth: 680, width: '100%', alignSelf: 'center' },
-  label: { color: TEXT_MUTED, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8, marginTop: 16 },
-  input: { color: TEXT_PRIMARY, backgroundColor: BG_CARD, borderWidth: 1, borderColor: BORDER_SUBTLE, borderRadius: RADIUS_BTN, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14 },
+  label: { color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8, marginTop: 16 },
+  input: { color: colors.text, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderSubtle, borderRadius: RADIUS_BTN, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14 },
   textArea: { minHeight: 125 },
   rowHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  viewpointBanner: { color: ACCENT_GOLD, fontSize: 10, lineHeight: 15, marginTop: 6 },
+  viewpointBanner: { color: colors.accent, fontSize: 10, lineHeight: 15, marginTop: 6 },
   mountainOptions: { gap: 8, paddingRight: 4 },
-  mountainOption: { borderWidth: 1, borderColor: BORDER_SUBTLE, borderRadius: RADIUS_BTN, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: BG_CARD },
-  mountainOptionSelected: { borderColor: BORDER_GOLD, backgroundColor: BG_SUBTLE },
-  mountainOptionText: { color: TEXT_MUTED, fontSize: 11, fontWeight: '600' },
-  mountainOptionTextSelected: { color: ACCENT_GOLD },
-  addButton: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: BORDER_GOLD, borderRadius: RADIUS_BTN, paddingHorizontal: 10, paddingVertical: 7 },
-  addButtonText: { color: ACCENT_GOLD, fontSize: 10, fontWeight: '700' },
-  helper: { color: TEXT_FAINT, fontSize: 10, lineHeight: 15 },
-  visibilityRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: BG_CARD, borderWidth: 1, borderColor: BORDER_SUBTLE, borderRadius: RADIUS_BTN, paddingHorizontal: 12, paddingVertical: 10 },
-  visibilityTitle: { color: TEXT_PRIMARY, fontSize: 12, fontWeight: '700' },
+  mountainOption: { borderWidth: 1, borderColor: colors.borderSubtle, borderRadius: RADIUS_BTN, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: colors.surface },
+  mountainOptionSelected: { borderColor: colors.accent, backgroundColor: colors.accentSubtle },
+  mountainOptionText: { color: colors.textMuted, fontSize: 11, fontWeight: '600' },
+  mountainOptionTextSelected: { color: colors.accent },
+  addButton: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: colors.accent, borderRadius: RADIUS_BTN, paddingHorizontal: 10, paddingVertical: 7 },
+  addButtonText: { color: colors.accent, fontSize: 10, fontWeight: '700' },
+  helper: { color: colors.textFaint, fontSize: 10, lineHeight: 15 },
+  visibilityRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderSubtle, borderRadius: RADIUS_BTN, paddingHorizontal: 12, paddingVertical: 10 },
+  visibilityTitle: { color: colors.text, fontSize: 12, fontWeight: '700' },
   ratingRow: { flexDirection: 'row', gap: 8 },
-  error: { color: '#E07070', fontSize: 11, marginTop: 16 },
-  syncButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderWidth: 1, borderColor: BORDER_GOLD, borderRadius: RADIUS_BTN, paddingVertical: 10, marginBottom: 14 },
+  error: { color: colors.danger, fontSize: 11, marginTop: 16 },
+  syncButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderWidth: 1, borderColor: colors.accent, borderRadius: RADIUS_BTN, paddingVertical: 10, marginBottom: 14 },
   syncButtonCompact: { paddingVertical: 6, marginBottom: 6 },
-  syncButtonText: { color: ACCENT_GOLD, fontSize: 11, fontWeight: '700' },
-  saveButton: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: ACCENT_GOLD, borderRadius: RADIUS_CARD, paddingVertical: 14, marginTop: 28 },
-  saveText: { color: BG_PANEL, fontSize: 13, fontWeight: '800' },
+  syncButtonText: { color: colors.accent, fontSize: 11, fontWeight: '700' },
+  saveButton: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent, borderRadius: RADIUS_CARD, paddingVertical: 14, marginTop: 28 },
+  saveText: { color: colors.background, fontSize: 13, fontWeight: '800' },
   disabled: { opacity: 0.55 },
   // ── landscape, no-scroll layout ──
   lsBody: { flex: 1, flexDirection: 'row', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, gap: 14 },
   lsLeft: { flex: 1.15 },
-  lsDivider: { width: 1, backgroundColor: BORDER_DEFAULT },
+  lsDivider: { width: 1, backgroundColor: colors.border },
   lsRight: { flex: 1 },
   lsRightContent: { paddingBottom: 4 },
-  lsLabel: { color: TEXT_MUTED, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 5 },
-  lsHelper: { color: TEXT_FAINT, fontSize: 10, lineHeight: 14, marginTop: 5 },
+  lsLabel: { color: colors.textMuted, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 5 },
+  lsHelper: { color: colors.textFaint, fontSize: 10, lineHeight: 14, marginTop: 5 },
   lsInput: { paddingVertical: 8 },
   lsTextArea: { flex: 1, minHeight: 60 },
   lsRow: { flexDirection: 'row', gap: 12 },
   lsCol: { flex: 1 },
   photoStrip: { alignItems: 'center', gap: 8, paddingTop: 6, paddingRight: 6 },
-  addTile: { width: 52, height: 52, borderRadius: RADIUS_BTN, borderWidth: 1, borderStyle: 'dashed', borderColor: BORDER_GOLD, alignItems: 'center', justifyContent: 'center', gap: 1 },
-  addTileText: { color: ACCENT_GOLD, fontSize: 9, fontWeight: '700' },
+  addTile: { width: 52, height: 52, borderRadius: RADIUS_BTN, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.accent, alignItems: 'center', justifyContent: 'center', gap: 1 },
+  addTileText: { color: colors.accent, fontSize: 9, fontWeight: '700' },
   thumb: { width: 52, height: 52 },
-  thumbImg: { width: 52, height: 52, borderRadius: RADIUS_BTN, backgroundColor: BG_SUBTLE },
-  thumbRemove: { position: 'absolute', top: -5, right: -5, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(8,13,20,0.92)', borderWidth: 1, borderColor: BORDER_DEFAULT },
+  thumbImg: { width: 52, height: 52, borderRadius: RADIUS_BTN, backgroundColor: colors.surfaceSubtle },
+  thumbRemove: { position: 'absolute', top: -5, right: -5, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   photoHint: { width: 170, marginTop: 0 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: BG_CARD, borderWidth: 1, borderColor: BORDER_SUBTLE, borderRadius: RADIUS_BTN, paddingHorizontal: 12, paddingVertical: 8, alignSelf: 'flex-start' },
-  pillText: { color: TEXT_PRIMARY, fontSize: 12, fontWeight: '700' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderSubtle, borderRadius: RADIUS_BTN, paddingHorizontal: 12, paddingVertical: 8, alignSelf: 'flex-start' },
+  pillText: { color: colors.text, fontSize: 12, fontWeight: '700' },
   noticeBackdrop: {
     flex: 1,
     alignItems: 'center',
@@ -637,11 +641,11 @@ const styles = StyleSheet.create({
     padding: 20,
     borderRadius: CHAT_RADIUS_MODAL,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
-    backgroundColor: CHAT_PANEL,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
-  noticeTitle: { color: TEXT_PRIMARY, fontSize: 16, fontWeight: '700', textAlign: 'center' },
-  noticeText: { color: TEXT_MUTED, fontSize: 12, textAlign: 'center', lineHeight: 18, marginTop: 8 },
+  noticeTitle: { color: colors.text, fontSize: 16, fontWeight: '700', textAlign: 'center' },
+  noticeText: { color: colors.textMuted, fontSize: 12, textAlign: 'center', lineHeight: 18, marginTop: 8 },
   confirmActions: {
     flexDirection: 'row',
     gap: 10,
@@ -653,16 +657,17 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: CHAT_RADIUS_BTN,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
-    backgroundColor: CHAT_SUBTLE,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceSubtle,
   },
-  cancelNoticeButtonText: { color: TEXT_PRIMARY, fontSize: 12, fontWeight: '700' },
+  cancelNoticeButtonText: { color: colors.text, fontSize: 12, fontWeight: '700' },
   destructiveNoticeButton: {
     flex: 1,
     alignItems: 'center',
     paddingVertical: 10,
     borderRadius: CHAT_RADIUS_BTN,
-    backgroundColor: CHAT_DANGER,
+    backgroundColor: colors.danger,
   },
   destructiveNoticeButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
-});
+  });
+}

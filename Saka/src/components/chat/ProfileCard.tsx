@@ -19,17 +19,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../ModalScrim';
-import {
-  ACCENT_GOLD,
-  TEXT_PRIMARY,
-  TEXT_MUTED,
-  CHAT_BG,
-  CHAT_BORDER,
-  CHAT_DANGER,
-  CHAT_OFFLINE,
-  CHAT_ONLINE,
-  CHAT_PANEL,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import { getAvatarColor, getInitials } from '../../utils/colors';
 import { supabase } from '../../lib/supabase';
 import { mountainService } from '../../services/mountainService';
@@ -73,6 +63,8 @@ export default function ProfileCard({
   onClose: () => void;
   onMessagePress?: (userId: string) => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -228,12 +220,12 @@ export default function ProfileCard({
         >
           {loading ? (
             <View style={styles.center}>
-              <ActivityIndicator size="small" color={ACCENT_GOLD} />
+              <ActivityIndicator size="small" color={colors.accent} />
             </View>
           ) : error ? (
             <View style={styles.center}>
-              <Ionicons name="alert-circle-outline" size={24} color={CHAT_DANGER} />
-              <Text style={[styles.stateText, { color: CHAT_DANGER }]}>{error}</Text>
+              <Ionicons name="alert-circle-outline" size={24} color={colors.danger} />
+              <Text style={[styles.stateText, { color: colors.danger }]}>{error}</Text>
               <TouchableOpacity onPress={onClose} style={styles.stateBtn} activeOpacity={0.8}>
                 <Text style={styles.stateBtnText}>Close</Text>
               </TouchableOpacity>
@@ -273,7 +265,7 @@ export default function ProfileCard({
                     <View
                       style={[
                         styles.presenceDot,
-                        { backgroundColor: isOnline ? CHAT_ONLINE : CHAT_OFFLINE },
+                        { backgroundColor: isOnline ? colors.success : colors.textFaint },
                       ]}
                     />
                     <Text style={styles.presenceText} numberOfLines={1}>
@@ -296,7 +288,7 @@ export default function ProfileCard({
                     accessibilityRole="button"
                     accessibilityLabel={`Message ${name}`}
                   >
-                    <Ionicons name="chatbubble" size={13} color={CHAT_BG} />
+                    <Ionicons name="chatbubble" size={13} color={colors.background} />
                     <Text style={styles.messageBtnText}>Message</Text>
                   </Pressable>
                 ) : null}
@@ -314,7 +306,7 @@ export default function ProfileCard({
                     accessibilityRole="button"
                     accessibilityLabel="Close profile"
                   >
-                    <Ionicons name="close" size={14} color={TEXT_MUTED} />
+                    <Ionicons name="close" size={14} color={colors.textMuted} />
                   </TouchableOpacity>
                 </View>
 
@@ -340,36 +332,37 @@ export default function ProfileCard({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   card: {
-    backgroundColor: CHAT_BG,
+    backgroundColor: colors.background,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
+    borderColor: colors.border,
     overflow: 'hidden',
   },
   inner: { flex: 1, flexDirection: 'row' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 },
-  stateText: { fontSize: 12, color: TEXT_MUTED, textAlign: 'center' },
+  stateText: { fontSize: 12, color: colors.textMuted, textAlign: 'center' },
   stateBtn: {
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 9,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: colors.border,
   },
-  stateBtnText: { color: TEXT_PRIMARY, fontSize: 12, fontWeight: '700' },
+  stateBtnText: { color: colors.text, fontSize: 12, fontWeight: '700' },
 
   // Identity
   left: {
     paddingHorizontal: 12,
     paddingTop: 14,
     paddingBottom: 12,
-    backgroundColor: CHAT_PANEL,
+    backgroundColor: colors.surface,
     borderRightWidth: 1,
-    borderRightColor: CHAT_BORDER,
+    borderRightColor: colors.border,
   },
   leftScroll: { flex: 1, minHeight: 0 },
   leftContent: { alignItems: 'center', paddingBottom: 8 },
@@ -386,24 +379,24 @@ const styles = StyleSheet.create({
   avatarText: { color: '#fff', fontSize: 17, fontWeight: '700' },
 
   name: {
-    color: TEXT_PRIMARY,
+    color: colors.text,
     fontSize: 14,
     lineHeight: 18,
     fontWeight: '700',
     textAlign: 'center',
   },
-  handle: { color: TEXT_MUTED, fontSize: 11, marginTop: 1 },
+  handle: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
   presenceRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 5 },
   presenceDot: { width: 6, height: 6, borderRadius: 3 },
-  presenceText: { color: TEXT_MUTED, fontSize: 11.5, flexShrink: 1 },
+  presenceText: { color: colors.textMuted, fontSize: 11.5, flexShrink: 1 },
   bio: {
-    color: 'rgba(255,255,255,0.66)',
+    color: colors.textSecondary,
     fontSize: 11.5,
     lineHeight: 16,
     textAlign: 'center',
     marginTop: 8,
   },
-  stats: { color: 'rgba(255,255,255,0.45)', fontSize: 11, marginTop: 8, textAlign: 'center' },
+  stats: { color: colors.textMuted, fontSize: 11, marginTop: 8, textAlign: 'center' },
 
   messageBtn: {
     flexDirection: 'row',
@@ -412,9 +405,9 @@ const styles = StyleSheet.create({
     gap: 6,
     height: 34,
     borderRadius: 10,
-    backgroundColor: ACCENT_GOLD,
+    backgroundColor: colors.accent,
   },
-  messageBtnText: { color: CHAT_BG, fontSize: 12.5, fontWeight: '800' },
+  messageBtnText: { color: colors.background, fontSize: 12.5, fontWeight: '800' },
 
   // Showcase
   right: { flex: 1, minWidth: 0, paddingHorizontal: 12, paddingBottom: 12 },
@@ -424,14 +417,15 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     height: 40,
   },
-  rightTitle: { color: TEXT_PRIMARY, fontSize: 12.5, fontWeight: '700' },
+  rightTitle: { color: colors.text, fontSize: 12.5, fontWeight: '700' },
   closeBtn: {
     width: 26,
     height: 26,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: colors.surfaceSubtle,
   },
   showcase: { flex: 1, minHeight: 0 },
-});
+  });
+}

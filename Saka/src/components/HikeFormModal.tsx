@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -26,11 +26,7 @@ import {
   formatDisplayDate,
   formatDisplayTime,
 } from './PickerModals';
-
-const GOLD = '#C9A96E';
-const NAVY = '#0E1520';
-const ICON_GOLD = 'rgba(201,169,110,0.55)';
-const PLACEHOLDER = 'rgba(255,255,255,0.22)';
+import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 
 const isValidPhilippineMobile = (phone: string) => {
   const digits = phone.replace(/\D/g, '');
@@ -130,6 +126,8 @@ export default function HikeFormModal({
   mountainId,
   onSaved,
 }: HikeFormModalProps) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { createHike, updateHike, isLoading } = useHikesStore();
   const { width, height } = useWindowDimensions();
   const cardWidth = Math.min(480, width - 40);
@@ -315,7 +313,7 @@ export default function HikeFormModal({
           {/* Header */}
           <View style={styles.modalHeader}>
             <View style={styles.headerBadge}>
-              <Ionicons name="calendar-outline" size={14} color={GOLD} />
+              <Ionicons name="calendar-outline" size={14} color={colors.accent} />
             </View>
             <View style={styles.headerText}>
               <Text style={styles.modalTitle}>{editingHike ? 'Edit Hike' : 'New Hike'}</Text>
@@ -333,7 +331,7 @@ export default function HikeFormModal({
               <Ionicons
                 name={editingHike ? 'save-outline' : 'add-circle-outline'}
                 size={15}
-                color={isLoading ? 'rgba(255,255,255,0.4)' : NAVY}
+                color={isLoading ? colors.textFaint : colors.background}
               />
               <Text style={[styles.headerSaveText, isLoading && styles.headerSaveTextDisabled]}>
                 {isLoading ? 'Saving…' : editingHike ? 'Update Hike' : 'Schedule Hike'}
@@ -361,7 +359,7 @@ export default function HikeFormModal({
                     accessibilityLabel="Important: get home on time"
                     style={styles.infoBtn}
                   >
-                    <Ionicons name="information-circle" size={14} color={GOLD} />
+                    <Ionicons name="information-circle" size={14} color={colors.accent} />
                   </TouchableOpacity>
                 </View>
                 <View style={styles.timeRow}>
@@ -375,7 +373,7 @@ export default function HikeFormModal({
                       {formatDisplayTime(formData.start_time) || 'Set'}
                     </Text>
                   </TouchableOpacity>
-                  <Ionicons name="arrow-forward" size={12} color="rgba(255,255,255,0.25)" />
+                  <Ionicons name="arrow-forward" size={12} color={colors.textFaint} />
                   <TouchableOpacity
                     activeOpacity={0.8}
                     style={[styles.inputWrap, styles.timeInput]}
@@ -401,7 +399,7 @@ export default function HikeFormModal({
                   style={styles.inputWrap}
                   onPress={() => openOverlay('endDate')}
                 >
-                  <Ionicons name="calendar-outline" size={14} color={ICON_GOLD} style={styles.inputIcon} />
+                  <Ionicons name="calendar-outline" size={14} color={colors.accent} style={styles.inputIcon} />
                   <Text
                     style={[styles.input, styles.dateText]}
                     numberOfLines={1}
@@ -413,10 +411,10 @@ export default function HikeFormModal({
                       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                       onPress={() => setFormData({ ...formData, end_date: '' })}
                     >
-                      <Ionicons name="close-circle" size={16} color="rgba(255,255,255,0.35)" />
+                      <Ionicons name="close-circle" size={16} color={colors.textMuted} />
                     </TouchableOpacity>
                   ) : (
-                    <Ionicons name="chevron-down" size={14} color="rgba(255,255,255,0.3)" />
+                    <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
                   )}
                 </TouchableOpacity>
               </View>
@@ -430,7 +428,7 @@ export default function HikeFormModal({
                   style={styles.inputWrap}
                   onTouchStartCapture={() => markTextFieldTouched('tagalongs')}
                 >
-                  <Ionicons name="people-outline" size={14} color={ICON_GOLD} style={styles.inputIcon} />
+                  <Ionicons name="people-outline" size={14} color={colors.accent} style={styles.inputIcon} />
                   <TextInput
                     ref={(ref) => { textFieldRefs.current.tagalongs = ref; }}
                     style={styles.input}
@@ -439,7 +437,7 @@ export default function HikeFormModal({
                     onFocus={() => preserveTextFieldFocus('tagalongs')}
                     keyboardType="number-pad"
                     placeholder="Number of tagalongs"
-                    placeholderTextColor={PLACEHOLDER}
+                    placeholderTextColor={colors.textFaint}
                   />
                 </View>
               </View>
@@ -457,7 +455,7 @@ export default function HikeFormModal({
                       : undefined,
                   ]}
                 >
-                  <Ionicons name="call-outline" size={14} color="rgba(110,175,138,0.7)" style={styles.inputIcon} />
+                  <Ionicons name="call-outline" size={14} color={colors.success} style={styles.inputIcon} />
                   <TextInput
                     ref={(ref) => { textFieldRefs.current.contact_number = ref; }}
                     style={styles.input}
@@ -471,7 +469,7 @@ export default function HikeFormModal({
                     onFocus={() => preserveTextFieldFocus('contact_number')}
                     keyboardType="phone-pad"
                     placeholder="Your contact number"
-                    placeholderTextColor={PLACEHOLDER}
+                    placeholderTextColor={colors.textFaint}
                     accessibilityLabel="Your contact number"
                   />
                 </View>
@@ -493,7 +491,7 @@ export default function HikeFormModal({
                   style={[styles.inputWrap, styles.emergencyContactInput]}
                   onTouchStartCapture={() => markTextFieldTouched('emergency_contact_name')}
                 >
-                    <Ionicons name="person-outline" size={14} color="rgba(224,112,112,0.75)" style={styles.inputIcon} />
+                    <Ionicons name="person-outline" size={14} color={colors.danger} style={styles.inputIcon} />
                     <TextInput
                   ref={(ref) => { textFieldRefs.current.emergency_contact_name = ref; }}
                     style={styles.input}
@@ -503,7 +501,7 @@ export default function HikeFormModal({
                     }
                     onFocus={() => preserveTextFieldFocus('emergency_contact_name')}
                     placeholder="Contact Name"
-                    placeholderTextColor={PLACEHOLDER}
+                    placeholderTextColor={colors.textFaint}
                     accessibilityLabel="Emergency contact name"
                   />
                 </View>
@@ -519,7 +517,7 @@ export default function HikeFormModal({
                         : undefined,
                     ]}
                   >
-                    <Ionicons name="call-outline" size={14} color="rgba(224,112,112,0.75)" style={styles.inputIcon} />
+                    <Ionicons name="call-outline" size={14} color={colors.danger} style={styles.inputIcon} />
                     <TextInput
                       ref={(ref) => { textFieldRefs.current.emergency_contact_number = ref; }}
                       style={styles.input}
@@ -533,7 +531,7 @@ export default function HikeFormModal({
                       onFocus={() => preserveTextFieldFocus('emergency_contact_number')}
                       keyboardType="phone-pad"
                       placeholder="Contact Number"
-                      placeholderTextColor={PLACEHOLDER}
+                      placeholderTextColor={colors.textFaint}
                       accessibilityLabel="Emergency contact phone number"
                     />
                   </View>
@@ -561,7 +559,7 @@ export default function HikeFormModal({
             <Pressable style={StyleSheet.absoluteFill} onPress={closeOverlay} />
             <View style={styles.popupCard}>
               <View style={styles.warnBadge}>
-                <Ionicons name="alert-circle" size={26} color={GOLD} />
+                <Ionicons name="alert-circle" size={26} color={colors.accent} />
               </View>
               <Text style={styles.popupTitle}>Get home on time</Text>
               <Text style={styles.popupBody}>
@@ -615,228 +613,128 @@ export default function HikeFormModal({
   );
 }
 
-const styles = StyleSheet.create({
-  modalOverlay: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  modalCard: {
-    width: '100%',
-    maxWidth: 480,
-    backgroundColor: NAVY,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.35,
-    shadowRadius: 16,
-    elevation: 10,
-  },
-
-  /* Header */
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingBottom: 10,
-    marginBottom: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255,255,255,0.1)',
-  },
-  headerBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(201,169,110,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.25)',
-  },
-  headerText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  headerSaveBtn: {
-    minHeight: 34,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    borderRadius: 9,
-    backgroundColor: GOLD,
-  },
-  headerSaveBtnDisabled: { backgroundColor: 'rgba(201,169,110,0.3)' },
-  headerSaveText: { color: NAVY, fontWeight: '700', fontSize: 11 },
-  headerSaveTextDisabled: { color: 'rgba(14,21,32,0.5)' },
-  modalTitle: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  modalSubtitle: {
-    color: 'rgba(201,169,110,0.8)',
-    fontSize: 10,
-    marginTop: 1,
-  },
-
-  /* Body / grid */
-  bodyScroll: {
-    flexGrow: 0,
-    flexShrink: 1,
-  },
-  modalBody: {
-    paddingBottom: 2,
-  },
-  row: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 10,
-  },
-  rowStacked: {
-    flexDirection: 'column',
-    gap: 10,
-  },
-  cell: {
-    flex: 1,
-  },
-  cellLast: {
-    flex: 0,
-  },
-  labelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginBottom: 4,
-  },
-  fieldGroupLabel: {
-    color: 'rgba(255,255,255,0.45)',
-    fontSize: 9,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.7,
-    marginBottom: 4,
-  },
-  endDateLabel: { marginBottom: 9 },
-  infoBtn: {
-    marginBottom: 4,
-    marginTop: -1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  timeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  timeInput: {
-    flex: 1,
-  },
-  inputWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 34,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.09)',
-    paddingHorizontal: 9,
-  },
-  inputWrapValid: { borderColor: 'rgba(95,190,135,0.8)' },
-  inputWrapInvalid: {
-    borderColor: '#E07070',
-    shadowColor: '#E07070',
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
-  },
-  emergencyContactRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  emergencyContactInput: { flex: .9, minWidth: 0 },
-  emergencyNumberCell: { flex: 1, minWidth: 0 },
-  inputIcon: {
-    marginRight: 6,
-  },
-  inputPrefix: {
-    color: 'rgba(201,169,110,0.7)',
-    fontSize: 9,
-    fontWeight: '600',
-    marginRight: 5,
-  },
-  input: {
-    flex: 1,
-    paddingVertical: 6,
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  phoneValid: { color: '#78D49A', fontSize: 9, marginTop: 4 },
-  phoneInvalid: { color: '#F08A8A', fontSize: 9, marginTop: 4 },
-  timeValue: {
-    flex: 1,
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  dateText: {
-    paddingVertical: 0,
-  },
-  /* Info popup */
-  popupLayer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-    backgroundColor: 'rgba(5,9,14,0.6)',
-  },
-  popupCard: {
-    width: '100%',
-    maxWidth: 300,
-    backgroundColor: '#131C2A',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.3)',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  warnBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(201,169,110,0.14)',
-    marginBottom: 8,
-  },
-  popupTitle: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 6,
-  },
-  popupBody: {
-    color: 'rgba(255,255,255,0.7)',
-    fontSize: 12,
-    lineHeight: 17,
-    textAlign: 'center',
-    marginBottom: 12,
-  },
-  popupBtn: {
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: GOLD,
-  },
-  popupBtnText: {
-    color: NAVY,
-    fontWeight: '700',
-    fontSize: 12,
-  },
-});
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    modalOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 },
+    modalCard: {
+      width: '100%',
+      maxWidth: 480,
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      paddingHorizontal: 16,
+      paddingTop: 14,
+      paddingBottom: 14,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.35,
+      shadowRadius: 16,
+      elevation: 10,
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingBottom: 10,
+      marginBottom: 10,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.borderSubtle,
+    },
+    headerBadge: {
+      width: 28,
+      height: 28,
+      borderRadius: 8,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.accentSubtle,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+    },
+    headerText: { flex: 1, minWidth: 0 },
+    headerSaveBtn: {
+      minHeight: 34,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 5,
+      paddingHorizontal: 10,
+      borderRadius: 9,
+      backgroundColor: colors.accent,
+    },
+    headerSaveBtnDisabled: { backgroundColor: colors.accentSubtle },
+    headerSaveText: { color: colors.background, fontWeight: '700', fontSize: 11 },
+    headerSaveTextDisabled: { color: colors.textMuted },
+    modalTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
+    modalSubtitle: { color: colors.accent, fontSize: 10, marginTop: 1 },
+    bodyScroll: { flexGrow: 0, flexShrink: 1 },
+    modalBody: { paddingBottom: 2 },
+    row: { flexDirection: 'row', gap: 10, marginBottom: 10 },
+    rowStacked: { flexDirection: 'column', gap: 10 },
+    cell: { flex: 1 },
+    cellLast: { flex: 0 },
+    labelRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 },
+    fieldGroupLabel: {
+      color: colors.textMuted,
+      fontSize: 9,
+      fontWeight: '600',
+      textTransform: 'uppercase',
+      letterSpacing: 0.7,
+      marginBottom: 4,
+    },
+    endDateLabel: { marginBottom: 9 },
+    infoBtn: { marginBottom: 4, marginTop: -1, alignItems: 'center', justifyContent: 'center' },
+    timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    timeInput: { flex: 1 },
+    inputWrap: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      minHeight: 34,
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: 9,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 9,
+    },
+    inputWrapValid: { borderColor: colors.successBorder },
+    inputWrapInvalid: {
+      borderColor: colors.danger,
+      shadowColor: colors.danger,
+      shadowOpacity: 0.35,
+      shadowRadius: 4,
+    },
+    emergencyContactRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+    emergencyContactInput: { flex: 0.9, minWidth: 0 },
+    emergencyNumberCell: { flex: 1, minWidth: 0 },
+    inputIcon: { marginRight: 6 },
+    inputPrefix: { color: colors.accent, fontSize: 9, fontWeight: '600', marginRight: 5 },
+    input: { flex: 1, paddingVertical: 6, color: colors.text, fontSize: 12, fontWeight: '500' },
+    phoneValid: { color: colors.success, fontSize: 9, marginTop: 4 },
+    phoneInvalid: { color: colors.danger, fontSize: 9, marginTop: 4 },
+    timeValue: { flex: 1, color: colors.text, fontSize: 12, fontWeight: '500' },
+    dateText: { paddingVertical: 0 },
+    popupLayer: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 20,
+      backgroundColor: 'rgba(5,9,14,0.6)',
+    },
+    popupCard: {
+      width: '100%',
+      maxWidth: 300,
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      alignItems: 'center',
+    },
+    warnBadge: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentSubtle, marginBottom: 8 },
+    popupTitle: { color: colors.text, fontSize: 14, fontWeight: '700', marginBottom: 6 },
+    popupBody: { color: colors.textSecondary, fontSize: 12, lineHeight: 17, textAlign: 'center', marginBottom: 12 },
+    popupBtn: { alignSelf: 'stretch', alignItems: 'center', paddingVertical: 8, borderRadius: 10, backgroundColor: colors.accent },
+    popupBtnText: { color: colors.background, fontWeight: '700', fontSize: 12 },
+  });
+}

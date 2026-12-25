@@ -11,15 +11,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  TEXT_PRIMARY,
-  TEXT_MUTED,
-  ACCENT_GOLD,
-  BG_CARD,
-  CHAT_BORDER,
   CHAT_RADIUS_BTN,
   CHAT_RADIUS_CARD,
-  CHAT_BG,
 } from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import { supabase } from '../../lib/supabase';
 import { getAvatarColor, getInitials } from '../../utils/colors';
 
@@ -30,6 +25,8 @@ export default function UserSearch({
   onSelect: (u: any) => void;
   buttonLabel?: string;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [q, setQ] = useState('');
   const [results, setResults] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -83,19 +80,19 @@ export default function UserSearch({
   return (
     <View style={styles.container}>
       <View style={[styles.searchBar, focused && styles.searchBarFocused]}>
-        <Ionicons name="search-outline" size={16} color={TEXT_MUTED} />
+        <Ionicons name="search-outline" size={16} color={colors.textMuted} />
         <TextInput
           placeholder="Search by name…"
-          placeholderTextColor="rgba(255,255,255,0.28)"
+          placeholderTextColor={colors.textFaint}
           value={q}
           onChangeText={setQ}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          style={[styles.input, { color: TEXT_PRIMARY }]}
+          style={[styles.input, { color: colors.text }]}
           returnKeyType="search"
         />
         {loading ? (
-          <ActivityIndicator size="small" color={TEXT_MUTED} />
+          <ActivityIndicator size="small" color={colors.textMuted} />
         ) : q.length > 0 ? (
           <TouchableOpacity
             onPress={() => {
@@ -104,7 +101,7 @@ export default function UserSearch({
             }}
             hitSlop={6}
           >
-            <Ionicons name="close-circle" size={15} color="rgba(255,255,255,0.3)" />
+            <Ionicons name="close-circle" size={15} color={colors.textFaint} />
           </TouchableOpacity>
         ) : null}
       </View>
@@ -148,7 +145,7 @@ export default function UserSearch({
                   onPress={() => handleSelect(item)}
                   activeOpacity={0.85}
                 >
-                  <Ionicons name={buttonIcon} size={13} color={CHAT_BG} />
+                  <Ionicons name={buttonIcon} size={13} color={colors.background} />
                   <Text style={styles.addText}>{buttonLabel}</Text>
                 </TouchableOpacity>
               </View>
@@ -162,36 +159,37 @@ export default function UserSearch({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   container: { paddingVertical: 2 },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: colors.surfaceSubtle,
     borderRadius: CHAT_RADIUS_BTN,
     paddingHorizontal: 12,
     height: 40,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: colors.borderSubtle,
     gap: 8,
   },
   searchBarFocused: {
-    borderColor: 'rgba(201,169,110,0.45)',
+    borderColor: colors.accentBorder,
   },
   input: { flex: 1, paddingVertical: 6, fontSize: 13.5 },
   resultsCard: {
     marginTop: 8,
-    backgroundColor: BG_CARD,
+    backgroundColor: colors.surface,
     borderRadius: CHAT_RADIUS_CARD,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
+    borderColor: colors.border,
     overflow: 'hidden',
     maxHeight: 200,
   },
   resultsList: { maxHeight: 200 },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: CHAT_BORDER,
+    backgroundColor: colors.border,
     marginLeft: 60,
   },
   row: {
@@ -212,16 +210,17 @@ const styles = StyleSheet.create({
   },
   avatarText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   userInfo: { flex: 1, minWidth: 0 },
-  name: { fontSize: 13.5, fontWeight: '600', color: TEXT_PRIMARY },
-  handle: { fontSize: 11.5, color: TEXT_MUTED, marginTop: 1 },
+  name: { fontSize: 13.5, fontWeight: '600', color: colors.text },
+  handle: { fontSize: 11.5, color: colors.textMuted, marginTop: 1 },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: ACCENT_GOLD,
+    backgroundColor: colors.accent,
     paddingHorizontal: 12,
     height: 32,
     borderRadius: CHAT_RADIUS_BTN,
   },
-  addText: { color: CHAT_BG, fontSize: 12, fontWeight: '700' },
-});
+  addText: { color: colors.background, fontSize: 12, fontWeight: '700' },
+  });
+}

@@ -10,15 +10,18 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FULLSCREEN_MODAL_PROPS, ModalScrim } from './ModalScrim';
+import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 
 /* ------------------------------------------------------------------ */
 /* Shared styled pickers: DatePickerModal (calendar) + TimePickerModal */
 /* Used by HikeFormModal and OrgCreateEvent so both look identical.    */
 /* ------------------------------------------------------------------ */
 
-const GOLD = '#C9A96E';
-const NAVY = '#0E1520';
-const CARD = '#131C2A';
+function usePickerTheme() {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}
 
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -102,6 +105,7 @@ interface DatePickerModalProps {
 }
 
 export function DatePickerModal(props: DatePickerModalProps) {
+  const { styles } = usePickerTheme();
   const { visible, onClose } = props;
   return (
     <Modal
@@ -130,6 +134,7 @@ function CalendarCard({
   onClear,
   onClose,
 }: DatePickerModalProps) {
+  const { colors, styles } = usePickerTheme();
   const { height } = useWindowDimensions();
   const cellHeight = Math.max(22, Math.min(28, Math.floor((height - 170) / 6)));
   const dotSize = Math.min(cellHeight - 2, 26);
@@ -174,7 +179,7 @@ function CalendarCard({
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={[styles.calNavBtn, !canGoPrev && styles.calNavBtnDisabled]}
         >
-          <Ionicons name="chevron-back" size={16} color={GOLD} />
+          <Ionicons name="chevron-back" size={16} color={colors.accent} />
         </TouchableOpacity>
         <View style={styles.calTitleWrap}>
           <Text style={styles.calTitle}>
@@ -187,7 +192,7 @@ function CalendarCard({
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={styles.calNavBtn}
         >
-          <Ionicons name="chevron-forward" size={16} color={GOLD} />
+          <Ionicons name="chevron-forward" size={16} color={colors.accent} />
         </TouchableOpacity>
       </View>
 
@@ -284,6 +289,7 @@ const HOURS = Array.from({ length: 12 }, (_, i) => i + 1);
 const MINUTES = Array.from({ length: 12 }, (_, i) => i * 5);
 
 export function TimePickerModal(props: TimePickerModalProps) {
+  const { styles } = usePickerTheme();
   const { visible, onClose } = props;
   return (
     <Modal
@@ -310,6 +316,7 @@ function TimeChip({
   active: boolean;
   onPress: () => void;
 }) {
+  const { styles } = usePickerTheme();
   return (
     <TouchableOpacity
       activeOpacity={0.8}
@@ -322,6 +329,7 @@ function TimeChip({
 }
 
 function TimeCard({ title = 'Select time', value, onSelect, onClose }: TimePickerModalProps) {
+  const { styles } = usePickerTheme();
   const { width } = useWindowDimensions();
   const sideBySide = width >= 560; // landscape / wide: hours and minutes side by side
   const [t, setT] = useState(() => parseTime(value));
@@ -411,240 +419,124 @@ function TimeCard({ title = 'Select time', value, onSelect, onClose }: TimePicke
 
 /* ============================== styles ============================= */
 
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-  },
-  card: {
-    width: '100%',
-    backgroundColor: CARD,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.3)',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  calendarCard: {
-    maxWidth: 280,
-  },
-
-  /* shared footer buttons */
-  footerRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 8,
-  },
-  ghostBtn: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 8,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.35)',
-  },
-  ghostText: {
-    color: GOLD,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  closeBtn: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 8,
-    borderRadius: 9,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-  },
-  closeText: {
-    color: 'rgba(255,255,255,0.7)',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  setBtn: {
-    flex: 1.4,
-    alignItems: 'center',
-    paddingVertical: 8,
-    borderRadius: 9,
-    backgroundColor: GOLD,
-  },
-  setText: {
-    color: NAVY,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-
-  /* calendar */
-  calHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  calNavBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(201,169,110,0.1)',
-  },
-  calNavBtnDisabled: {
-    opacity: 0.25,
-  },
-  calTitleWrap: {
-    alignItems: 'center',
-  },
-  calTitle: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  calSub: {
-    color: 'rgba(201,169,110,0.7)',
-    fontSize: 10,
-    marginTop: 1,
-  },
-  calWeekRow: {
-    flexDirection: 'row',
-    marginBottom: 2,
-  },
-  calWeekday: {
-    flex: 1,
-    textAlign: 'center',
-    color: 'rgba(255,255,255,0.3)',
-    fontSize: 10,
-    fontWeight: '600',
-  },
-  calWeek: {
-    flexDirection: 'row',
-  },
-  calCell: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  calCellInRange: {
-    backgroundColor: 'rgba(201,169,110,0.14)',
-  },
-  calDayStart: {
-    borderWidth: 1,
-    borderColor: GOLD,
-  },
-  calDaySelected: {
-    backgroundColor: GOLD,
-  },
-  calDayText: {
-    color: 'rgba(255,255,255,0.85)',
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  calDayTextToday: {
-    color: GOLD,
-    fontWeight: '700',
-  },
-  calDayTextDisabled: {
-    color: 'rgba(255,255,255,0.18)',
-  },
-  calDayTextStart: {
-    color: GOLD,
-    fontWeight: '700',
-  },
-  calDayTextSelected: {
-    color: NAVY,
-    fontWeight: '700',
-  },
-
-  /* time picker */
-  timeHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  calSubLeft: {
-    color: 'rgba(201,169,110,0.75)',
-    fontSize: 10,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.7,
-  },
-  timeBig: {
-    color: '#FFFFFF',
-    fontSize: 24,
-    fontWeight: '700',
-    marginTop: 2,
-  },
-  timeBigPeriod: {
-    color: GOLD,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  periodToggle: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 9,
-    padding: 2,
-  },
-  periodBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 7,
-  },
-  periodBtnActive: {
-    backgroundColor: GOLD,
-  },
-  periodText: {
-    color: 'rgba(255,255,255,0.55)',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  periodTextActive: {
-    color: NAVY,
-  },
-  timeColsRow: {
-    flexDirection: 'row',
-    gap: 14,
-  },
-  timeCol: {
-    flex: 1,
-    marginBottom: 6,
-  },
-  colLabel: {
-    color: 'rgba(255,255,255,0.4)',
-    fontSize: 9,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.7,
-    marginBottom: 4,
-  },
-  chipRow: {
-    flexDirection: 'row',
-    gap: 5,
-    marginBottom: 5,
-  },
-  chip: {
-    flex: 1,
-    height: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  chipActive: {
-    backgroundColor: GOLD,
-    borderColor: GOLD,
-  },
-  chipText: {
-    color: 'rgba(255,255,255,0.8)',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  chipTextActive: {
-    color: NAVY,
-    fontWeight: '700',
-  },
-});
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+    card: {
+      width: '100%',
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+    },
+    calendarCard: { maxWidth: 280 },
+    footerRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
+    ghostBtn: {
+      flex: 1,
+      alignItems: 'center',
+      paddingVertical: 8,
+      borderRadius: 9,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+    },
+    ghostText: { color: colors.accent, fontSize: 12, fontWeight: '600' },
+    closeBtn: {
+      flex: 1,
+      alignItems: 'center',
+      paddingVertical: 8,
+      borderRadius: 9,
+      backgroundColor: colors.surfaceSubtle,
+    },
+    closeText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+    setBtn: {
+      flex: 1.4,
+      alignItems: 'center',
+      paddingVertical: 8,
+      borderRadius: 9,
+      backgroundColor: colors.accent,
+    },
+    setText: { color: colors.background, fontSize: 12, fontWeight: '700' },
+    calHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+    calNavBtn: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.accentSubtle,
+    },
+    calNavBtnDisabled: { opacity: 0.25 },
+    calTitleWrap: { alignItems: 'center' },
+    calTitle: { color: colors.text, fontSize: 13, fontWeight: '700' },
+    calSub: { color: colors.accent, fontSize: 10, marginTop: 1 },
+    calWeekRow: { flexDirection: 'row', marginBottom: 2 },
+    calWeekday: {
+      flex: 1,
+      textAlign: 'center',
+      color: colors.textFaint,
+      fontSize: 10,
+      fontWeight: '600',
+    },
+    calWeek: { flexDirection: 'row' },
+    calCell: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    calCellInRange: { backgroundColor: colors.accentSubtle },
+    calDayStart: { borderWidth: 1, borderColor: colors.accent },
+    calDaySelected: { backgroundColor: colors.accent },
+    calDayText: { color: colors.textSecondary, fontSize: 11, fontWeight: '500' },
+    calDayTextToday: { color: colors.accent, fontWeight: '700' },
+    calDayTextDisabled: { color: colors.textFaint },
+    calDayTextStart: { color: colors.accent, fontWeight: '700' },
+    calDayTextSelected: { color: colors.background, fontWeight: '700' },
+    timeHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 10,
+    },
+    calSubLeft: {
+      color: colors.accent,
+      fontSize: 10,
+      fontWeight: '600',
+      textTransform: 'uppercase',
+      letterSpacing: 0.7,
+    },
+    timeBig: { color: colors.text, fontSize: 24, fontWeight: '700', marginTop: 2 },
+    timeBigPeriod: { color: colors.accent, fontSize: 14, fontWeight: '700' },
+    periodToggle: {
+      flexDirection: 'row',
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: 9,
+      padding: 2,
+    },
+    periodBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 7 },
+    periodBtnActive: { backgroundColor: colors.accent },
+    periodText: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
+    periodTextActive: { color: colors.background },
+    timeColsRow: { flexDirection: 'row', gap: 14 },
+    timeCol: { flex: 1, marginBottom: 6 },
+    colLabel: {
+      color: colors.textMuted,
+      fontSize: 9,
+      fontWeight: '600',
+      textTransform: 'uppercase',
+      letterSpacing: 0.7,
+      marginBottom: 4,
+    },
+    chipRow: { flexDirection: 'row', gap: 5, marginBottom: 5 },
+    chip: {
+      flex: 1,
+      height: 30,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 8,
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+    },
+    chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+    chipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+    chipTextActive: { color: colors.background, fontWeight: '700' },
+  });
+}

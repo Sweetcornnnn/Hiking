@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -17,6 +17,7 @@ import {
 import Toast, { type ToastHandle } from '../Toast';
 import OfflineActionModal from '../OfflineActionModal';
 import { isConnectionError } from '../../services/offlineStatusService';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
 interface EmergencyContactFeatureProps {
   visible: boolean;
@@ -39,6 +40,8 @@ function isValidPhilippineMobile(phone: string): boolean {
 export default function EmergencyContactFeature({
   visible,
 }: EmergencyContactFeatureProps) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -176,7 +179,7 @@ export default function EmergencyContactFeature({
           accessibilityRole="button"
           accessibilityLabel="Add emergency contact"
         >
-          <Ionicons name="add" size={16} color="#101923" />
+          <Ionicons name="add" size={16} color={colors.background} />
           <Text style={styles.addButtonText}>Add</Text>
         </TouchableOpacity>
       </View>
@@ -213,7 +216,7 @@ export default function EmergencyContactFeature({
 
       {isLoading ? (
         <View style={styles.loading}>
-          <ActivityIndicator color="#C9A96E" />
+          <ActivityIndicator color={colors.accent} />
           <Text style={styles.helperText}>Loading your contacts…</Text>
         </View>
       ) : (
@@ -248,7 +251,7 @@ export default function EmergencyContactFeature({
                         <Ionicons
                           name="chevron-up"
                           size={15}
-                          color={index === 0 ? '#59616B' : '#D9E0E7'}
+                          color={index === 0 ? colors.textFaint : colors.text}
                         />
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -261,7 +264,7 @@ export default function EmergencyContactFeature({
                         <Ionicons
                           name="chevron-down"
                           size={15}
-                          color={index === contacts.length - 1 ? '#59616B' : '#D9E0E7'}
+                          color={index === contacts.length - 1 ? colors.textFaint : colors.text}
                         />
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -273,7 +276,7 @@ export default function EmergencyContactFeature({
                         accessibilityRole="button"
                         accessibilityLabel={`Remove contact ${index + 1}`}
                       >
-                        <Ionicons name="trash-outline" size={14} color="#E07070" />
+                        <Ionicons name="trash-outline" size={14} color={colors.danger} />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -282,7 +285,7 @@ export default function EmergencyContactFeature({
                     value={contact.name}
                     onChangeText={(value) => updateContact(contact.id, 'name', value)}
                     placeholder="Name"
-                    placeholderTextColor="#7E8995"
+                    placeholderTextColor={colors.textMuted}
                     style={styles.input}
                     editable={!isSaving}
                     accessibilityLabel={`Contact ${index + 1} name`}
@@ -291,7 +294,7 @@ export default function EmergencyContactFeature({
                     value={contact.relationship}
                     onChangeText={(value) => updateContact(contact.id, 'relationship', value)}
                     placeholder="Relationship or role (optional)"
-                    placeholderTextColor="#7E8995"
+                    placeholderTextColor={colors.textMuted}
                     style={styles.input}
                     editable={!isSaving}
                     accessibilityLabel={`Contact ${index + 1} relationship or role`}
@@ -301,7 +304,7 @@ export default function EmergencyContactFeature({
                       value={contact.phone}
                       onChangeText={(value) => updateContact(contact.id, 'phone', value)}
                       placeholder="Phone number"
-                      placeholderTextColor="#7E8995"
+                      placeholderTextColor={colors.textMuted}
                       style={[
                         styles.input,
                         styles.phoneInput,
@@ -322,7 +325,7 @@ export default function EmergencyContactFeature({
                       accessibilityRole="button"
                       accessibilityLabel={`Call ${contact.name || `contact ${index + 1}`}`}
                     >
-                      <Ionicons name="call-outline" size={13} color="#101923" />
+                      <Ionicons name="call-outline" size={13} color={colors.background} />
                       <Text style={styles.callButtonText}>Call</Text>
                     </TouchableOpacity>
                   </View>
@@ -347,7 +350,7 @@ export default function EmergencyContactFeature({
           disabled={isLoading || isSaving || !hasLoaded}
           style={[styles.saveButton, (isLoading || isSaving || !hasLoaded) && styles.disabledButton]}
         >
-          {isSaving ? <ActivityIndicator size="small" color="#101923" /> : null}
+          {isSaving ? <ActivityIndicator size="small" color={colors.background} /> : null}
           <Text style={styles.saveButtonText}>{isSaving ? 'Saving…' : 'Save contacts'}</Text>
         </TouchableOpacity>
       </View>
@@ -355,118 +358,43 @@ export default function EmergencyContactFeature({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, minHeight: 0 },
-  heading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingTop: 8,
-    paddingBottom: 5,
-  },
-  headingCopy: { flex: 1 },
-  title: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  subtitle: { color: 'rgba(255,255,255,0.55)', fontSize: 10, lineHeight: 14, marginTop: 3 },
-  addButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#C9A96E',
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-  },
-  addButtonText: { color: '#101923', fontSize: 11, fontWeight: '700' },
-  errorBox: {
-    marginHorizontal: 10,
-    marginBottom: 5,
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: 'rgba(224,112,112,0.12)',
-    gap: 5,
-  },
-  errorText: { color: '#F0A0A0', fontSize: 10 },
-  retryText: { color: '#E9C782', fontSize: 10, fontWeight: '700' },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  helperText: { color: 'rgba(255,255,255,0.55)', fontSize: 11 },
-  list: { flex: 1 },
-  listContent: { paddingHorizontal: 10, paddingVertical: 5, gap: 8 },
-  emptyText: {
-    color: 'rgba(255,255,255,0.6)',
-    fontSize: 11,
-    lineHeight: 16,
-    paddingVertical: 16,
-    textAlign: 'center',
-  },
-  contactCard: {
-    gap: 6,
-    padding: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: 'rgba(255,255,255,0.035)',
-  },
-  contactTopRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  orderBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 7,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(201,169,110,0.15)',
-  },
-  orderText: { color: '#E9C782', fontSize: 11, fontWeight: '700' },
-  orderHint: { flex: 1, color: 'rgba(255,255,255,0.55)', fontSize: 10 },
-  orderControls: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  iconButton: { padding: 4 },
-  input: {
-    minHeight: 34,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: 'rgba(0,0,0,0.12)',
-    color: '#FFFFFF',
-    fontSize: 11,
-  },
-  phoneInputValid: { borderColor: 'rgba(95,190,135,0.8)' },
-  phoneInputInvalid: { borderColor: '#E07070', shadowColor: '#E07070', shadowOpacity: 0.35, shadowRadius: 4 },
-  phoneRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  phoneInput: { flex: 1 },
-  phoneValidText: { color: '#78D49A', fontSize: 9, paddingHorizontal: 2 },
-  phoneErrorText: { color: '#F08A8A', fontSize: 9, paddingHorizontal: 2 },
-  callButton: {
-    minHeight: 34,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    borderRadius: 7,
-    backgroundColor: '#C9A96E',
-  },
-  callButtonText: { color: '#101923', fontSize: 10, fontWeight: '700' },
-  footer: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.08)',
-    gap: 6,
-  },
-  footerHint: { color: 'rgba(255,255,255,0.45)', fontSize: 9 },
-  saveButton: {
-    minHeight: 34,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    backgroundColor: '#C9A96E',
-  },
-  saveButtonText: { color: '#101923', fontSize: 11, fontWeight: '700' },
-  disabledButton: { opacity: 0.45 },
-});
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    container: { flex: 1, minHeight: 0 },
+    heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 10, paddingTop: 8, paddingBottom: 5 },
+    headingCopy: { flex: 1 },
+    title: { color: colors.text, fontSize: 14, fontWeight: '700' },
+    subtitle: { color: colors.textMuted, fontSize: 10, lineHeight: 14, marginTop: 3 },
+    addButton: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.accent, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 },
+    addButtonText: { color: colors.background, fontSize: 11, fontWeight: '700' },
+    errorBox: { marginHorizontal: 10, marginBottom: 5, padding: 8, borderRadius: 8, backgroundColor: colors.dangerSubtle, gap: 5 },
+    errorText: { color: colors.danger, fontSize: 10 },
+    retryText: { color: colors.accent, fontSize: 10, fontWeight: '700' },
+    loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+    helperText: { color: colors.textMuted, fontSize: 11 },
+    list: { flex: 1 },
+    listContent: { paddingHorizontal: 10, paddingVertical: 5, gap: 8 },
+    emptyText: { color: colors.textSecondary, fontSize: 11, lineHeight: 16, paddingVertical: 16, textAlign: 'center' },
+    contactCard: { gap: 6, padding: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+    contactTopRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    orderBadge: { width: 22, height: 22, borderRadius: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentSubtle },
+    orderText: { color: colors.accent, fontSize: 11, fontWeight: '700' },
+    orderHint: { flex: 1, color: colors.textMuted, fontSize: 10 },
+    orderControls: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+    iconButton: { padding: 4 },
+    input: { minHeight: 34, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 7, borderWidth: 1, borderColor: colors.borderSubtle, backgroundColor: colors.surfaceSubtle, color: colors.text, fontSize: 11 },
+    phoneInputValid: { borderColor: colors.successBorder },
+    phoneInputInvalid: { borderColor: colors.dangerBorder, shadowColor: colors.danger, shadowOpacity: 0.35, shadowRadius: 4 },
+    phoneRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    phoneInput: { flex: 1 },
+    phoneValidText: { color: colors.success, fontSize: 9, paddingHorizontal: 2 },
+    phoneErrorText: { color: colors.danger, fontSize: 9, paddingHorizontal: 2 },
+    callButton: { minHeight: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 10, borderRadius: 7, backgroundColor: colors.accent },
+    callButtonText: { color: colors.background, fontSize: 10, fontWeight: '700' },
+    footer: { paddingHorizontal: 10, paddingVertical: 7, borderTopWidth: 1, borderTopColor: colors.borderSubtle, gap: 6 },
+    footerHint: { color: colors.textMuted, fontSize: 9 },
+    saveButton: { minHeight: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.accent },
+    saveButtonText: { color: colors.background, fontSize: 11, fontWeight: '700' },
+    disabledButton: { opacity: 0.45 },
+  });
+}

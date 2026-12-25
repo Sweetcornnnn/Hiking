@@ -1,10 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
-  Dimensions,
   PanResponder,
 } from 'react-native';
 import { Calendar, DateData } from 'react-native-calendars';
@@ -20,6 +19,7 @@ import { useHikePermit, buildPermitDetails } from '../components/HikePermitModal
 import { inclusiveDates } from '../utils/dateRange';
 import { useTutorial } from '../components/TutorialModal';
 import { eventService, type PublicEvent } from '../services/eventService';
+import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 
 const SAKA_LOGO = require('../../assets/images/SakaLogo.png');
 
@@ -34,6 +34,8 @@ interface Mountain {
 }
 
 export default function CalendarScreen() {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
   const { mountainId } = useLocalSearchParams<{ mountainId?: string }>();
   const { mountainHikes, fetchMountainHikes } = useHikesStore();
@@ -162,9 +164,9 @@ export default function CalendarScreen() {
       const isSelected = date === selectedDate;
       acc[date] = {
         marked: true,
-        dotColor: '#C9A96E',
+        dotColor: colors.accent,
         selected: isSelected,
-        selectedColor: '#C9A96E',
+        selectedColor: colors.accent,
       };
     }
     return acc;
@@ -172,7 +174,7 @@ export default function CalendarScreen() {
 
   // If selected date has no hike, still mark it selected
   if (selectedDate && !markedDates[selectedDate]) {
-    markedDates[selectedDate] = { selected: true, selectedColor: '#1E2D3D' };
+    markedDates[selectedDate] = { selected: true, selectedColor: colors.surfaceAlt };
   }
 
   // Pressing a date opens the add modal directly
@@ -227,7 +229,7 @@ export default function CalendarScreen() {
 
   const getWeatherIconColor = (iconCode?: string) => {
     if (!iconCode) {
-      return 'rgba(201,169,110,0.35)';
+      return colors.accent;
     }
 
     if (iconCode.startsWith('01')) return '#F2C94C';
@@ -237,7 +239,7 @@ export default function CalendarScreen() {
     if (iconCode.startsWith('11')) return '#A86DFF';
     if (iconCode.startsWith('13')) return '#D8F0FF';
     if (iconCode.startsWith('50')) return '#B0B8C2';
-    return '#C9A96E';
+    return colors.accent;
   };
 
   const hikeDates = new Set<string>();
@@ -303,12 +305,12 @@ export default function CalendarScreen() {
           />
           {hasHike ? (
             <View style={styles.hikeMarker}>
-              <Ionicons name="people-outline" size={7} color="#C9A96E" />
+              <Ionicons name="people-outline" size={7} color={colors.accent} />
             </View>
           ) : null}
           {hasEventHike ? (
             <View style={styles.eventHikeMarker}>
-              <Ionicons name="calendar-outline" size={7} color="#83B9E6" />
+              <Ionicons name="calendar-outline" size={7} color={colors.success} />
             </View>
           ) : null}
         </View>
@@ -377,7 +379,7 @@ export default function CalendarScreen() {
                     accessibilityLabel="Previous month"
                     accessibilityRole="button"
                   >
-                    <Ionicons name="chevron-back" size={14} color="#C9A96E" />
+                    <Ionicons name="chevron-back" size={14} color={colors.accent} />
                   </TouchableOpacity>
                   <Text style={styles.monthHeaderText}>{date ? date.toString('MMMM yyyy') : ''}</Text>
                   <TouchableOpacity
@@ -386,7 +388,7 @@ export default function CalendarScreen() {
                     accessibilityLabel="Next month"
                     accessibilityRole="button"
                   >
-                    <Ionicons name="chevron-forward" size={14} color="#C9A96E" />
+                    <Ionicons name="chevron-forward" size={14} color={colors.accent} />
                   </TouchableOpacity>
                 </View>
               )}
@@ -395,21 +397,21 @@ export default function CalendarScreen() {
               theme={{
                 backgroundColor: 'transparent',
                 calendarBackground: 'transparent',
-                selectedDayBackgroundColor: '#C9A96E',
-                selectedDayTextColor: '#0E1520',
-                todayTextColor: '#C9A96E',
-                todayBackgroundColor: 'rgba(201,169,110,0.12)',
-                dayTextColor: 'rgba(255,255,255,0.75)',
-                textDisabledColor: 'rgba(255,255,255,0.2)',
-                dotColor: '#C9A96E',
-                arrowColor: '#C9A96E',
-                monthTextColor: '#FFFFFF',
+                selectedDayBackgroundColor: colors.accent,
+                selectedDayTextColor: colors.background,
+                todayTextColor: colors.accent,
+                todayBackgroundColor: colors.accentSubtle,
+                dayTextColor: colors.textSecondary,
+                textDisabledColor: colors.textFaint,
+                dotColor: colors.accent,
+                arrowColor: colors.accent,
+                monthTextColor: colors.text,
                 textMonthFontWeight: '700',
                 textDayFontSize: 11,
                 textMonthFontSize: 12,
                 textDayHeaderFontSize: 9,
                 textDayHeaderFontWeight: '600',
-                textSectionTitleColor: 'rgba(255,255,255,0.35)',
+                textSectionTitleColor: colors.textMuted,
               }}
               renderArrow={(direction: 'left' | 'right') => (
                 <View
@@ -419,7 +421,7 @@ export default function CalendarScreen() {
                   ]}
                 >
                   {direction === 'left' ? (
-                    <Ionicons name="home-outline" size={13} color="#C9A96E" />
+                    <Ionicons name="home-outline" size={13} color={colors.accent} />
                   ) : (
                     <Text style={styles.tutorialArrowText}>?</Text>
                   )}
@@ -429,13 +431,13 @@ export default function CalendarScreen() {
           </View>
 
           <View style={styles.legendRow}>
-            <Ionicons name="partly-sunny-outline" size={10} color="rgba(201,169,110,0.7)" />
+            <Ionicons name="partly-sunny-outline" size={10} color={colors.accent} />
             <Text style={styles.legendText}>Weather</Text>
             <Text style={styles.legendDot}>·</Text>
-            <Ionicons name="people-outline" size={10} color="rgba(201,169,110,0.7)" />
+            <Ionicons name="people-outline" size={10} color={colors.accent} />
             <Text style={styles.legendText}>My hike</Text>
             <Text style={styles.legendDot}>·</Text>
-            <Ionicons name="calendar-outline" size={10} color="#83B9E6" />
+            <Ionicons name="calendar-outline" size={10} color={colors.success} />
             <Text style={styles.legendText}>Event hike</Text>
           </View>
           {eventHikesError ? <Text style={styles.eventHikesError}>{eventHikesError}</Text> : null}
@@ -463,159 +465,90 @@ export default function CalendarScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0A111A',
-  },
-  centerWrap: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-
-  // ── Calendar card ────────────────────────────
-  calendarCard: {
-    backgroundColor: '#0E1520',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
-    padding: 8,
-    marginBottom: 8,
-  },
-  calendar: {
-    width: '100%',
-  },
-  dayContainer: {
-    position: 'relative',
-    width: 30,
-    minHeight: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 1,
-    borderRadius: 8,
-    marginVertical: 0.5,
-  },
-  // Selected = border outline only, not a filled block
-  daySelected: {
-    borderWidth: 1.5,
-    borderColor: '#C9A96E',
-    backgroundColor: 'rgba(201,169,110,0.08)',
-  },
-  dayDisabled: {
-    opacity: 0.4,
-  },
-  dayNumber: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '600',
-  },
-  // Today = accent-colored, bold numeral — kept visually distinct from the
-  // border used for "selected" so the two never look the same
-  dayNumberToday: {
-    color: '#C9A96E',
-    fontWeight: '700',
-  },
-  dayNumberDisabled: {
-    color: 'rgba(255,255,255,0.28)',
-  },
-  // Weather + hike marker now sit side-by-side in one row under the day
-  // number, instead of stacked on separate lines.
-  dayIconRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    marginTop: 1,
-  },
-  weatherMarkerPlaceholder: {
-    opacity: 0.28,
-  },
-  hikeMarker: {
-    backgroundColor: 'rgba(201,169,110,0.12)',
-    padding: 1,
-    borderRadius: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  eventHikeMarker: {
-    backgroundColor: 'rgba(131,185,230,0.14)',
-    padding: 1,
-    borderRadius: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  legendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    marginTop: 3,
-  },
-  legendText: {
-    color: 'rgba(255,255,255,0.4)',
-    fontSize: 9,
-  },
-  legendDot: {
-    color: 'rgba(255,255,255,0.25)',
-    fontSize: 9,
-    marginHorizontal: 2,
-  },
-  forecastLoadingText: {
-    color: 'rgba(255,255,255,0.35)',
-    fontSize: 9,
-    marginBottom: 4,
-  },
-  eventHikesError: {
-    color: 'rgba(255,255,255,0.45)',
-    fontSize: 9,
-    textAlign: 'center',
-    marginTop: 4,
-  },
-  arrowWrapper: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    padding: 5,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  tutorialArrowWrapper: {
-    width: 18,
-    height: 18,
-    padding: 0,
-    borderRadius: 9,
-    borderColor: 'rgba(201,169,110,0.5)',
-    backgroundColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tutorialArrowText: {
-    color: '#C9A96E',
-    fontSize: 11,
-    fontWeight: '700',
-    textAlign: 'center',
-    includeFontPadding: false,
-  },
-
-  // ── Custom month header (month navigation + title) ──
-  monthHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  headerIconBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  monthHeaderText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-});
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    centerWrap: { flex: 1, justifyContent: 'center', paddingHorizontal: 12 },
+    calendarCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 8,
+      marginBottom: 8,
+    },
+    calendar: { width: '100%' },
+    dayContainer: {
+      position: 'relative',
+      width: 30,
+      minHeight: 30,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 1,
+      borderRadius: 8,
+      marginVertical: 0.5,
+    },
+    daySelected: { borderWidth: 1.5, borderColor: colors.accent, backgroundColor: colors.accentSubtle },
+    dayDisabled: { opacity: 0.4 },
+    dayNumber: { color: colors.text, fontSize: 10, fontWeight: '600' },
+    dayNumberToday: { color: colors.accent, fontWeight: '700' },
+    dayNumberDisabled: { color: colors.textFaint },
+    dayIconRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 1 },
+    weatherMarkerPlaceholder: { opacity: 0.28 },
+    hikeMarker: {
+      backgroundColor: colors.accentSubtle,
+      padding: 1,
+      borderRadius: 4,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    eventHikeMarker: {
+      backgroundColor: colors.successSubtle,
+      padding: 1,
+      borderRadius: 4,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    legendRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 3 },
+    legendText: { color: colors.textMuted, fontSize: 9 },
+    legendDot: { color: colors.textFaint, fontSize: 9, marginHorizontal: 2 },
+    forecastLoadingText: { color: colors.textMuted, fontSize: 9, marginBottom: 4 },
+    eventHikesError: { color: colors.danger, fontSize: 9, textAlign: 'center', marginTop: 4 },
+    arrowWrapper: {
+      backgroundColor: colors.surfaceSubtle,
+      padding: 5,
+      borderRadius: 7,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+    },
+    tutorialArrowWrapper: {
+      width: 18,
+      height: 18,
+      padding: 0,
+      borderRadius: 9,
+      borderColor: colors.accentBorder,
+      backgroundColor: 'transparent',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    tutorialArrowText: {
+      color: colors.accent,
+      fontSize: 11,
+      fontWeight: '700',
+      textAlign: 'center',
+      includeFontPadding: false,
+    },
+    monthHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+    headerIconBtn: {
+      width: 24,
+      height: 24,
+      borderRadius: 8,
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    monthHeaderText: { color: colors.text, fontSize: 12, fontWeight: '700' },
+  });
+}

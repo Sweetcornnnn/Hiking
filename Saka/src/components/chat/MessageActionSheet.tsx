@@ -16,13 +16,7 @@ import {
   Easing,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  CHAT_BORDER,
-  CHAT_BORDER_STRONG,
-  CHAT_DANGER,
-  CHAT_PANEL,
-  TEXT_PRIMARY,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import { REACTION_EMOJI } from '../../utils/reactionTypes';
 import type { ReactionType } from '../../utils/reactionTypes';
 import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../ModalScrim';
@@ -59,6 +53,8 @@ export default function MessageActionSheet({
   onCopy,
   onReport,
 }: MessageActionSheetProps) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const enter = useRef(new Animated.Value(0)).current;
   const emojiAnims = useRef(REACTIONS.map(() => new Animated.Value(0))).current;
 
@@ -144,9 +140,9 @@ export default function MessageActionSheet({
                   accessibilityLabel={a.label}
                 >
                   <View style={[styles.tileIcon, a.danger && styles.tileIconDanger]}>
-                    <Ionicons name={a.icon} size={19} color={a.danger ? CHAT_DANGER : TEXT_PRIMARY} />
+                    <Ionicons name={a.icon} size={19} color={a.danger ? colors.danger : colors.text} />
                   </View>
-                  <Text style={[styles.tileLabel, a.danger && { color: CHAT_DANGER }]}>{a.label}</Text>
+                  <Text style={[styles.tileLabel, a.danger && { color: colors.danger }]}>{a.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -157,7 +153,8 @@ export default function MessageActionSheet({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   layout: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
 
   reactionPill: {
@@ -167,9 +164,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: CHAT_PANEL,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: CHAT_BORDER_STRONG,
+    borderColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.4,
@@ -184,9 +181,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   reactionBtnActive: {
-    backgroundColor: 'rgba(201,169,110,0.18)',
+    backgroundColor: colors.accentSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.45)',
+    borderColor: colors.accentBorder,
   },
   reactionEmoji: { fontSize: 24, lineHeight: 28 },
 
@@ -197,10 +194,10 @@ const styles = StyleSheet.create({
     gap: 4,
     padding: 6,
     borderRadius: 16,
-    backgroundColor: CHAT_PANEL,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
-    borderTopColor: CHAT_BORDER_STRONG,
+    borderColor: colors.border,
+    borderTopColor: colors.accentBorder,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.35,
@@ -220,8 +217,9 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: colors.surfaceSubtle,
   },
-  tileIconDanger: { backgroundColor: 'rgba(224,112,112,0.12)' },
-  tileLabel: { color: TEXT_PRIMARY, fontSize: 12, fontWeight: '600' },
-});
+  tileIconDanger: { backgroundColor: colors.dangerSubtle },
+  tileLabel: { color: colors.text, fontSize: 12, fontWeight: '600' },
+  });
+}

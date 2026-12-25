@@ -6,7 +6,7 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import { CHAT_BG, CHAT_BORDER, CHAT_PANEL, CHAT_SUBTLE } from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
 type ChatLoadingSkeletonProps = {
   variant: 'messages' | 'conversations';
@@ -14,7 +14,14 @@ type ChatLoadingSkeletonProps = {
   embedded?: boolean;
 };
 
-const MESSAGE_ROWS = [
+type PercentWidth = `${number}%`;
+
+const MESSAGE_ROWS: {
+  own: boolean;
+  width: PercentWidth;
+  first: PercentWidth;
+  second: PercentWidth;
+}[] = [
   { own: false, width: '72%', first: '46%', second: '82%' },
   { own: true, width: '58%', first: '78%', second: '52%' },
   { own: false, width: '66%', first: '62%', second: '88%' },
@@ -29,10 +36,14 @@ function SkeletonBone({
   opacity: Animated.Value;
   style?: StyleProp<ViewStyle>;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   return <Animated.View style={[styles.bone, { opacity }, style]} />;
 }
 
 export default function ChatLoadingSkeleton({ variant, embedded = false }: ChatLoadingSkeletonProps) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const opacity = useRef(new Animated.Value(0.45)).current;
 
   useEffect(() => {
@@ -112,14 +123,15 @@ export default function ChatLoadingSkeleton({ variant, embedded = false }: ChatL
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   bone: {
-    backgroundColor: 'rgba(255,255,255,0.075)',
+    backgroundColor: colors.surfaceSubtle,
     borderRadius: 6,
   },
   conversationsContainer: {
     flex: 1,
-    backgroundColor: CHAT_BG,
+    backgroundColor: colors.background,
     paddingHorizontal: 14,
     paddingTop: 14,
   },
@@ -136,9 +148,9 @@ const styles = StyleSheet.create({
   searchBone: {
     height: 38,
     borderRadius: 10,
-    backgroundColor: CHAT_SUBTLE,
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
+    borderColor: colors.border,
     marginBottom: 8,
   },
   conversationRow: {
@@ -147,7 +159,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     borderBottomWidth: 1,
-    borderBottomColor: CHAT_BORDER,
+    borderBottomColor: colors.border,
   },
   conversationAvatar: { width: 42, height: 42, borderRadius: 21 },
   conversationText: { flex: 1, gap: 8 },
@@ -156,7 +168,7 @@ const styles = StyleSheet.create({
   timeBone: { width: 32, height: 7 },
   messagesContainer: {
     flex: 1,
-    backgroundColor: CHAT_BG,
+    backgroundColor: colors.background,
   },
   messageHeader: {
     height: 52,
@@ -165,7 +177,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 12,
     borderBottomWidth: 1,
-    borderBottomColor: CHAT_BORDER,
+    borderBottomColor: colors.border,
   },
   headerAvatar: { width: 32, height: 32, borderRadius: 16 },
   messageTitleBone: { width: 112, height: 10 },
@@ -183,15 +195,15 @@ const styles = StyleSheet.create({
     gap: 7,
     borderRadius: 14,
     borderBottomLeftRadius: 4,
-    backgroundColor: CHAT_PANEL,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
+    borderColor: colors.border,
   },
   ownMessageBubble: {
     alignItems: 'flex-end',
     borderBottomLeftRadius: 14,
     borderBottomRightRadius: 4,
-    backgroundColor: 'rgba(201,169,110,0.12)',
+    backgroundColor: colors.accentSubtle,
   },
   messageTimeBone: { width: 26, height: 5, alignSelf: 'flex-end', marginTop: 2 },
   composer: {
@@ -201,8 +213,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
+    borderTopColor: colors.border,
   },
   inputBone: { flex: 1, height: 40, borderRadius: 20 },
   sendBone: { width: 38, height: 38, borderRadius: 19 },
-});
+  });
+}

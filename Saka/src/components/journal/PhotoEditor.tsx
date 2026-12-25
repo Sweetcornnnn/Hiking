@@ -22,20 +22,10 @@ import { captureRef } from 'react-native-view-shot';
 import { Ionicons } from '@expo/vector-icons';
 import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../ModalScrim';
 import {
-  ACCENT_GOLD,
-  BG_CARD,
-  BG_PANEL,
-  BG_SUBTLE,
-  BORDER_DEFAULT,
-  BORDER_GOLD,
-  BORDER_SUBTLE,
   RADIUS_BTN,
   RADIUS_CARD,
-  TEXT_DANGER,
-  TEXT_FAINT,
-  TEXT_MUTED,
-  TEXT_PRIMARY,
 } from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
 type Point = { x: number; y: number };
 type Tool = 'pen' | 'erase' | 'text' | 'arrow' | 'rect' | 'circle';
@@ -73,6 +63,7 @@ const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 export default function PhotoEditor({ visible, uri, onClose, onSave }: Props) {
   const { width: windowW, height: windowH } = useWindowDimensions();
+  const { colors, styles } = useEditorTheme();
   const insets = useSafeAreaInsets();
   const landscape = windowW > windowH;
   const landscapeCardWidth = Math.min(
@@ -270,7 +261,7 @@ export default function PhotoEditor({ visible, uri, onClose, onSave }: Props) {
   // ── pieces shared by the portrait toolbar and the landscape side panel ──
   const cancelBtn = (
     <TouchableOpacity onPress={requestClose} style={styles.headerBtn} hitSlop={8}>
-      <Ionicons name="close" size={18} color={TEXT_PRIMARY} />
+      <Ionicons name="close" size={18} color={colors.text} />
       <Text style={styles.headerBtnText}>Cancel</Text>
     </TouchableOpacity>
   );
@@ -283,10 +274,10 @@ export default function PhotoEditor({ visible, uri, onClose, onSave }: Props) {
       hitSlop={8}
     >
       {isSaving ? (
-        <ActivityIndicator size="small" color={BG_PANEL} />
+        <ActivityIndicator size="small" color={colors.background} />
       ) : (
         <>
-          <Ionicons name="checkmark" size={16} color={BG_PANEL} />
+          <Ionicons name="checkmark" size={16} color={colors.background} />
           <Text style={styles.saveHeaderBtnText}>Save</Text>
         </>
       )}
@@ -300,7 +291,7 @@ export default function PhotoEditor({ visible, uri, onClose, onSave }: Props) {
       accessibilityRole="button"
       accessibilityLabel="Cancel editing"
     >
-      <Ionicons name="close" size={18} color={TEXT_PRIMARY} />
+      <Ionicons name="close" size={18} color={colors.text} />
     </TouchableOpacity>
   );
 
@@ -312,7 +303,7 @@ export default function PhotoEditor({ visible, uri, onClose, onSave }: Props) {
       accessibilityRole="button"
       accessibilityLabel="Save edited photo"
     >
-      {isSaving ? <ActivityIndicator size="small" color={BG_PANEL} /> : <Ionicons name="checkmark" size={17} color={BG_PANEL} />}
+      {isSaving ? <ActivityIndicator size="small" color={colors.background} /> : <Ionicons name="checkmark" size={17} color={colors.background} />}
     </TouchableOpacity>
   );
 
@@ -340,7 +331,7 @@ export default function PhotoEditor({ visible, uri, onClose, onSave }: Props) {
 
   const widthChips = WIDTHS.map((w) => (
     <TouchableOpacity key={w} onPress={() => { setWidth(w); setOpenDropdown(null); }} style={[styles.widthChip, width === w && styles.widthChipActive]}>
-      <View style={{ width: 18, height: w, borderRadius: w / 2, backgroundColor: width === w ? ACCENT_GOLD : TEXT_MUTED }} />
+      <View style={{ width: 18, height: w, borderRadius: w / 2, backgroundColor: width === w ? colors.accent : colors.textMuted }} />
     </TouchableOpacity>
   ));
 
@@ -354,7 +345,7 @@ export default function PhotoEditor({ visible, uri, onClose, onSave }: Props) {
     >
       <View style={styles.dropdownTriggerLabelRow}>
         <Text style={styles.dropdownTriggerLabel}>{label}</Text>
-        <Ionicons name={openDropdown === key ? 'chevron-up' : 'chevron-down'} size={12} color={TEXT_MUTED} />
+        <Ionicons name={openDropdown === key ? 'chevron-up' : 'chevron-down'} size={12} color={colors.textMuted} />
       </View>
       <View style={styles.dropdownTriggerValueRow}>
         {colorValue && <View style={[styles.selectedColor, { backgroundColor: colorValue }]} />}
@@ -385,13 +376,13 @@ export default function PhotoEditor({ visible, uri, onClose, onSave }: Props) {
   const historyButtons = (
     <>
       <TouchableOpacity onPress={undo} style={styles.miniBtn} disabled={!canUndo}>
-        <Ionicons name="arrow-undo" size={16} color={canUndo ? TEXT_PRIMARY : TEXT_FAINT} />
+        <Ionicons name="arrow-undo" size={16} color={canUndo ? colors.text : colors.textFaint} />
       </TouchableOpacity>
       <TouchableOpacity onPress={redo} style={styles.miniBtn} disabled={!canRedo}>
-        <Ionicons name="arrow-redo" size={16} color={canRedo ? TEXT_PRIMARY : TEXT_FAINT} />
+        <Ionicons name="arrow-redo" size={16} color={canRedo ? colors.text : colors.textFaint} />
       </TouchableOpacity>
       <TouchableOpacity onPress={clearAll} style={styles.miniBtn}>
-        <Ionicons name="trash-outline" size={16} color={TEXT_DANGER} />
+        <Ionicons name="trash-outline" size={16} color={colors.danger} />
       </TouchableOpacity>
     </>
   );
@@ -444,7 +435,7 @@ export default function PhotoEditor({ visible, uri, onClose, onSave }: Props) {
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.canvasArea, landscape && styles.canvasAreaLs]}>
           {loadFailed ? (
             <View style={styles.errorBox}>
-              <Ionicons name="image-outline" size={24} color={TEXT_MUTED} />
+              <Ionicons name="image-outline" size={24} color={colors.textMuted} />
               <Text style={styles.errorText}>Couldn't load this photo, so it can't be edited.</Text>
             </View>
           ) : (
@@ -516,7 +507,7 @@ export default function PhotoEditor({ visible, uri, onClose, onSave }: Props) {
                   value={pendingTextValue}
                   onChangeText={setPendingTextValue}
                   placeholder="Summit at sunrise…"
-                  placeholderTextColor={TEXT_FAINT}
+                  placeholderTextColor={colors.textFaint}
                   style={styles.textModalInput}
                   multiline
                 />
@@ -525,16 +516,16 @@ export default function PhotoEditor({ visible, uri, onClose, onSave }: Props) {
                 <View style={styles.textSizeRow}>
                   {TEXT_SIZES.map((s) => (
                     <TouchableOpacity key={s} onPress={() => setTextSize(s)} style={[styles.textSizeChip, textSize === s && styles.textSizeChipActive]}>
-                      <Text style={{ color: textSize === s ? ACCENT_GOLD : TEXT_MUTED, fontSize: Math.min(18, s), fontWeight: '700' }}>A</Text>
+                      <Text style={{ color: textSize === s ? colors.accent : colors.textMuted, fontSize: Math.min(18, s), fontWeight: '700' }}>A</Text>
                     </TouchableOpacity>
                   ))}
                 </View>
                 <View style={styles.textModalActions}>
-                  <TouchableOpacity onPress={() => { setPendingTextPoint(null); setEditingTextId(null); }} style={[styles.textModalBtn, { backgroundColor: BG_SUBTLE }]}>
+                  <TouchableOpacity onPress={() => { setPendingTextPoint(null); setEditingTextId(null); }} style={[styles.textModalBtn, { backgroundColor: colors.surfaceSubtle }]}>
                     <Text style={styles.textModalBtnText}>Cancel</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={confirmTextEntry} style={[styles.textModalBtn, { backgroundColor: ACCENT_GOLD }]}>
-                    <Text style={[styles.textModalBtnText, { color: BG_PANEL }]}>{editingTextId ? 'Update' : 'Add'}</Text>
+                  <TouchableOpacity onPress={confirmTextEntry} style={[styles.textModalBtn, { backgroundColor: colors.accent }]}>
+                    <Text style={[styles.textModalBtnText, { color: colors.background }]}>{editingTextId ? 'Update' : 'Add'}</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -648,6 +639,7 @@ function DraggableText({ item, interactive, maxX, maxY, onDragEnd, onTapEdit, on
   onTapEdit: () => void;
   onLongPressDelete: () => void;
 }) {
+  const { styles } = useEditorTheme();
   const [drag, setDrag] = useState({ dx: 0, dy: 0 });
   const latest = useRef({ item, maxX, maxY, onDragEnd, onTapEdit, onLongPressDelete });
   latest.current = { item, maxX, maxY, onDragEnd, onTapEdit, onLongPressDelete };
@@ -712,75 +704,82 @@ function DraggableText({ item, interactive, maxX, maxY, onDragEnd, onTapEdit, on
 }
 
 function ToolButton({ icon, label, active, onPress, compact = false }: { icon: any; label: string; active: boolean; onPress: () => void; compact?: boolean }) {
+  const { colors, styles } = useEditorTheme();
   return (
     <TouchableOpacity onPress={onPress} style={[styles.toolBtn, compact && styles.toolBtnCompact, active && styles.toolBtnActive]} activeOpacity={0.8}>
-      <Ionicons name={icon} size={compact ? 14 : 16} color={active ? ACCENT_GOLD : TEXT_MUTED} />
-      <Text style={[styles.toolBtnLabel, compact && styles.toolBtnLabelCompact, active && { color: ACCENT_GOLD }]}>{label}</Text>
+      <Ionicons name={icon} size={compact ? 14 : 16} color={active ? colors.accent : colors.textMuted} />
+      <Text style={[styles.toolBtnLabel, compact && styles.toolBtnLabelCompact, active && { color: colors.accent }]}>{label}</Text>
     </TouchableOpacity>
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: BG_PANEL },
-  // the editor is a floating dialog over a dimmed backdrop, not a full screen
-  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  card: { width: '100%', maxWidth: 640, overflow: 'hidden', borderRadius: RADIUS_CARD + 4, borderWidth: 1, borderColor: BORDER_GOLD, backgroundColor: BG_PANEL },
-  cardLs: { flex: 1, maxWidth: 1200, flexDirection: 'row' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: BORDER_DEFAULT },
-  headerBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 6, paddingRight: 6 },
-  headerBtnText: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '600' },
-  headerTitle: { color: TEXT_PRIMARY, fontSize: 14, fontWeight: '700', letterSpacing: 0.3 },
-  saveHeaderBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: ACCENT_GOLD },
-  saveHeaderBtnText: { color: BG_PANEL, fontSize: 12, fontWeight: '800' },
-  canvasArea: { alignItems: 'center', justifyContent: 'center', padding: 12, minHeight: 160 },
-  canvasAreaLs: { flex: 1, minHeight: 0 },
-  canvasClip: { borderRadius: RADIUS_CARD, overflow: 'hidden' },
-  errorBox: { alignItems: 'center', gap: 8, padding: 24 },
-  errorText: { color: TEXT_MUTED, fontSize: 12, textAlign: 'center' },
-  textOverlay: { position: 'absolute', paddingHorizontal: 4, paddingVertical: 2 },
-  toolbarWrap: { paddingTop: 10, paddingBottom: 12, paddingHorizontal: 12, gap: 8, borderTopWidth: 1, borderTopColor: BORDER_DEFAULT, backgroundColor: BG_PANEL },
-  dropdownRow: { flexDirection: 'row', gap: 6 },
-  dropdownColumn: { flexDirection: 'column' },
-  dropdownTrigger: { flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 5, borderRadius: RADIUS_BTN, borderWidth: 1, borderColor: BORDER_SUBTLE, backgroundColor: BG_CARD },
-  dropdownTriggerActive: { borderColor: BORDER_GOLD, backgroundColor: 'rgba(201,169,110,0.1)' },
-  dropdownTriggerLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 2 },
-  dropdownTriggerLabel: { color: TEXT_FAINT, fontSize: 9, fontWeight: '700' },
-  dropdownTriggerValueRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0 },
-  dropdownTriggerValue: { flexShrink: 1, color: TEXT_PRIMARY, fontSize: 10, fontWeight: '700' },
-  selectedColor: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: BORDER_SUBTLE },
-  dropdownChoices: { padding: 8, borderRadius: RADIUS_BTN, borderWidth: 1, borderColor: BORDER_DEFAULT, backgroundColor: BG_CARD },
-  widthOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  toolBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: BORDER_SUBTLE, backgroundColor: BG_CARD },
-  toolBtnActive: { borderColor: BORDER_GOLD, backgroundColor: 'rgba(201,169,110,0.12)' },
-  toolBtnLabel: { color: TEXT_MUTED, fontSize: 11, fontWeight: '700' },
-  toolBtnCompact: { flexGrow: 1, flexBasis: '30%', justifyContent: 'center', paddingHorizontal: 4, paddingVertical: 6, gap: 4 },
-  toolBtnLabelCompact: { fontSize: 10 },
-  // ── landscape side panel ──
-  panel: { flexGrow: 0, flexShrink: 0, borderRightWidth: 1, borderRightColor: BORDER_DEFAULT, backgroundColor: BG_PANEL },
-  panelContent: { flexGrow: 1, justifyContent: 'flex-start', padding: 8, gap: 8 },
-  panelTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
-  panelActionIconBtn: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS_BTN, borderWidth: 1, borderColor: BORDER_SUBTLE, backgroundColor: BG_CARD },
-  panelSaveIconBtn: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: ACCENT_GOLD },
-  toolGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  panelColors: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  panelActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: 'auto' },
-  colorSwatch: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: 'rgba(255,255,255,0.15)' },
-  colorSwatchActive: { borderColor: ACCENT_GOLD, borderWidth: 3 },
-  widthChip: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center', borderRadius: 6, borderWidth: 1, borderColor: BORDER_SUBTLE },
-  widthChipActive: { borderColor: BORDER_GOLD, backgroundColor: 'rgba(201,169,110,0.1)' },
-  miniBtn: { width: 32, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: BORDER_SUBTLE, backgroundColor: BG_CARD, marginLeft: 4 },
-  textModalRoot: { flex: 1, justifyContent: 'center' },
-  textModalCard: { backgroundColor: BG_CARD, borderRadius: RADIUS_CARD, borderWidth: 1, borderColor: BORDER_SUBTLE, padding: 16, gap: 12 },
-  textModalLabel: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700' },
-  textModalInput: { color: TEXT_PRIMARY, backgroundColor: BG_SUBTLE, borderRadius: RADIUS_BTN, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, minHeight: 60, textAlignVertical: 'top' },
-  textSizeRow: { flexDirection: 'row', gap: 8 },
-  textSizeChip: { width: 40, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: BORDER_SUBTLE },
-  textSizeChipActive: { borderColor: BORDER_GOLD, backgroundColor: 'rgba(201,169,110,0.1)' },
-  textModalCardLs: { flexDirection: 'row', alignItems: 'stretch', gap: 14, width: '100%', maxWidth: 640, alignSelf: 'center' },
-  textModalMain: { gap: 12 },
-  textModalMainLs: { flex: 1, gap: 8 },
-  textModalSideLs: { width: 190, justifyContent: 'space-between', gap: 10 },
-  textModalActions: { flexDirection: 'row', gap: 8, justifyContent: 'flex-end' },
-  textModalBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: RADIUS_BTN },
-  textModalBtnText: { color: TEXT_PRIMARY, fontSize: 12, fontWeight: '800' },
-});
+function useEditorTheme() {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}
+
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.surface },
+    backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    card: { width: '100%', maxWidth: 640, overflow: 'hidden', borderRadius: RADIUS_CARD + 4, borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.surface },
+    cardLs: { flex: 1, maxWidth: 1200, flexDirection: 'row' },
+    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
+    headerBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 6, paddingRight: 6 },
+    headerBtnText: { color: colors.text, fontSize: 13, fontWeight: '600' },
+    headerTitle: { color: colors.text, fontSize: 14, fontWeight: '700', letterSpacing: 0.3 },
+    saveHeaderBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: colors.accent },
+    saveHeaderBtnText: { color: colors.background, fontSize: 12, fontWeight: '800' },
+    canvasArea: { alignItems: 'center', justifyContent: 'center', padding: 12, minHeight: 160 },
+    canvasAreaLs: { flex: 1, minHeight: 0 },
+    canvasClip: { borderRadius: RADIUS_CARD, overflow: 'hidden' },
+    errorBox: { alignItems: 'center', gap: 8, padding: 24 },
+    errorText: { color: colors.textMuted, fontSize: 12, textAlign: 'center' },
+    textOverlay: { position: 'absolute', paddingHorizontal: 4, paddingVertical: 2 },
+    toolbarWrap: { paddingTop: 10, paddingBottom: 12, paddingHorizontal: 12, gap: 8, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },
+    dropdownRow: { flexDirection: 'row', gap: 6 },
+    dropdownColumn: { flexDirection: 'column' },
+    dropdownTrigger: { flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 5, borderRadius: RADIUS_BTN, borderWidth: 1, borderColor: colors.borderSubtle, backgroundColor: colors.background },
+    dropdownTriggerActive: { borderColor: colors.accentBorder, backgroundColor: colors.accentSubtle },
+    dropdownTriggerLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 2 },
+    dropdownTriggerLabel: { color: colors.textFaint, fontSize: 9, fontWeight: '700' },
+    dropdownTriggerValueRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0 },
+    dropdownTriggerValue: { flexShrink: 1, color: colors.text, fontSize: 10, fontWeight: '700' },
+    selectedColor: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: colors.borderSubtle },
+    dropdownChoices: { padding: 8, borderRadius: RADIUS_BTN, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+    widthOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    toolBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: colors.borderSubtle, backgroundColor: colors.background },
+    toolBtnActive: { borderColor: colors.accentBorder, backgroundColor: colors.accentSubtle },
+    toolBtnLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '700' },
+    toolBtnCompact: { flexGrow: 1, flexBasis: '30%', justifyContent: 'center', paddingHorizontal: 4, paddingVertical: 6, gap: 4 },
+    toolBtnLabelCompact: { fontSize: 10 },
+    panel: { flexGrow: 0, flexShrink: 0, borderRightWidth: 1, borderRightColor: colors.border, backgroundColor: colors.surface },
+    panelContent: { flexGrow: 1, justifyContent: 'flex-start', padding: 8, gap: 8 },
+    panelTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
+    panelActionIconBtn: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS_BTN, borderWidth: 1, borderColor: colors.borderSubtle, backgroundColor: colors.background },
+    panelSaveIconBtn: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.accent },
+    toolGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    panelColors: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+    panelActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: 'auto' },
+    colorSwatch: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: colors.borderSubtle },
+    colorSwatchActive: { borderColor: colors.accent, borderWidth: 3 },
+    widthChip: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center', borderRadius: 6, borderWidth: 1, borderColor: colors.borderSubtle },
+    widthChipActive: { borderColor: colors.accentBorder, backgroundColor: colors.accentSubtle },
+    miniBtn: { width: 32, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.borderSubtle, backgroundColor: colors.background, marginLeft: 4 },
+    textModalRoot: { flex: 1, justifyContent: 'center' },
+    textModalCard: { backgroundColor: colors.background, borderRadius: RADIUS_CARD, borderWidth: 1, borderColor: colors.borderSubtle, padding: 16, gap: 12 },
+    textModalLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
+    textModalInput: { color: colors.text, backgroundColor: colors.surfaceSubtle, borderRadius: RADIUS_BTN, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, minHeight: 60, textAlignVertical: 'top' },
+    textSizeRow: { flexDirection: 'row', gap: 8 },
+    textSizeChip: { width: 40, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.borderSubtle },
+    textSizeChipActive: { borderColor: colors.accentBorder, backgroundColor: colors.accentSubtle },
+    textModalCardLs: { flexDirection: 'row', alignItems: 'stretch', gap: 14, width: '100%', maxWidth: 640, alignSelf: 'center' },
+    textModalMain: { gap: 12 },
+    textModalMainLs: { flex: 1, gap: 8 },
+    textModalSideLs: { width: 190, justifyContent: 'space-between', gap: 10 },
+    textModalActions: { flexDirection: 'row', gap: 8, justifyContent: 'flex-end' },
+    textModalBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: RADIUS_BTN },
+    textModalBtnText: { color: colors.text, fontSize: 12, fontWeight: '800' },
+  });
+}

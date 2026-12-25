@@ -21,23 +21,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AdminModal from '../../admin/AdminModal';
-import {
-  ACCENT_GOLD,
-  CHAT_BG,
-  CHAT_BORDER,
-  CHAT_BORDER_STRONG,
-  CHAT_DANGER,
-  CHAT_PANEL,
-  TEXT_MUTED,
-  TEXT_PRIMARY,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import { getAvatarColor, getInitials } from '../../utils/colors';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
-
-const GOLD_SOFT = 'rgba(201,169,110,0.12)';
-const GOLD_LINE = 'rgba(201,169,110,0.30)';
-const DANGER_SOFT = 'rgba(224,112,112,0.12)';
 
 /** Small square icon button for a panel header. */
 export function ChatPanelButton({
@@ -53,6 +40,8 @@ export function ChatPanelButton({
   tone?: 'default' | 'gold';
   disabled?: boolean;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -63,7 +52,7 @@ export function ChatPanelButton({
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Ionicons name={icon} size={16} color={tone === 'gold' ? ACCENT_GOLD : TEXT_PRIMARY} />
+      <Ionicons name={icon} size={16} color={tone === 'gold' ? colors.accent : colors.text} />
     </TouchableOpacity>
   );
 }
@@ -91,6 +80,8 @@ export function ChatPanel({
   locked?: boolean;
   children: React.ReactNode;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const { height } = useWindowDimensions();
   return (
     <AdminModal visible={visible} onClose={onClose} locked={locked}>
@@ -143,8 +134,10 @@ export function ChatDialog({
   loading?: boolean;
   onConfirm?: () => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const danger = tone === 'danger';
-  const accent = danger ? CHAT_DANGER : ACCENT_GOLD;
+  const accent = danger ? colors.danger : colors.accent;
   return (
     <AdminModal visible={visible} onClose={onClose} locked={loading}>
       <View style={styles.dialog} accessibilityLiveRegion="polite">
@@ -153,8 +146,8 @@ export function ChatDialog({
             style={[
               styles.dialogIcon,
               {
-                backgroundColor: danger ? DANGER_SOFT : GOLD_SOFT,
-                borderColor: danger ? 'rgba(224,112,112,0.32)' : GOLD_LINE,
+                backgroundColor: danger ? colors.dangerSubtle : colors.accentSubtle,
+                borderColor: danger ? colors.dangerBorder : colors.accentBorder,
               },
             ]}
           >
@@ -183,13 +176,13 @@ export function ChatDialog({
             activeOpacity={0.85}
             style={[
               styles.dialogBtn,
-              { backgroundColor: danger ? CHAT_DANGER : ACCENT_GOLD, borderColor: danger ? CHAT_DANGER : ACCENT_GOLD },
+              { backgroundColor: danger ? colors.danger : colors.accent, borderColor: danger ? colors.danger : colors.accent },
               loading && { opacity: 0.65 },
             ]}
             accessibilityRole="button"
           >
-            {loading ? <ActivityIndicator size="small" color={danger ? '#fff' : CHAT_BG} /> : null}
-            <Text style={[styles.dialogBtnText, { color: danger ? '#fff' : CHAT_BG, fontWeight: '800' }]}>
+            {loading ? <ActivityIndicator size="small" color={danger ? '#fff' : colors.background} /> : null}
+            <Text style={[styles.dialogBtnText, { color: danger ? '#fff' : colors.background, fontWeight: '800' }]}>
               {confirmLabel}
             </Text>
           </TouchableOpacity>
@@ -215,8 +208,10 @@ export function MenuRow({
   loading?: boolean;
   onPress: () => void;
 }) {
-  const color = tone === 'danger' ? CHAT_DANGER : tone === 'gold' ? ACCENT_GOLD : TEXT_PRIMARY;
-  const wellBg = tone === 'danger' ? DANGER_SOFT : tone === 'gold' ? GOLD_SOFT : 'rgba(255,255,255,0.06)';
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
+  const color = tone === 'danger' ? colors.danger : tone === 'gold' ? colors.accent : colors.text;
+  const wellBg = tone === 'danger' ? colors.dangerSubtle : tone === 'gold' ? colors.accentSubtle : colors.surfaceSubtle;
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -256,6 +251,8 @@ function Avatar({
   label: string;
   size: number;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [failed, setFailed] = useState(false);
   const clean = uri?.trim();
   useEffect(() => setFailed(false), [clean]);
@@ -297,6 +294,8 @@ export function PersonRow({
   trailing?: React.ReactNode;
   onPress?: () => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -329,15 +328,16 @@ export function PersonRow({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   // ── Panel ──
   panel: {
     width: '100%',
     flexShrink: 1,
-    backgroundColor: CHAT_PANEL,
+    backgroundColor: colors.surface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: CHAT_BORDER_STRONG,
+    borderColor: colors.border,
     overflow: 'hidden',
   },
   panelHeader: {
@@ -347,11 +347,11 @@ const styles = StyleSheet.create({
     height: 52,
     paddingHorizontal: 12,
     borderBottomWidth: 1,
-    borderBottomColor: CHAT_BORDER,
+    borderBottomColor: colors.border,
   },
   panelTitleWrap: { flex: 1, minWidth: 0 },
-  panelTitle: { color: TEXT_PRIMARY, fontSize: 14, fontWeight: '700', letterSpacing: -0.1 },
-  panelSubtitle: { color: TEXT_MUTED, fontSize: 11, marginTop: 1 },
+  panelTitle: { color: colors.text, fontSize: 14, fontWeight: '700', letterSpacing: -0.1 },
+  panelSubtitle: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
   panelBody: { flexShrink: 1, minHeight: 0 },
 
   iconBtn: {
@@ -360,20 +360,20 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: colors.borderSubtle,
   },
-  iconBtnGold: { backgroundColor: GOLD_SOFT, borderColor: GOLD_LINE },
+  iconBtnGold: { backgroundColor: colors.accentSubtle, borderColor: colors.accentBorder },
 
   // ── Dialog ──
   dialog: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: CHAT_PANEL,
+    backgroundColor: colors.surface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: CHAT_BORDER_STRONG,
+    borderColor: colors.border,
     overflow: 'hidden',
   },
   dialogBody: { flexDirection: 'row', gap: 12, padding: 16, paddingBottom: 14 },
@@ -386,8 +386,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   dialogText: { flex: 1, minWidth: 0 },
-  dialogTitle: { color: TEXT_PRIMARY, fontSize: 14.5, fontWeight: '700' },
-  dialogMessage: { color: 'rgba(255,255,255,0.72)', fontSize: 12.5, lineHeight: 18, marginTop: 4 },
+  dialogTitle: { color: colors.text, fontSize: 14.5, fontWeight: '700' },
+  dialogMessage: { color: colors.textSecondary, fontSize: 12.5, lineHeight: 18, marginTop: 4 },
   dialogFooter: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 16 },
   dialogBtn: {
     flex: 1,
@@ -397,11 +397,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: colors.borderSubtle,
   },
-  dialogBtnText: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '600' },
+  dialogBtnText: { color: colors.text, fontSize: 13, fontWeight: '600' },
 
   // ── Menu row ──
   menuRow: {
@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
   menuWell: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   menuText: { flex: 1, minWidth: 0 },
   menuLabel: { fontSize: 13.5, fontWeight: '600' },
-  menuHint: { color: TEXT_MUTED, fontSize: 11, marginTop: 1 },
+  menuHint: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
 
   // ── Avatar / person row ──
   avatar: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
@@ -433,15 +433,16 @@ const styles = StyleSheet.create({
   },
   personText: { flex: 1, minWidth: 0 },
   personNameRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  personName: { flexShrink: 1, color: TEXT_PRIMARY, fontSize: 13.5, fontWeight: '600' },
-  personSub: { color: TEXT_MUTED, fontSize: 11.5, marginTop: 1 },
+  personName: { flexShrink: 1, color: colors.text, fontSize: 13.5, fontWeight: '600' },
+  personSub: { color: colors.textMuted, fontSize: 11.5, marginTop: 1 },
   badge: {
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 8,
-    backgroundColor: GOLD_SOFT,
+    backgroundColor: colors.accentSubtle,
     borderWidth: 1,
-    borderColor: GOLD_LINE,
+    borderColor: colors.accentBorder,
   },
-  badgeText: { color: ACCENT_GOLD, fontSize: 10.5, fontWeight: '700' },
-});
+  badgeText: { color: colors.accent, fontSize: 10.5, fontWeight: '700' },
+  });
+}

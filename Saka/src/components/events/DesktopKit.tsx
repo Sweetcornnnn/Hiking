@@ -429,7 +429,13 @@ export function PickerSheet({
       visible={visible}
       animationType="fade"
       onRequestClose={onClose}
-      supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
+      supportedOrientations={[
+        'portrait',
+        'portrait-upside-down',
+        'landscape',
+        'landscape-left',
+        'landscape-right',
+      ]}
     >
       <Pressable style={k.backdrop} onPress={onClose}>
         <ModalScrim color="rgba(0,0,0,0.6)" />

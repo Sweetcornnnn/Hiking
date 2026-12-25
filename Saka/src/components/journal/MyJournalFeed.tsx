@@ -24,35 +24,17 @@ import { supabase } from '../../lib/supabase';
 import type { JournalEntry } from '../../types/journal';
 import type { Mountain } from '../../services/mountainService';
 import {
-  ACCENT_GOLD,
   ANIM,
-  BG_AVATAR,
-  BG_CARD,
-  BG_DANGER_SUBTLE,
-  BG_GOLD_ICON,
-  BG_GOLD_TINT,
-  BG_PANEL,
-  BG_SUBTLE,
-  BORDER_DANGER,
-  BORDER_DEFAULT,
-  BORDER_GOLD,
-  BORDER_GOLD_SOFT,
-  BORDER_SUBTLE,
   CHAT_FS_BODY,
   CHAT_FS_TITLE,
   FONT,
   RADIUS_BTN,
   RADIUS_CARD,
   SPACING,
-  TEXT_DANGER,
-  TEXT_FAINT,
-  TEXT_MUTED,
-  TEXT_PRIMARY,
-  TEXT_SECONDARY,
-  CHAT_BORDER_STRONG,
 } from '../../theme/designTokens';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../ModalScrim';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
 interface Props {
   entries: JournalEntry[];
@@ -79,12 +61,12 @@ const PHOTO_RADIUS = 12;
 const VIEWER_HEADER_HEIGHT = 46;
 const VIEWER_ASPECT_RATIO = 16 / 9;
 const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' });
-const OVERLAY = `${BG_CARD}CC`;
-
 const HEADER_TITLE = 'My Trail Journal';
 const HEADER_TAGLINE = 'Mud, miles, and questionable snack decisions.';
 
 function JournalHeader({ onBack, onNewEntry }: { onBack: () => void; onNewEntry: () => void }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { width, height } = useWindowDimensions();
   const compact = width > height;
   return (
@@ -97,7 +79,7 @@ function JournalHeader({ onBack, onNewEntry }: { onBack: () => void; onNewEntry:
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <Ionicons name="chevron-back" size={20} color={ACCENT_GOLD} />
+          <Ionicons name="chevron-back" size={20} color={colors.accent} />
         </TouchableOpacity>
         <View style={styles.heroCopy}>
           <Text style={styles.heroTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} accessibilityRole="header">
@@ -112,7 +94,7 @@ function JournalHeader({ onBack, onNewEntry }: { onBack: () => void; onNewEntry:
           accessibilityRole="button"
           accessibilityLabel="New journal entry"
         >
-          <Ionicons name="add" size={22} color={ACCENT_GOLD} />
+          <Ionicons name="add" size={22} color={colors.accent} />
         </TouchableOpacity>
       </View>
     </View>
@@ -137,6 +119,8 @@ function JournalRail({
   onPrev?: () => void;
   onNext?: () => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   return (
     <View style={styles.rail}>
       <TouchableOpacity
@@ -145,7 +129,7 @@ function JournalRail({
         accessibilityRole="button"
         accessibilityLabel="Go back"
       >
-        <Ionicons name="chevron-back" size={18} color={TEXT_PRIMARY} />
+        <Ionicons name="chevron-back" size={18} color={colors.text} />
       </TouchableOpacity>
 
       <View style={styles.railPager}>
@@ -157,7 +141,7 @@ function JournalRail({
             accessibilityRole="button"
             accessibilityLabel="Previous page"
           >
-            <Ionicons name="chevron-up" size={17} color={TEXT_MUTED} />
+            <Ionicons name="chevron-up" size={17} color={colors.textMuted} />
           </Pressable>
         )}
         {!!page && !!total && (
@@ -175,7 +159,7 @@ function JournalRail({
             accessibilityRole="button"
             accessibilityLabel="Next page"
           >
-            <Ionicons name="chevron-down" size={17} color={TEXT_MUTED} />
+            <Ionicons name="chevron-down" size={17} color={colors.textMuted} />
           </Pressable>
         )}
       </View>
@@ -187,7 +171,7 @@ function JournalRail({
           accessibilityRole="button"
           accessibilityLabel="New journal entry"
         >
-          <Ionicons name="add" size={18} color={TEXT_PRIMARY} />
+          <Ionicons name="add" size={18} color={colors.text} />
         </TouchableOpacity>
         {!!onDelete && (
           <Pressable
@@ -197,7 +181,7 @@ function JournalRail({
             accessibilityRole="button"
             accessibilityLabel="Delete journal entry"
           >
-            <Ionicons name="trash-outline" size={16} color={TEXT_DANGER} />
+            <Ionicons name="trash-outline" size={16} color={colors.danger} />
           </Pressable>
         )}
       </View>
@@ -206,10 +190,12 @@ function JournalRail({
 }
 
 function EmptyState({ landscape, onNewEntry }: { landscape: boolean; onNewEntry: () => void }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   return (
     <View style={[styles.emptyState, landscape && styles.emptyStateLs]}>
       <View style={styles.emptyIcon}>
-        <Ionicons name="book-outline" size={22} color={ACCENT_GOLD} />
+        <Ionicons name="book-outline" size={22} color={colors.accent} />
       </View>
       <View style={[styles.emptyCopy, landscape && styles.emptyCopyLs]}>
         <Text style={styles.emptyTitle}>Your journal is empty</Text>
@@ -223,7 +209,7 @@ function EmptyState({ landscape, onNewEntry }: { landscape: boolean; onNewEntry:
         activeOpacity={0.85}
         accessibilityRole="button"
       >
-        <Ionicons name="add" size={15} color={BG_CARD} />
+        <Ionicons name="add" size={15} color={colors.background} />
         <Text style={styles.emptyButtonText}>New journal entry</Text>
       </TouchableOpacity>
     </View>
@@ -232,6 +218,8 @@ function EmptyState({ landscape, onNewEntry }: { landscape: boolean; onNewEntry:
 
 /** Edge-to-edge page background. Owns the safe-area insets so the feed reads as a screen, not a card. */
 function Screen({ row = false, children }: { row?: boolean; children: React.ReactNode }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   return (
@@ -260,6 +248,8 @@ export default function MyJournalFeed({
   onNewEntry,
   onBack,
 }: Props) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const mountainsById = useMemo(() => {
     const map = new Map<string, string>();
     mountains.forEach((mountain) => map.set(mountain.id, mountain.name));
@@ -320,6 +310,8 @@ function NotePage({
   onPress: () => void;
   onDelete: () => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [bodyHeight, setBodyHeight] = useState(0);
   const lineCount = Math.max(0, Math.floor(bodyHeight / LINE_HEIGHT));
 
@@ -339,7 +331,7 @@ function NotePage({
             <View style={styles.noteMeta}>
               {!!entry.rating && <Stars rating={entry.rating} size={10} />}
               {entry.is_public && (
-                <Ionicons name="earth-outline" size={11} color={ACCENT_GOLD} accessibilityLabel="Public" />
+                <Ionicons name="earth-outline" size={11} color={colors.accent} accessibilityLabel="Public" />
               )}
               <Pressable
                 onPress={onDelete}
@@ -348,13 +340,13 @@ function NotePage({
                 accessibilityRole="button"
                 accessibilityLabel={`Delete ${entry.title || 'untitled entry'}`}
               >
-                <Ionicons name="trash-outline" size={12} color={TEXT_DANGER} />
+                <Ionicons name="trash-outline" size={12} color={colors.danger} />
               </Pressable>
             </View>
           </View>
           {!!locationLabel && (
             <View style={styles.noteLocation}>
-              <Ionicons name="location-outline" size={11} color={TEXT_MUTED} />
+              <Ionicons name="location-outline" size={11} color={colors.textMuted} />
               <Text style={styles.noteLocationText} numberOfLines={1}>{locationLabel}</Text>
             </View>
           )}
@@ -396,6 +388,8 @@ function FeedColumns({
   onBack: () => void;
   onNewEntry: () => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const landscape = windowWidth > windowHeight;
   const insets = useSafeAreaInsets();
@@ -521,6 +515,8 @@ function FeedColumns({
 }
 
 function BinderHoles() {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   return (
     <View style={styles.binder} pointerEvents="none">
       {Array.from({ length: HOLE_COUNT }, (_, index) => <View key={index} style={styles.binderHole} />)}
@@ -529,10 +525,12 @@ function BinderHoles() {
 }
 
 function Stars({ rating, size }: { rating: number; size: number }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   return (
     <View style={styles.starsRow} accessible accessibilityLabel={`Rated ${rating} out of 5`}>
       {[1, 2, 3, 4, 5].map((star) => (
-        <Ionicons key={star} name={star <= rating ? 'star' : 'star-outline'} size={size} color={ACCENT_GOLD} />
+        <Ionicons key={star} name={star <= rating ? 'star' : 'star-outline'} size={size} color={colors.accent} />
       ))}
     </View>
   );
@@ -551,6 +549,8 @@ function NotePageModal({
   onClose: () => void;
   onSave?: (entry: JournalEntry, changes: NoteChanges) => Promise<void> | void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const modalInsets = useSafeAreaInsets();
   const landscape = windowWidth > windowHeight;
@@ -632,7 +632,7 @@ function NotePageModal({
               <Text style={styles.noteDate}>{formatDiaryDate(entry.created_at)}</Text>
               {!!locationLabel && (
                 <View style={styles.locationChip}>
-                  <Ionicons name="location-outline" size={11} color={ACCENT_GOLD} />
+                  <Ionicons name="location-outline" size={11} color={colors.accent} />
                   <Text style={styles.locationText} numberOfLines={1}>{locationLabel}</Text>
                 </View>
               )}
@@ -643,7 +643,7 @@ function NotePageModal({
                     value={draftTitle}
                     onChangeText={setDraftTitle}
                     placeholder="Title"
-                    placeholderTextColor={TEXT_MUTED}
+                    placeholderTextColor={colors.textMuted}
                     style={styles.modalTitleInput}
                     editable={!saving}
                     returnKeyType="next"
@@ -654,7 +654,7 @@ function NotePageModal({
                     value={draftContent}
                     onChangeText={setDraftContent}
                     placeholder="Write your note..."
-                    placeholderTextColor={TEXT_MUTED}
+                    placeholderTextColor={colors.textMuted}
                     style={[styles.modalBodyInput, landscape && styles.modalBodyInputLs]}
                     editable={!saving}
                     multiline
@@ -680,7 +680,7 @@ function NotePageModal({
                       accessibilityLabel="Save changes"
                     >
                       {saving ? (
-                        <ActivityIndicator size="small" color={BG_CARD} />
+                        <ActivityIndicator size="small" color={colors.background} />
                       ) : (
                         <Text style={[styles.editBtnText, styles.editBtnTextPrimary]}>Save</Text>
                       )}
@@ -697,7 +697,7 @@ function NotePageModal({
                       {!!entry.rating && <Stars rating={entry.rating} size={13} />}
                       {entry.is_public && (
                         <View style={styles.publicBadge}>
-                          <Ionicons name="earth-outline" size={10} color={ACCENT_GOLD} />
+                          <Ionicons name="earth-outline" size={10} color={colors.accent} />
                           <Text style={styles.publicBadgeText}>Public</Text>
                         </View>
                       )}
@@ -715,7 +715,7 @@ function NotePageModal({
                 accessibilityRole="button"
                 accessibilityLabel="Edit note"
               >
-                <Ionicons name="pencil-outline" size={15} color={ACCENT_GOLD} />
+                <Ionicons name="pencil-outline" size={15} color={colors.accent} />
               </TouchableOpacity>
             )}
           </Pressable>
@@ -769,11 +769,13 @@ function Pic({
   contentFit?: 'cover' | 'contain';
   onLoad?: (width: number, height: number) => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [failed, setFailed] = useState(false);
   if (failed) {
     return (
       <View style={[style, styles.picFallback]}>
-        <Ionicons name="image-outline" size={22} color={TEXT_MUTED} />
+        <Ionicons name="image-outline" size={22} color={colors.textMuted} />
       </View>
     );
   }
@@ -796,13 +798,15 @@ function Pic({
  * Tapping any photo opens it in the viewer at that picture.
  */
 function PhotoCollage({ images, onOpen }: { images: string[]; onOpen: (index: number) => void }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const count = images.length;
 
   if (count === 0) {
     return (
       <View style={styles.photoPlaceholder}>
-        <Ionicons name="image-outline" size={24} color={TEXT_MUTED} />
+        <Ionicons name="image-outline" size={24} color={colors.textMuted} />
         <Text style={styles.placeholderText}>No photo on this page</Text>
       </View>
     );
@@ -889,6 +893,8 @@ export function PhotoViewerModal({
   onClose: () => void;
   onEdit?: (index: number, uri: string) => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const maxModalWidth = Math.max(1, Math.min(width - insets.left - insets.right - 32, 720));
@@ -948,7 +954,7 @@ export function PhotoViewerModal({
                     <Text style={styles.viewerHeaderDetail} numberOfLines={1}>
                       {entry ? formatDiaryDate(entry.created_at) : ''}
                     </Text>
-                    <Ionicons name="location-outline" size={12} color={TEXT_MUTED} />
+                    <Ionicons name="location-outline" size={12} color={colors.textMuted} />
                     <Text style={styles.viewerHeaderDetail} numberOfLines={1}>
                       {locationLabel || 'Mountain not specified'}
                     </Text>
@@ -1020,7 +1026,7 @@ export function PhotoViewerModal({
                 accessibilityRole="button"
                 accessibilityLabel="Edit photo"
               >
-                <Ionicons name="pencil-outline" size={17} color={ACCENT_GOLD} />
+                <Ionicons name="pencil-outline" size={17} color={colors.accent} />
               </Pressable>
             )}
           </View>
@@ -1031,6 +1037,9 @@ export function PhotoViewerModal({
 }
 
 function SkeletonCard({ landscape = false }: { landscape?: boolean }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const skeletonStyles = useMemo(() => createSkeletonStyles(colors), [colors]);
   const [pulse] = useState(() => new Animated.Value(0.5));
   useEffect(() => {
     let loop: Animated.CompositeAnimation | null = null;
@@ -1065,13 +1074,15 @@ function SkeletonCard({ landscape = false }: { landscape?: boolean }) {
   );
 }
 
-const skeletonStyles = StyleSheet.create({
-  avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: BG_AVATAR },
-  nameBlock: { flex: 1, gap: 6 },
-  line: { height: 10, borderRadius: 5, backgroundColor: BG_AVATAR },
-  page: { justifyContent: 'center', gap: 10, padding: SPACING.cardPadH, borderRadius: RADIUS_CARD, backgroundColor: BG_PANEL, borderWidth: 1, borderColor: BORDER_DEFAULT },
-  photo: { borderRadius: PHOTO_RADIUS, backgroundColor: BG_AVATAR },
-});
+function createSkeletonStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surfaceAlt },
+    nameBlock: { flex: 1, gap: 6 },
+    line: { height: 10, borderRadius: 5, backgroundColor: colors.surfaceAlt },
+    page: { justifyContent: 'center', gap: 10, padding: SPACING.cardPadH, borderRadius: RADIUS_CARD, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+    photo: { borderRadius: PHOTO_RADIUS, backgroundColor: colors.surfaceAlt },
+  });
+}
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1082,210 +1093,137 @@ function formatDiaryDate(value: string): string {
   return `${WEEKDAYS[date.getDay()]}, ${MONTHS[date.getMonth()]} ${date.getDate()}`;
 }
 
-const styles = StyleSheet.create({
-  feed: { gap: SPACING.gapLg },
-  emptyState: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 40,
-    paddingHorizontal: 20,
-    gap: SPACING.gap,
-    borderRadius: RADIUS_CARD,
-    borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
-    backgroundColor: BG_CARD,
-  },
-  emptyIcon: {
-    width: 48,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 24,
-    backgroundColor: BG_GOLD_ICON,
-    borderWidth: 1,
-    borderColor: BORDER_GOLD_SOFT,
-  },
-  emptyTitle: { color: TEXT_PRIMARY, fontSize: CHAT_FS_TITLE, fontWeight: '700' },
-  emptyText: {
-    color: TEXT_MUTED,
-    fontSize: FONT.itemSize,
-    lineHeight: 18,
-    textAlign: 'center',
-    maxWidth: 300,
-  },
-  emptyButton: {
-    marginTop: SPACING.gap,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 999,
-    backgroundColor: ACCENT_GOLD,
-  },
-  emptyButtonText: { color: BG_CARD, fontSize: FONT.itemSize, fontWeight: '800' },
-  screen: { flex: 1, backgroundColor: BG_CARD },
-  card: {
-    backgroundColor: BG_CARD,
-    borderRadius: RADIUS_CARD,
-    borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
-    overflow: 'hidden',
-    paddingBottom: SPACING.cardPadB,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.gap,
-    paddingHorizontal: SPACING.cardPadH,
-    paddingTop: SPACING.cardPadT,
-    paddingBottom: SPACING.gapLg,
-  },
-  authorRow: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.gapLg,
-  },
-  avatarRing: {
-    padding: 2,
-    borderRadius: 21,
-    borderWidth: 1.5,
-    borderColor: BORDER_GOLD,
-  },
-  avatar: {
-    width: 34,
-    height: 34,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 17,
-    backgroundColor: BG_AVATAR,
-  },
-  avatarImage: { width: '100%', height: '100%' },
-  avatarInitials: { color: ACCENT_GOLD, fontSize: FONT.emailSize, fontWeight: '800' },
-  authorText: { flex: 1, minWidth: 0, gap: 1 },
-  authorName: { color: TEXT_PRIMARY, fontSize: FONT.nameSize, fontWeight: FONT.namWeight },
-  timestamp: { color: TEXT_FAINT, fontSize: FONT.emailSize },
-  deleteButton: {
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: RADIUS_BTN,
-    backgroundColor: BG_DANGER_SUBTLE,
-    borderWidth: 1,
-    borderColor: BORDER_DANGER,
-  },
-  syncPending: { color: ACCENT_GOLD, fontSize: 9, marginTop: 3 },
-  syncFailed: { color: TEXT_DANGER, fontSize: 9, marginTop: 3 },
-  syncError: { color: TEXT_FAINT, fontSize: 9, marginTop: 2 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: SPACING.gap, paddingHorizontal: 12, paddingTop: 6, paddingBottom: SPACING.gapLg },
-  heroHeader: { marginHorizontal: 16, paddingHorizontal: 12, paddingTop: 20, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: BORDER_DEFAULT, marginBottom: 8 },
-  heroHeaderCompact: { paddingTop: 12, paddingBottom: 6, marginBottom: 4 },
-  heroRow: { flexDirection: 'row', alignItems: 'center', minHeight: 40 },
-  heroIconBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  heroCopy: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2, paddingHorizontal: 6 },
-  heroTitle: { color: TEXT_PRIMARY, fontFamily: SERIF, fontSize: 20, textAlign: 'center' },
-  heroTagline: { color: TEXT_MUTED, fontSize: 12, textAlign: 'center' },
-  backBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: OVERLAY, borderWidth: 1, borderColor: CHAT_BORDER_STRONG },
-  titlePill: { flexShrink: 1, minWidth: 0, height: 34, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, borderRadius: 17, backgroundColor: OVERLAY, borderWidth: 1, borderColor: CHAT_BORDER_STRONG },
-  headerTitle: { flexShrink: 1, color: TEXT_PRIMARY, fontSize: FONT.nameSize, fontWeight: FONT.namWeight },
-  titleDivider: { width: 1, height: 12, marginHorizontal: 10, backgroundColor: 'rgba(255,255,255,0.28)' },
-  subtitleText: { color: ACCENT_GOLD, fontSize: 11, fontWeight: '600' },
-  newEntryBtn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: OVERLAY, borderWidth: 1, borderColor: CHAT_BORDER_STRONG },
-  deleteBtn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: OVERLAY, borderWidth: 1, borderColor: BORDER_DANGER },
-  pressed: { opacity: 0.6 },
-  cardDeleteBtn: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: BG_DANGER_SUBTLE, borderWidth: 1, borderColor: BORDER_DANGER },
-  fill: { flex: 1 },
-  // ── landscape layout ──
-  lsShell: { flex: 1, flexDirection: 'row' },
-  lsRoot: { flexDirection: 'row', paddingBottom: 0 },
-  lsRow: { gap: 12, paddingHorizontal: 16 },
-  lsNotes: { flex: 7 },
-  lsPhoto: { flex: 13 },
-  lsSkeleton: { flex: 1, paddingBottom: 0 },
-  lsEmptyWrap: { flex: 1, justifyContent: 'center', paddingRight: 8 },
-  rail: { width: 52, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, paddingLeft: 6, gap: 8 },
-  railPager: { alignItems: 'center', gap: 2 },
-  railArrow: { width: 32, height: 26, alignItems: 'center', justifyContent: 'center' },
-  railCount: { alignItems: 'center', gap: 3, paddingVertical: 2 },
-  railCountNow: { color: ACCENT_GOLD, fontFamily: SERIF, fontSize: 17, fontWeight: '700', lineHeight: 20 },
-  railCountLine: { width: 14, height: 1, backgroundColor: BORDER_GOLD },
-  railCountTotal: { color: TEXT_FAINT, fontSize: 11, fontWeight: '600' },
-  railActions: { alignItems: 'center', gap: 8 },
-  emptyStateLs: { flexDirection: 'row', paddingVertical: 14, paddingHorizontal: 18, gap: 16 },
-  emptyCopy: { alignItems: 'center', gap: SPACING.gap },
-  emptyCopyLs: { flex: 1, alignItems: 'flex-start', gap: 2 },
-  emptyTextLs: { textAlign: 'left', maxWidth: undefined },
-  modalPageLs: { maxWidth: 720 },
-  modalBodyInputLs: { minHeight: 90 },
-  skeletonHeader: { flexDirection: 'row', alignItems: 'center', gap: SPACING.gap, paddingHorizontal: SPACING.cardPadH, paddingTop: SPACING.cardPadT, paddingBottom: SPACING.gapLg },
-  row: { flexDirection: 'row', alignItems: 'stretch', gap: 10, paddingHorizontal: 16 },
-  notesColumn: { flex: 7 },
-  photoList: { flex: 13 },
-  photoColumn: { flex: 13, justifyContent: 'center' },
-  noteShadow: { flex: 1, borderRadius: RADIUS_CARD, shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 10, elevation: 8 },
-  notePage: { flex: 1, overflow: 'hidden', borderRadius: RADIUS_CARD, borderWidth: 1, borderColor: BORDER_DEFAULT, backgroundColor: BG_PANEL },
-  binder: { position: 'absolute', left: 7, top: 0, bottom: 0, justifyContent: 'space-evenly', alignItems: 'center' },
-  binderHole: { width: 8, height: 8, borderRadius: 4, backgroundColor: BG_SUBTLE, borderWidth: 1, borderColor: BORDER_SUBTLE },
-  marginLine: { position: 'absolute', left: 24, top: 0, bottom: 0, width: 1, backgroundColor: BORDER_GOLD_SOFT },
-  noteInner: { flex: 1, paddingLeft: 32, paddingRight: SPACING.gapLg, paddingTop: SPACING.gapLg, paddingBottom: SPACING.gap, gap: 4 },
-  noteTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.gap },
-  noteDate: { flexShrink: 1, color: ACCENT_GOLD, fontFamily: SERIF, fontStyle: 'italic', fontSize: FONT.emailSize },
-  noteMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  starsRow: { flexDirection: 'row', alignItems: 'center', gap: 1 },
-  noteLocation: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  noteLocationText: { flexShrink: 1, color: TEXT_MUTED, fontSize: FONT.emailSize, fontWeight: '600' },
-  noteTitle: { color: TEXT_PRIMARY, fontFamily: SERIF, fontSize: CHAT_FS_TITLE, fontWeight: '700', lineHeight: LINE_HEIGHT, marginTop: 2 },
-  titleRule: { height: 1, backgroundColor: BORDER_GOLD, marginTop: 2 },
-  ruled: { flex: 1, overflow: 'hidden', marginTop: 2 },
-  ruleLine: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: BORDER_DEFAULT },
-  noteBody: { color: TEXT_SECONDARY, fontFamily: SERIF, fontSize: FONT.itemSize, lineHeight: LINE_HEIGHT },
-  modalBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  modalPage: { width: '50%', overflow: 'hidden', borderRadius: RADIUS_CARD, borderWidth: 1, borderColor: BORDER_GOLD_SOFT, backgroundColor: BG_PANEL },
-  modalContent: { paddingLeft: 40, paddingRight: SPACING.cardPadH, paddingTop: SPACING.cardPadT + 6, paddingBottom: SPACING.cardPadT + 6, gap: SPACING.gap },
-  modalTitle: { color: TEXT_PRIMARY, fontFamily: SERIF, fontSize: CHAT_FS_TITLE, fontWeight: '700', lineHeight: 22 },
-  modalBody: { color: TEXT_SECONDARY, fontFamily: SERIF, fontSize: CHAT_FS_BODY, lineHeight: 22 },
-  modalTitleInput: { color: TEXT_PRIMARY, fontFamily: SERIF, fontSize: CHAT_FS_TITLE, fontWeight: '700', lineHeight: 22, paddingVertical: 4, paddingHorizontal: 0 },
-  modalBodyInput: { minHeight: 160, color: TEXT_SECONDARY, fontFamily: SERIF, fontSize: CHAT_FS_BODY, lineHeight: 22, paddingVertical: 4, paddingHorizontal: 0 },
-  editActions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: SPACING.gap, marginTop: SPACING.gap },
-  editBtn: { minWidth: 76, height: 36, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderRadius: 999, backgroundColor: BG_SUBTLE, borderWidth: 1, borderColor: BORDER_SUBTLE },
-  editBtnPrimary: { backgroundColor: ACCENT_GOLD, borderColor: ACCENT_GOLD },
-  editBtnText: { color: TEXT_PRIMARY, fontSize: FONT.itemSize, fontWeight: '700' },
-  editBtnTextPrimary: { color: BG_CARD, fontWeight: '800' },
-  saveError: { color: TEXT_DANGER, fontSize: FONT.emailSize },
-  modalFooter: { flexDirection: 'row', alignItems: 'center', gap: SPACING.gap, marginTop: SPACING.gap },
-  modalEdit: { position: 'absolute', top: 10, right: 10, width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: BG_SUBTLE, borderWidth: 1, borderColor: BORDER_GOLD },
-  locationChip: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: BG_GOLD_TINT, borderWidth: 1, borderColor: BORDER_GOLD_SOFT },
-  locationText: { flexShrink: 1, color: ACCENT_GOLD, fontSize: FONT.emailSize, fontWeight: '700' },
-  publicBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: BORDER_GOLD_SOFT, backgroundColor: BG_SUBTLE },
-  publicBadgeText: { color: ACCENT_GOLD, fontSize: FONT.tagSize, fontWeight: '700' },
-  picFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: BG_AVATAR },
-  polaroid: { position: 'absolute', padding: 5, borderRadius: 3, backgroundColor: PAPER, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 6, elevation: 6 },
-  polaroidImageWrap: { flex: 1, overflow: 'hidden', borderRadius: 1, backgroundColor: BG_AVATAR },
-  mosaic: { position: 'absolute', flexDirection: 'row', flexWrap: 'wrap', gap: 6, padding: 5, borderRadius: 4, backgroundColor: PAPER, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 6, elevation: 6, transform: [{ rotate: '-6deg' }] },
-  mosaicPic: { width: '100%', height: '100%', borderRadius: 2 },
-  viewerRoot: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
-  viewerModal: { overflow: 'hidden', borderRadius: PHOTO_RADIUS, borderWidth: 1, borderColor: BORDER_SUBTLE, backgroundColor: '#05080D' },
-  viewerHeader: { height: VIEWER_HEADER_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: BG_AVATAR, borderBottomWidth: 1, borderBottomColor: BORDER_SUBTLE },
-  viewerHeaderInfo: { flex: 1, minWidth: 0, gap: 2 },
-  viewerHeaderTitle: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700' },
-  viewerHeaderMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  viewerHeaderDetail: { color: TEXT_MUTED, fontSize: 10 },
-  viewerCounter: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: BG_GOLD_TINT, borderWidth: 1, borderColor: BORDER_GOLD_SOFT },
-  viewerCounterText: { color: ACCENT_GOLD, fontSize: 10, fontWeight: '700' },
-  viewerImageArea: { flex: 1, width: '100%', overflow: 'hidden', borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: PHOTO_RADIUS, borderBottomRightRadius: PHOTO_RADIUS, backgroundColor: '#000000' },
-  viewerPager: { flex: 1, overflow: 'hidden', borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: PHOTO_RADIUS, borderBottomRightRadius: PHOTO_RADIUS },
-  viewerImagePage: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: PHOTO_RADIUS, borderBottomRightRadius: PHOTO_RADIUS },
-  viewerImage: { width: '100%', height: '100%', borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: PHOTO_RADIUS, borderBottomRightRadius: PHOTO_RADIUS },
-  viewerEditButton: { position: 'absolute', right: 12, bottom: 12, width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, backgroundColor: OVERLAY, borderWidth: 1, borderColor: BORDER_GOLD_SOFT, zIndex: 2, elevation: 3 },
-  tape: { position: 'absolute', top: -7, alignSelf: 'center', zIndex: 3, width: 46, height: 14, borderRadius: 3, backgroundColor: BG_GOLD_ICON, borderWidth: 1, borderColor: BORDER_GOLD_SOFT, transform: [{ rotate: '-4deg' }] },
-  photoFrame: { flex: 1, overflow: 'hidden', borderRadius: PHOTO_RADIUS, borderWidth: 1, borderColor: BORDER_GOLD_SOFT, backgroundColor: BG_AVATAR },
-  photoFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: BG_AVATAR },
-  photoPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: SPACING.gap, borderRadius: PHOTO_RADIUS, backgroundColor: BG_PANEL, borderWidth: 1, borderColor: BORDER_SUBTLE, borderStyle: 'dashed' },
-  placeholderText: { color: TEXT_MUTED, fontSize: FONT.emailSize, textAlign: 'center' },
-  editPhotoButton: { position: 'absolute', top: 10, right: 10, width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: OVERLAY, borderWidth: 1, borderColor: BORDER_GOLD },
-  imageDots: { position: 'absolute', bottom: 10, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 999, backgroundColor: OVERLAY },
-});
+function createStyles(colors: AppThemeColors) {
+  const overlay = colors.surfaceSubtle;
+
+  return StyleSheet.create({
+    feed: { gap: SPACING.gapLg },
+    emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40, paddingHorizontal: 20, gap: SPACING.gap, borderRadius: RADIUS_CARD, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+    emptyIcon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24, backgroundColor: colors.accentSubtle, borderWidth: 1, borderColor: colors.accentBorder },
+    emptyTitle: { color: colors.text, fontSize: CHAT_FS_TITLE, fontWeight: '700' },
+    emptyText: { color: colors.textMuted, fontSize: FONT.itemSize, lineHeight: 18, textAlign: 'center', maxWidth: 300 },
+    emptyButton: { marginTop: SPACING.gap, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.accent },
+    emptyButtonText: { color: colors.background, fontSize: FONT.itemSize, fontWeight: '800' },
+    screen: { flex: 1, backgroundColor: colors.background },
+    card: { backgroundColor: colors.background, borderRadius: RADIUS_CARD, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', paddingBottom: SPACING.cardPadB },
+    headerRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.gap, paddingHorizontal: SPACING.cardPadH, paddingTop: SPACING.cardPadT, paddingBottom: SPACING.gapLg },
+    authorRow: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: SPACING.gapLg },
+    avatarRing: { padding: 2, borderRadius: 21, borderWidth: 1.5, borderColor: colors.accentBorder },
+    avatar: { width: 34, height: 34, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: colors.surfaceAlt },
+    avatarImage: { width: '100%', height: '100%' },
+    avatarInitials: { color: colors.accent, fontSize: FONT.emailSize, fontWeight: '800' },
+    authorText: { flex: 1, minWidth: 0, gap: 1 },
+    authorName: { color: colors.text, fontSize: FONT.nameSize, fontWeight: FONT.namWeight },
+    timestamp: { color: colors.textFaint, fontSize: FONT.emailSize },
+    deleteButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS_BTN, backgroundColor: colors.dangerSubtle, borderWidth: 1, borderColor: colors.dangerBorder },
+    syncPending: { color: colors.accent, fontSize: 9, marginTop: 3 },
+    syncFailed: { color: colors.danger, fontSize: 9, marginTop: 3 },
+    syncError: { color: colors.textFaint, fontSize: 9, marginTop: 2 },
+    header: { flexDirection: 'row', alignItems: 'center', gap: SPACING.gap, paddingHorizontal: 12, paddingTop: 6, paddingBottom: SPACING.gapLg },
+    heroHeader: { marginHorizontal: 16, paddingHorizontal: 12, paddingTop: 20, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.border, marginBottom: 8 },
+    heroHeaderCompact: { paddingTop: 12, paddingBottom: 6, marginBottom: 4 },
+    heroRow: { flexDirection: 'row', alignItems: 'center', minHeight: 40 },
+    heroIconBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+    heroCopy: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2, paddingHorizontal: 6 },
+    heroTitle: { color: colors.text, fontFamily: SERIF, fontSize: 20, textAlign: 'center' },
+    heroTagline: { color: colors.textMuted, fontSize: 12, textAlign: 'center' },
+    backBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: overlay, borderWidth: 1, borderColor: colors.border },
+    titlePill: { flexShrink: 1, minWidth: 0, height: 34, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, borderRadius: 17, backgroundColor: overlay, borderWidth: 1, borderColor: colors.border },
+    headerTitle: { flexShrink: 1, color: colors.text, fontSize: FONT.nameSize, fontWeight: FONT.namWeight },
+    titleDivider: { width: 1, height: 12, marginHorizontal: 10, backgroundColor: colors.border },
+    subtitleText: { color: colors.accent, fontSize: 11, fontWeight: '600' },
+    newEntryBtn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: overlay, borderWidth: 1, borderColor: colors.border },
+    deleteBtn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: overlay, borderWidth: 1, borderColor: colors.dangerBorder },
+    pressed: { opacity: 0.6 },
+    cardDeleteBtn: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.dangerSubtle, borderWidth: 1, borderColor: colors.dangerBorder },
+    fill: { flex: 1 },
+    lsShell: { flex: 1, flexDirection: 'row' },
+    lsRoot: { flexDirection: 'row', paddingBottom: 0 },
+    lsRow: { gap: 12, paddingHorizontal: 16 },
+    lsNotes: { flex: 7 },
+    lsPhoto: { flex: 13 },
+    lsSkeleton: { flex: 1, paddingBottom: 0 },
+    lsEmptyWrap: { flex: 1, justifyContent: 'center', paddingRight: 8 },
+    rail: { width: 52, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, paddingLeft: 6, gap: 8 },
+    railPager: { alignItems: 'center', gap: 2 },
+    railArrow: { width: 32, height: 26, alignItems: 'center', justifyContent: 'center' },
+    railCount: { alignItems: 'center', gap: 3, paddingVertical: 2 },
+    railCountNow: { color: colors.accent, fontFamily: SERIF, fontSize: 17, fontWeight: '700', lineHeight: 20 },
+    railCountLine: { width: 14, height: 1, backgroundColor: colors.accentBorder },
+    railCountTotal: { color: colors.textFaint, fontSize: 11, fontWeight: '600' },
+    railActions: { alignItems: 'center', gap: 8 },
+    emptyStateLs: { flexDirection: 'row', paddingVertical: 14, paddingHorizontal: 18, gap: 16 },
+    emptyCopy: { alignItems: 'center', gap: SPACING.gap },
+    emptyCopyLs: { flex: 1, alignItems: 'flex-start', gap: 2 },
+    emptyTextLs: { textAlign: 'left', maxWidth: undefined },
+    modalPageLs: { maxWidth: 720 },
+    modalBodyInputLs: { minHeight: 90 },
+    skeletonHeader: { flexDirection: 'row', alignItems: 'center', gap: SPACING.gap, paddingHorizontal: SPACING.cardPadH, paddingTop: SPACING.cardPadT, paddingBottom: SPACING.gapLg },
+    row: { flexDirection: 'row', alignItems: 'stretch', gap: 10, paddingHorizontal: 16 },
+    notesColumn: { flex: 7 },
+    photoList: { flex: 13 },
+    photoColumn: { flex: 13, justifyContent: 'center' },
+    noteShadow: { flex: 1, borderRadius: RADIUS_CARD, shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 10, elevation: 8 },
+    notePage: { flex: 1, overflow: 'hidden', borderRadius: RADIUS_CARD, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+    binder: { position: 'absolute', left: 7, top: 0, bottom: 0, justifyContent: 'space-evenly', alignItems: 'center' },
+    binderHole: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.borderSubtle },
+    marginLine: { position: 'absolute', left: 24, top: 0, bottom: 0, width: 1, backgroundColor: colors.accentBorder },
+    noteInner: { flex: 1, paddingLeft: 32, paddingRight: SPACING.gapLg, paddingTop: SPACING.gapLg, paddingBottom: SPACING.gap, gap: 4 },
+    noteTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.gap },
+    noteDate: { flexShrink: 1, color: colors.accent, fontFamily: SERIF, fontStyle: 'italic', fontSize: FONT.emailSize },
+    noteMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    starsRow: { flexDirection: 'row', alignItems: 'center', gap: 1 },
+    noteLocation: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+    noteLocationText: { flexShrink: 1, color: colors.textMuted, fontSize: FONT.emailSize, fontWeight: '600' },
+    noteTitle: { color: colors.text, fontFamily: SERIF, fontSize: CHAT_FS_TITLE, fontWeight: '700', lineHeight: LINE_HEIGHT, marginTop: 2 },
+    titleRule: { height: 1, backgroundColor: colors.accentBorder, marginTop: 2 },
+    ruled: { flex: 1, overflow: 'hidden', marginTop: 2 },
+    ruleLine: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: colors.border },
+    noteBody: { color: colors.textSecondary, fontFamily: SERIF, fontSize: FONT.itemSize, lineHeight: LINE_HEIGHT },
+    modalBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    modalPage: { width: '50%', overflow: 'hidden', borderRadius: RADIUS_CARD, borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.surface },
+    modalContent: { paddingLeft: 40, paddingRight: SPACING.cardPadH, paddingTop: SPACING.cardPadT + 6, paddingBottom: SPACING.cardPadT + 6, gap: SPACING.gap },
+    modalTitle: { color: colors.text, fontFamily: SERIF, fontSize: CHAT_FS_TITLE, fontWeight: '700', lineHeight: 22 },
+    modalBody: { color: colors.textSecondary, fontFamily: SERIF, fontSize: CHAT_FS_BODY, lineHeight: 22 },
+    modalTitleInput: { color: colors.text, fontFamily: SERIF, fontSize: CHAT_FS_TITLE, fontWeight: '700', lineHeight: 22, paddingVertical: 4, paddingHorizontal: 0 },
+    modalBodyInput: { minHeight: 160, color: colors.textSecondary, fontFamily: SERIF, fontSize: CHAT_FS_BODY, lineHeight: 22, paddingVertical: 4, paddingHorizontal: 0 },
+    editActions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: SPACING.gap, marginTop: SPACING.gap },
+    editBtn: { minWidth: 76, height: 36, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderRadius: 999, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.borderSubtle },
+    editBtnPrimary: { backgroundColor: colors.accent, borderColor: colors.accent },
+    editBtnText: { color: colors.text, fontSize: FONT.itemSize, fontWeight: '700' },
+    editBtnTextPrimary: { color: colors.background, fontWeight: '800' },
+    saveError: { color: colors.danger, fontSize: FONT.emailSize },
+    modalFooter: { flexDirection: 'row', alignItems: 'center', gap: SPACING.gap, marginTop: SPACING.gap },
+    modalEdit: { position: 'absolute', top: 10, right: 10, width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.accentBorder },
+    locationChip: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.accentSubtle, borderWidth: 1, borderColor: colors.accentBorder },
+    locationText: { flexShrink: 1, color: colors.accent, fontSize: FONT.emailSize, fontWeight: '700' },
+    publicBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.surfaceSubtle },
+    publicBadgeText: { color: colors.accent, fontSize: FONT.tagSize, fontWeight: '700' },
+    picFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
+    polaroid: { position: 'absolute', padding: 5, borderRadius: 3, backgroundColor: PAPER, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 6, elevation: 6 },
+    polaroidImageWrap: { flex: 1, overflow: 'hidden', borderRadius: 1, backgroundColor: colors.surfaceAlt },
+    mosaic: { position: 'absolute', flexDirection: 'row', flexWrap: 'wrap', gap: 6, padding: 5, borderRadius: 4, backgroundColor: PAPER, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 6, elevation: 6, transform: [{ rotate: '-6deg' }] },
+    mosaicPic: { width: '100%', height: '100%', borderRadius: 2 },
+    viewerRoot: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
+    viewerModal: { overflow: 'hidden', borderRadius: PHOTO_RADIUS, borderWidth: 1, borderColor: colors.borderSubtle, backgroundColor: '#05080D' },
+    viewerHeader: { height: VIEWER_HEADER_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: colors.surfaceAlt, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle },
+    viewerHeaderInfo: { flex: 1, minWidth: 0, gap: 2 },
+    viewerHeaderTitle: { color: colors.text, fontSize: 13, fontWeight: '700' },
+    viewerHeaderMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    viewerHeaderDetail: { color: colors.textMuted, fontSize: 10 },
+    viewerCounter: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.accentSubtle, borderWidth: 1, borderColor: colors.accentBorder },
+    viewerCounterText: { color: colors.accent, fontSize: 10, fontWeight: '700' },
+    viewerImageArea: { flex: 1, width: '100%', overflow: 'hidden', borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: PHOTO_RADIUS, borderBottomRightRadius: PHOTO_RADIUS, backgroundColor: '#000000' },
+    viewerPager: { flex: 1, overflow: 'hidden', borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: PHOTO_RADIUS, borderBottomRightRadius: PHOTO_RADIUS },
+    viewerImagePage: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: PHOTO_RADIUS, borderBottomRightRadius: PHOTO_RADIUS },
+    viewerImage: { width: '100%', height: '100%', borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: PHOTO_RADIUS, borderBottomRightRadius: PHOTO_RADIUS },
+    viewerEditButton: { position: 'absolute', right: 12, bottom: 12, width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, backgroundColor: overlay, borderWidth: 1, borderColor: colors.accentBorder, zIndex: 2, elevation: 3 },
+    tape: { position: 'absolute', top: -7, alignSelf: 'center', zIndex: 3, width: 46, height: 14, borderRadius: 3, backgroundColor: colors.accentSubtle, borderWidth: 1, borderColor: colors.accentBorder, transform: [{ rotate: '-4deg' }] },
+    photoFrame: { flex: 1, overflow: 'hidden', borderRadius: PHOTO_RADIUS, borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.surfaceAlt },
+    photoFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
+    photoPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: SPACING.gap, borderRadius: PHOTO_RADIUS, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderSubtle, borderStyle: 'dashed' },
+    placeholderText: { color: colors.textMuted, fontSize: FONT.emailSize, textAlign: 'center' },
+    editPhotoButton: { position: 'absolute', top: 10, right: 10, width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: overlay, borderWidth: 1, borderColor: colors.accentBorder },
+    imageDots: { position: 'absolute', bottom: 10, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 999, backgroundColor: overlay },
+  });
+}

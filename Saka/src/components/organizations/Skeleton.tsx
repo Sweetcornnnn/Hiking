@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Easing, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
+import { useThemeStore } from '../../theme/appTheme';
 
 type Props = {
   width?: DimensionValue;
@@ -13,6 +14,7 @@ type Props = {
  * breathe in sync without needing a provider.
  */
 export function Skeleton({ width = '100%', height = 12, radius = 6, style }: Props) {
+  const backgroundColor = useThemeStore((state) => state.colors.surfaceAlt);
   const opacity = useRef(new Animated.Value(0.45)).current;
 
   useEffect(() => {
@@ -40,11 +42,7 @@ export function Skeleton({ width = '100%', height = 12, radius = 6, style }: Pro
     <Animated.View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.base, { width, height, borderRadius: radius, opacity }, style]}
+      style={[{ backgroundColor, width, height, borderRadius: radius, opacity }, style]}
     />
   );
 }
-
-const styles = StyleSheet.create({
-  base: { backgroundColor: 'rgba(255,255,255,0.08)' },
-});

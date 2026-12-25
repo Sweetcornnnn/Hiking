@@ -26,6 +26,7 @@ import { HikeCardFace, getCardShell, getHikeAge, CARD_VARIANT } from '../compone
 import { Skeleton } from '../components/organizations/Skeleton';
 import { EventStub } from '../components/events/EventStub';
 import { eventService, type PublicEvent } from '../services/eventService';
+import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 
 const SAKA_LOGO = require('../../assets/images/SakaLogo.png');
 
@@ -59,11 +60,18 @@ const WIPE_BORDER_COLORS = ['rgba(255,255,255,0.07)', '#F2994A', '#EB5757', '#D6
 
 const SKELETON_HIKES = [0, 1, 2, 3, 4, 5];
 
+function useHikesTheme() {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}
+
 type HikeGridItem =
   | { type: 'hike'; key: string; hike: Hike }
   | { type: 'event'; key: string; event: PublicEvent };
 
 function HikeCardSkeleton() {
+  const { styles } = useHikesTheme();
   return (
     <View style={styles.skeletonCard}>
       <View style={styles.skeletonTop}>
@@ -132,8 +140,8 @@ const getWeatherIconName = (iconCode?: string) => {
   return 'cloud-outline';
 };
 
-const getWeatherIconColor = (iconCode?: string) => {
-  if (!iconCode) return 'rgba(201,169,110,0.35)';
+const getWeatherIconColor = (iconCode: string | undefined, accentColor: string) => {
+  if (!iconCode) return accentColor;
   if (iconCode.startsWith('01')) return '#F2C94C';
   if (iconCode.startsWith('02')) return '#F4D48F';
   if (iconCode.startsWith('03') || iconCode.startsWith('04')) return '#A1B0C4';
@@ -141,7 +149,7 @@ const getWeatherIconColor = (iconCode?: string) => {
   if (iconCode.startsWith('11')) return '#A86DFF';
   if (iconCode.startsWith('13')) return '#D8F0FF';
   if (iconCode.startsWith('50')) return '#B0B8C2';
-  return '#C9A96E';
+  return accentColor;
 };
 
 interface HikeCardProps {
@@ -179,6 +187,7 @@ const HikeCard = React.memo(function HikeCard({
   onEdit,
   onDelete,
 }: HikeCardProps) {
+  const { colors, styles } = useHikesTheme();
   const fillAnim = useRef(new Animated.Value(0)).current;
   const shakeAnim = useRef(new Animated.Value(0)).current;
   const fillAnimation = useRef<Animated.CompositeAnimation | null>(null);
@@ -332,14 +341,14 @@ const HikeCard = React.memo(function HikeCard({
           group={hike.tagalongs}
           weather={
             weather && !isCompleted
-              ? { name: getWeatherIconName(weather.icon), code: weather.icon, color: getWeatherIconColor(weather.icon) }
+              ? { name: getWeatherIconName(weather.icon), code: weather.icon, color: getWeatherIconColor(weather.icon, colors.accent) }
               : null
           }
         />
 
         {isCompleted ? (
           <View pointerEvents="none" style={styles.completedHikeBadge}>
-            <Ionicons name="checkmark-circle" size={11} color="#2E6B4A" />
+            <Ionicons name="checkmark-circle" size={11} color={colors.success} />
             <Text style={styles.completedHikeBadgeText}>DONE</Text>
           </View>
         ) : null}
@@ -362,6 +371,7 @@ const HikeCard = React.memo(function HikeCard({
 });
 
 export default function HikesScreen() {
+  const { colors, styles } = useHikesTheme();
   const router = useRouter();
   const { date, mountainId } = useLocalSearchParams<{ date: string; mountainId?: string }>();
   const { mountainHikes, deleteHike } = useHikesStore();
@@ -582,6 +592,7 @@ export default function HikesScreen() {
               status={isCompleted ? 'Completed' : 'Event hike'}
               statusStrong={isCompleted}
               completed={isCompleted}
+              notchColor={colors.background}
               hikeDate={event.event_date}
               endDate={event.end_date}
               cardHeight={normalHikeCardHeight}
@@ -609,7 +620,7 @@ export default function HikesScreen() {
         </View>
       );
     },
-    [date, dayWeather, user?.id, cardWidth, normalHikeCardHeight, handleEdit, handleDelete, resolvedMountain, router]
+    [date, dayWeather, user?.id, cardWidth, normalHikeCardHeight, handleEdit, handleDelete, resolvedMountain, router, colors.background]
   );
 
   return (
@@ -627,7 +638,7 @@ export default function HikesScreen() {
           accessibilityLabel="Go back"
           accessibilityRole="button"
         >
-          <Ionicons name="arrow-back-outline" size={16} color="#C9A96E" />
+          <Ionicons name="arrow-back-outline" size={16} color={colors.accent} />
         </TouchableOpacity>
 
         <View style={{ flex: 1 }}>
@@ -635,18 +646,18 @@ export default function HikesScreen() {
 
           <View style={styles.headerMetaRow}>
             <View style={styles.headerPill}>
-              <Ionicons name="calendar-outline" size={10} color="rgba(255,255,255,0.55)" />
+              <Ionicons name="calendar-outline" size={10} color={colors.textMuted} />
               <Text style={styles.headerPillText}>{date ? formatDate(date) : ''}</Text>
             </View>
             <View style={styles.headerPill}>
-              <Ionicons name="trail-sign-outline" size={10} color="rgba(201,169,110,0.9)" />
+              <Ionicons name="trail-sign-outline" size={10} color={colors.accent} />
               <Text style={styles.headerPillText}>
                 {hikesOnDate.length} hike{hikesOnDate.length === 1 ? '' : 's'}
               </Text>
             </View>
             {eventHikesOnDate.length > 0 ? (
               <View style={styles.headerPill}>
-                <Ionicons name="calendar-outline" size={10} color="#83B9E6" />
+                <Ionicons name="calendar-outline" size={10} color={colors.success} />
                 <Text style={styles.headerPillText}>
                   {eventHikesOnDate.length} event{eventHikesOnDate.length === 1 ? '' : 's'}
                 </Text>
@@ -675,7 +686,7 @@ export default function HikesScreen() {
       ) : scheduledItems.length === 0 ? (
         <View style={styles.emptyState}>
           <View style={styles.emptyIconWrap}>
-            <Ionicons name="map-outline" size={26} color="rgba(201,169,110,0.6)" />
+            <Ionicons name="map-outline" size={26} color={colors.accent} />
           </View>
           <Text style={styles.emptyText}>No hikes scheduled on this day</Text>
         </View>
@@ -708,169 +719,108 @@ export default function HikesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0A111A',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: OUTER_PADDING,
-    paddingTop: 14,
-    paddingBottom: 16,
-  },
-  backBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerMountain: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '800',
-    letterSpacing: 0.2,
-  },
-  headerMetaRow: {
-    flexDirection: 'row',
-    gap: 6,
-    marginTop: 6,
-  },
-  headerPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-  },
-  headerPillText: {
-    color: 'rgba(255,255,255,0.6)',
-    fontSize: 10,
-    fontWeight: '600',
-  },
-  list: {
-    paddingTop: 4,
-    paddingBottom: 12,
-  },
-  // Cards in a row sit side by side with one even gutter; rows are spaced the same.
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'flex-start',
-    gap: CARD_GAP,
-    marginBottom: CARD_GAP,
-  },
-  cardTouchable: {
-    flex: 1,
-  },
-  card: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
-    minHeight: 92,
-    borderWidth: 1,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  completedHikeBadge: {
-    position: 'absolute',
-    top: 5,
-    right: 5,
-    height: 15,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingHorizontal: 4,
-    borderWidth: 1,
-    borderColor: '#2E6B4A',
-    borderRadius: 3,
-    backgroundColor: 'rgba(242,232,208,0.92)',
-  },
-  completedHikeBadgeText: { color: '#2E6B4A', fontSize: 8, fontWeight: '900', letterSpacing: 0.6 },
-  skeletonCard: {
-    minHeight: 112,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderRadius: 4,
-    borderColor: '#CDB88A',
-    backgroundColor: '#F2E8D0',
-  },
-  skeletonTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginHorizontal: 11,
-    marginTop: 9,
-  },
-  skeletonBody: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 6,
-    marginHorizontal: 11,
-    marginTop: 6,
-    marginBottom: 9,
-  },
-  skeletonInk: { backgroundColor: 'rgba(90,70,35,0.22)' },
-  skeletonPerforation: { height: 14, justifyContent: 'center' },
-  skeletonPerfLine: {
-    marginHorizontal: 9,
-    borderTopWidth: 1.5,
-    borderStyle: 'dotted',
-    borderColor: 'rgba(110,80,35,0.45)',
-  },
-  skeletonFooter: { paddingHorizontal: 11, paddingTop: 6, paddingBottom: 9 },
-  // The main fill of the hold-to-delete wipe. Its backgroundColor is driven
-  // by an Animated interpolation, so it visibly shifts hue (amber → red →
-  // near-black) as the hold progresses rather than staying one flat red.
-  deleteWipe: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-  },
-  // A slim, brighter "hot edge" riding right at the front of the wipe,
-  // always a shade hotter than the fill behind it.
-  deleteWipeEdge: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: 3,
-    marginLeft: -1.5,
-  },
-  deleteTrashWrap: {
-    position: 'absolute',
-    right: 8,
-    bottom: 8,
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    paddingHorizontal: 30,
-  },
-  emptyIconWrap: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    backgroundColor: 'rgba(201,169,110,0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyText: {
-    color: 'rgba(255,255,255,0.35)',
-    fontSize: 12,
-    textAlign: 'center',
-  },
-});
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: OUTER_PADDING,
+      paddingTop: 14,
+      paddingBottom: 16,
+    },
+    backBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 11,
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    headerMountain: { color: colors.text, fontSize: 18, fontWeight: '800', letterSpacing: 0.2 },
+    headerMetaRow: { flexDirection: 'row', gap: 6, marginTop: 6 },
+    headerPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 8,
+      backgroundColor: colors.surfaceSubtle,
+    },
+    headerPillText: { color: colors.textSecondary, fontSize: 10, fontWeight: '600' },
+    list: { paddingTop: 4, paddingBottom: 12 },
+    row: { flexDirection: 'row', justifyContent: 'flex-start', gap: CARD_GAP, marginBottom: CARD_GAP },
+    cardTouchable: { flex: 1 },
+    card: {
+      flexDirection: 'column',
+      alignItems: 'stretch',
+      minHeight: 92,
+      borderWidth: 1,
+      overflow: 'hidden',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.25,
+      shadowRadius: 8,
+      elevation: 3,
+    },
+    completedHikeBadge: {
+      position: 'absolute',
+      top: 5,
+      right: 5,
+      height: 15,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 2,
+      paddingHorizontal: 4,
+      borderWidth: 1,
+      borderColor: colors.success,
+      borderRadius: 3,
+      backgroundColor: 'rgba(242,232,208,0.92)',
+    },
+    completedHikeBadgeText: { color: colors.success, fontSize: 8, fontWeight: '900', letterSpacing: 0.6 },
+    skeletonCard: {
+      minHeight: 112,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderRadius: 4,
+      borderColor: '#CDB88A',
+      backgroundColor: '#F2E8D0',
+    },
+    skeletonTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 11, marginTop: 9 },
+    skeletonBody: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 6,
+      marginHorizontal: 11,
+      marginTop: 6,
+      marginBottom: 9,
+    },
+    skeletonInk: { backgroundColor: 'rgba(90,70,35,0.22)' },
+    skeletonPerforation: { height: 14, justifyContent: 'center' },
+    skeletonPerfLine: {
+      marginHorizontal: 9,
+      borderTopWidth: 1.5,
+      borderStyle: 'dotted',
+      borderColor: 'rgba(110,80,35,0.45)',
+    },
+    skeletonFooter: { paddingHorizontal: 11, paddingTop: 6, paddingBottom: 9 },
+    deleteWipe: { position: 'absolute', top: 0, bottom: 0, left: 0 },
+    deleteWipeEdge: { position: 'absolute', top: 0, bottom: 0, width: 3, marginLeft: -1.5 },
+    deleteTrashWrap: { position: 'absolute', right: 8, bottom: 8 },
+    emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 30 },
+    emptyIconWrap: {
+      width: 56,
+      height: 56,
+      borderRadius: 18,
+      backgroundColor: colors.accentSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emptyText: { color: colors.textMuted, fontSize: 12, textAlign: 'center' },
+  });
+}

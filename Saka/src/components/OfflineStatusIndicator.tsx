@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 import { FULLSCREEN_MODAL_PROPS, ModalScrim } from './ModalScrim';
 import {
   getOfflineStatusSnapshot,
@@ -37,6 +38,8 @@ function formatSavedDate(value: string): string {
 }
 
 export default function OfflineStatusIndicator() {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [connected, setConnected] = useState<boolean | null>(null);
   const [snapshot, setSnapshot] = useState(EMPTY_SNAPSHOT);
   const [visible, setVisible] = useState(false);
@@ -181,7 +184,7 @@ export default function OfflineStatusIndicator() {
           <Ionicons
             name={connected === false ? 'cloud-offline-outline' : 'sync-outline'}
             size={15}
-            color={connected === false ? '#F2A5A5' : '#E6D5AE'}
+            color={connected === false ? colors.danger : colors.accent}
           />
           <Text style={styles.indicatorText}>{connected === false ? 'Offline' : 'Sync'}</Text>
         </Pressable>
@@ -205,7 +208,7 @@ export default function OfflineStatusIndicator() {
                 </Text>
               </View>
               {refreshing ? (
-                <ActivityIndicator color="#C9A96E" />
+                <ActivityIndicator color={colors.accent} />
               ) : (
                 <Pressable
                   onPress={() => void refreshWithIndicator()}
@@ -213,7 +216,7 @@ export default function OfflineStatusIndicator() {
                   accessibilityLabel="Refresh offline status"
                   hitSlop={10}
                 >
-                  <Ionicons name="refresh-outline" size={21} color="#C9A96E" />
+                  <Ionicons name="refresh-outline" size={21} color={colors.accent} />
                 </Pressable>
               )}
             </View>
@@ -224,7 +227,7 @@ export default function OfflineStatusIndicator() {
                   <Ionicons
                     name={connected ? 'checkmark-circle-outline' : 'cloud-offline-outline'}
                     size={24}
-                    color={connected ? '#8FC9A5' : '#E6D5AE'}
+                    color={connected ? colors.success : colors.accent}
                   />
                   <Text style={styles.syncedText}>
                     {connected
@@ -266,10 +269,10 @@ export default function OfflineStatusIndicator() {
                 accessibilityRole="button"
               >
                 {retrying ? (
-                  <ActivityIndicator color="#111927" />
+                  <ActivityIndicator color={colors.background} />
                 ) : (
                   <>
-                    <Ionicons name="sync-outline" size={16} color="#111927" />
+                    <Ionicons name="sync-outline" size={16} color={colors.background} />
                     <Text style={styles.retryText}>Retry sync</Text>
                   </>
                 )}
@@ -289,7 +292,8 @@ export default function OfflineStatusIndicator() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   indicator: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -297,11 +301,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 7,
     borderRadius: 16,
-    backgroundColor: 'rgba(14, 21, 32, 0.9)',
+    backgroundColor: colors.background,
     borderWidth: 1,
-    borderColor: 'rgba(201, 169, 110, 0.45)',
+    borderColor: colors.accentBorder,
   },
-  indicatorText: { color: '#F1E6CE', fontSize: 10, fontWeight: '600' },
+  indicatorText: { color: colors.text, fontSize: 10, fontWeight: '600' },
   backdrop: {
     flex: 1,
     justifyContent: 'center',
@@ -315,8 +319,8 @@ const styles = StyleSheet.create({
     padding: 19,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(201, 169, 110, 0.32)',
-    backgroundColor: '#111927',
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.surface,
   },
   panelHeader: {
     flexDirection: 'row',
@@ -324,10 +328,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
+    borderBottomColor: colors.borderSubtle,
   },
-  title: { color: '#FFFFFF', fontSize: 18, fontWeight: '700' },
-  connection: { color: '#AAB5C3', fontSize: 12, marginTop: 4, textTransform: 'capitalize' },
+  title: { color: colors.text, fontSize: 18, fontWeight: '700' },
+  connection: { color: colors.textMuted, fontSize: 12, marginTop: 4, textTransform: 'capitalize' },
   details: { marginTop: 15, flexShrink: 1 },
   syncedStatus: {
     flexDirection: 'row',
@@ -335,8 +339,8 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingVertical: 12,
   },
-  syncedText: { color: '#E8EDF3', fontSize: 14, fontWeight: '600' },
-  sectionTitle: { color: '#C9A96E', fontSize: 12, fontWeight: '700', marginBottom: 8 },
+  syncedText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  sectionTitle: { color: colors.accent, fontSize: 12, fontWeight: '700', marginBottom: 8 },
   savedHeading: { marginTop: 20 },
   row: {
     flexDirection: 'row',
@@ -344,14 +348,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
+    borderBottomColor: colors.borderSubtle,
   },
-  rowLabel: { flex: 1, color: '#E8EDF3', fontSize: 12, marginRight: 10 },
-  rowValue: { color: '#E6D5AE', fontSize: 12, fontWeight: '600' },
+  rowLabel: { flex: 1, color: colors.text, fontSize: 12, marginRight: 10 },
+  rowValue: { color: colors.accent, fontSize: 12, fontWeight: '600' },
   savedRow: { paddingVertical: 7 },
-  savedDate: { color: '#AAB5C3', fontSize: 11, marginTop: 3 },
-  emptyText: { color: '#AAB5C3', fontSize: 12, paddingVertical: 6 },
-  error: { color: '#F2A5A5', fontSize: 12, marginTop: 10 },
+  savedDate: { color: colors.textMuted, fontSize: 11, marginTop: 3 },
+  emptyText: { color: colors.textMuted, fontSize: 12, paddingVertical: 6 },
+  error: { color: colors.danger, fontSize: 12, marginTop: 10 },
   retryButton: {
     minHeight: 42,
     flexDirection: 'row',
@@ -360,10 +364,11 @@ const styles = StyleSheet.create({
     gap: 7,
     marginTop: 14,
     borderRadius: 10,
-    backgroundColor: '#C9A96E',
+    backgroundColor: colors.accent,
   },
   disabledButton: { opacity: 0.65 },
-  retryText: { color: '#111927', fontSize: 13, fontWeight: '700' },
+  retryText: { color: colors.background, fontSize: 13, fontWeight: '700' },
   closeButton: { alignItems: 'center', paddingTop: 13, paddingBottom: 2 },
-  closeText: { color: '#AAB5C3', fontSize: 12, fontWeight: '600' },
-});
+  closeText: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
+  });
+}

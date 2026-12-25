@@ -18,16 +18,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AdminModal from '../../admin/AdminModal';
-import {
-  ACCENT_GOLD,
-  TEXT_PRIMARY,
-  TEXT_MUTED,
-  CHAT_BG,
-  CHAT_PANEL,
-  CHAT_BORDER,
-  CHAT_BORDER_STRONG,
-  CHAT_DANGER,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import UserSearch from './UserSearch';
 import SelectedMembers from './SelectedMembers';
 import { supabase } from '../../lib/supabase';
@@ -44,6 +35,8 @@ export default function CreateGroupModal({
   /** Called with the new group's id. When given, the app stays on this screen instead of navigating. */
   onCreated?: (groupId: string) => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [name, setName] = useState('');
   const [members, setMembers] = useState<any[]>([]);
   const [creating, setCreating] = useState(false);
@@ -256,7 +249,7 @@ export default function CreateGroupModal({
         <View style={[styles.card, { height: cardHeight }]}>
           <View style={styles.header}>
             <View style={styles.headerIcon}>
-              <Ionicons name="people" size={16} color={ACCENT_GOLD} />
+              <Ionicons name="people" size={16} color={colors.accent} />
             </View>
             <View style={styles.headerText}>
               <Text style={styles.title}>New group</Text>
@@ -270,7 +263,7 @@ export default function CreateGroupModal({
               accessibilityRole="button"
               accessibilityLabel="Close"
             >
-              <Ionicons name="close" size={16} color={TEXT_PRIMARY} />
+              <Ionicons name="close" size={16} color={colors.text} />
             </TouchableOpacity>
           </View>
 
@@ -281,7 +274,7 @@ export default function CreateGroupModal({
                 {initials ? (
                   <Text style={styles.avatarText}>{initials}</Text>
                 ) : (
-                  <Ionicons name="people" size={26} color={TEXT_MUTED} />
+                  <Ionicons name="people" size={26} color={colors.textMuted} />
                 )}
               </View>
 
@@ -294,7 +287,7 @@ export default function CreateGroupModal({
               <View style={[styles.inputRow, nameFocused && styles.inputRowFocused]}>
                 <TextInput
                   placeholder="e.g. Pulag weekend crew"
-                  placeholderTextColor="rgba(255,255,255,0.32)"
+                  placeholderTextColor={colors.textFaint}
                   value={name}
                   onChangeText={setName}
                   onFocus={() => setNameFocused(true)}
@@ -311,7 +304,7 @@ export default function CreateGroupModal({
                     accessibilityRole="button"
                     accessibilityLabel="Clear group name"
                   >
-                    <Ionicons name="close-circle" size={18} color="rgba(255,255,255,0.35)" />
+                    <Ionicons name="close-circle" size={18} color={colors.textFaint} />
                   </TouchableOpacity>
                 ) : null}
               </View>
@@ -344,8 +337,8 @@ export default function CreateGroupModal({
           <View style={styles.footer}>
             {error ? (
               <View style={styles.footerMsg} accessibilityRole="alert" accessibilityLiveRegion="polite">
-                <Ionicons name="alert-circle" size={15} color={CHAT_DANGER} />
-                <Text style={[styles.footerMsgText, { color: CHAT_DANGER }]} numberOfLines={2}>
+                <Ionicons name="alert-circle" size={15} color={colors.danger} />
+                <Text style={[styles.footerMsgText, { color: colors.danger }]} numberOfLines={2}>
                   {error}
                 </Text>
                 <TouchableOpacity
@@ -354,14 +347,14 @@ export default function CreateGroupModal({
                   accessibilityRole="button"
                   accessibilityLabel="Dismiss error"
                 >
-                  <Ionicons name="close" size={15} color={CHAT_DANGER} />
+                  <Ionicons name="close" size={15} color={colors.danger} />
                 </TouchableOpacity>
               </View>
             ) : (
               <View style={styles.footerMsg}>
                 {nextStepHint ? (
                   <>
-                    <Ionicons name="information-circle-outline" size={15} color={TEXT_MUTED} />
+                    <Ionicons name="information-circle-outline" size={15} color={colors.textMuted} />
                     <Text style={styles.footerMsgText} numberOfLines={1}>
                       {nextStepHint}
                     </Text>
@@ -392,12 +385,12 @@ export default function CreateGroupModal({
             >
               {creating ? (
                 <>
-                  <ActivityIndicator size="small" color={CHAT_BG} />
+                  <ActivityIndicator size="small" color={colors.background} />
                   <Text style={styles.createText}>Creating…</Text>
                 </>
               ) : (
                 <>
-                  <Ionicons name="checkmark" size={16} color={CHAT_BG} />
+                  <Ionicons name="checkmark" size={16} color={colors.background} />
                   <Text style={styles.createText}>Create group</Text>
                 </>
               )}
@@ -409,16 +402,17 @@ export default function CreateGroupModal({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   kav: { width: '100%', alignItems: 'center' },
   card: {
     width: '100%',
     maxWidth: 720,
-    backgroundColor: CHAT_PANEL,
+    backgroundColor: colors.surface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: CHAT_BORDER_STRONG,
-    borderTopColor: 'rgba(201,169,110,0.42)',
+    borderColor: colors.border,
+    borderTopColor: colors.accentBorder,
     overflow: 'hidden',
   },
 
@@ -429,7 +423,7 @@ const styles = StyleSheet.create({
     height: 52,
     paddingHorizontal: 12,
     borderBottomWidth: 1,
-    borderBottomColor: CHAT_BORDER,
+    borderBottomColor: colors.border,
   },
   headerIcon: {
     width: 32,
@@ -437,22 +431,22 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(201,169,110,0.12)',
+    backgroundColor: colors.accentSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.3)',
+    borderColor: colors.accentBorder,
   },
   headerText: { flex: 1, minWidth: 0 },
-  title: { color: TEXT_PRIMARY, fontSize: 14, fontWeight: '700' },
-  subtitle: { color: TEXT_MUTED, fontSize: 11, marginTop: 1 },
+  title: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  subtitle: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
   closeBtn: {
     width: 30,
     height: 30,
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: colors.borderSubtle,
   },
 
   body: { flex: 1, flexDirection: 'row' },
@@ -460,8 +454,8 @@ const styles = StyleSheet.create({
     width: '40%',
     padding: 14,
     borderRightWidth: 1,
-    borderRightColor: CHAT_BORDER,
-    backgroundColor: 'rgba(255,255,255,0.015)',
+    borderRightColor: colors.border,
+    backgroundColor: colors.surfaceSubtle,
   },
   rightCol: { flex: 1, minWidth: 0, paddingTop: 14, paddingHorizontal: 14 },
 
@@ -473,15 +467,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: colors.border,
   },
   avatarActive: {
-    backgroundColor: 'rgba(201,169,110,0.14)',
-    borderColor: 'rgba(201,169,110,0.5)',
+    backgroundColor: colors.accentSubtle,
+    borderColor: colors.accentBorder,
   },
-  avatarText: { color: ACCENT_GOLD, fontSize: 20, fontWeight: '800' },
+  avatarText: { color: colors.accent, fontSize: 20, fontWeight: '800' },
 
   labelRow: {
     flexDirection: 'row',
@@ -489,9 +483,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 6,
   },
-  label: { color: TEXT_MUTED, fontSize: 12, fontWeight: '700' },
-  counter: { color: TEXT_MUTED, fontSize: 11, fontVariant: ['tabular-nums'] },
-  counterWarn: { color: ACCENT_GOLD },
+  label: { color: colors.textMuted, fontSize: 12, fontWeight: '700' },
+  counter: { color: colors.textMuted, fontSize: 11, fontVariant: ['tabular-nums'] },
+  counterWarn: { color: colors.accent },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -499,27 +493,27 @@ const styles = StyleSheet.create({
     height: 40,
     paddingHorizontal: 12,
     borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: colors.borderSubtle,
   },
-  inputRowFocused: { borderColor: 'rgba(201,169,110,0.5)' },
-  input: { flex: 1, color: TEXT_PRIMARY, fontSize: 13.5, paddingVertical: 6 },
+  inputRowFocused: { borderColor: colors.accentBorder },
+  input: { flex: 1, color: colors.text, fontSize: 13.5, paddingVertical: 6 },
 
   countPill: {
     paddingHorizontal: 9,
     paddingVertical: 2,
     borderRadius: 10,
-    backgroundColor: 'rgba(201,169,110,0.12)',
+    backgroundColor: colors.accentSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(201,169,110,0.3)',
+    borderColor: colors.accentBorder,
   },
-  countPillText: { color: ACCENT_GOLD, fontSize: 11, fontWeight: '700' },
+  countPillText: { color: colors.accent, fontSize: 11, fontWeight: '700' },
 
   peopleScroll: { flex: 1 },
   peopleContent: { paddingBottom: 12 },
   selectedWrap: { marginTop: 12 },
-  peopleEmpty: { color: TEXT_MUTED, fontSize: 12, marginTop: 14, textAlign: 'center' },
+  peopleEmpty: { color: colors.textMuted, fontSize: 12, marginTop: 14, textAlign: 'center' },
 
   footer: {
     flexDirection: 'row',
@@ -528,21 +522,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
+    borderTopColor: colors.border,
   },
   footerMsg: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
-  footerMsgText: { flexShrink: 1, color: TEXT_MUTED, fontSize: 12 },
+  footerMsgText: { flexShrink: 1, color: colors.textMuted, fontSize: 12 },
   cancelBtn: {
     height: 38,
     paddingHorizontal: 16,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: colors.borderSubtle,
   },
-  cancelText: { color: TEXT_PRIMARY, fontSize: 12.5, fontWeight: '600' },
+  cancelText: { color: colors.text, fontSize: 12.5, fontWeight: '600' },
   createBtn: {
     minWidth: 140,
     height: 38,
@@ -552,8 +546,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: ACCENT_GOLD,
+    backgroundColor: colors.accent,
   },
   createDisabled: { opacity: 0.4 },
-  createText: { color: CHAT_BG, fontSize: 12.5, fontWeight: '800' },
-});
+  createText: { color: colors.background, fontSize: 12.5, fontWeight: '800' },
+  });
+}

@@ -13,16 +13,8 @@
 import React, { memo, useEffect, useState } from 'react';
 import { View, Text, Image, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  ACCENT_GOLD,
-  TEXT_PRIMARY,
-  TEXT_MUTED,
-  CHAT_BG,
-  CHAT_BORDER,
-  CHAT_DANGER,
-  CHAT_ONLINE,
-  CHAT_FS_BODY,
-} from '../../theme/designTokens';
+import { CHAT_FS_BODY } from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import { getAvatarColor, getInitials } from '../../utils/colors';
 import ReactionChip from './ReactionChip';
 import type { ReactionSummary } from '../../utils/reactions';
@@ -86,6 +78,8 @@ function BubbleAvatar({
   label: string;
   seed: string;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [failed, setFailed] = useState(false);
   const clean = uri?.trim();
   useEffect(() => setFailed(false), [clean]);
@@ -129,6 +123,8 @@ function MessageBubbleBase({
   onPressBubble,
   onLongPressBubble,
 }: MessageBubbleProps) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const hasChip = !!reactionSummaries && reactionSummaries.length > 0;
   const hasLegacyReaction = !hasChip && !!reaction;
   const anyReaction = hasChip || hasLegacyReaction;
@@ -238,14 +234,14 @@ function MessageBubbleBase({
                 {edited ? <Text style={styles.metaText}>edited</Text> : null}
                 <Text style={styles.metaText}>{time}</Text>
                 {deliveryStatus === 'pending' ? (
-                  <Ionicons name="time-outline" size={11} color={ACCENT_GOLD} />
+                  <Ionicons name="time-outline" size={11} color={colors.accent} />
                 ) : deliveryStatus === 'failed' ? (
-                  <Ionicons name="alert-circle" size={12} color={CHAT_DANGER} />
+                  <Ionicons name="alert-circle" size={12} color={colors.danger} />
                 ) : isMe && showReadReceipt ? (
                   <Ionicons
                     name={isRead ? 'checkmark-done' : 'checkmark'}
                     size={12}
-                    color={isRead ? CHAT_ONLINE : 'rgba(255,255,255,0.45)'}
+                    color={isRead ? colors.success : colors.textFaint}
                   />
                 ) : null}
               </View>
@@ -271,7 +267,8 @@ function MessageBubbleBase({
 
 export const MessageBubble = memo(MessageBubbleBase);
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -312,16 +309,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   bubbleMe: {
-    backgroundColor: 'rgba(201,169,110,0.17)',
-    borderColor: 'rgba(201,169,110,0.30)',
+    backgroundColor: colors.accentSubtle,
+    borderColor: colors.accentBorder,
   },
   bubbleOther: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: colors.surfaceAlt,
+    borderColor: colors.borderSubtle,
   },
 
   text: {
-    color: TEXT_PRIMARY,
+    color: colors.text,
     fontSize: Math.max(CHAT_FS_BODY, 13),
     lineHeight: 18,
     flexShrink: 1,
@@ -338,7 +335,7 @@ const styles = StyleSheet.create({
   },
   metaText: {
     fontSize: 10,
-    color: 'rgba(255,255,255,0.5)',
+    color: colors.textMuted,
     fontVariant: ['tabular-nums'],
   },
 
@@ -351,12 +348,12 @@ const styles = StyleSheet.create({
     paddingRight: 8,
     paddingLeft: 7,
     borderRadius: 8,
-    backgroundColor: 'rgba(0,0,0,0.20)',
+    backgroundColor: colors.surfaceSubtle,
   },
-  quoteBar: { width: 2, borderRadius: 1, backgroundColor: ACCENT_GOLD },
+  quoteBar: { width: 2, borderRadius: 1, backgroundColor: colors.accent },
   quoteText: { flexShrink: 1, minWidth: 0 },
-  quoteCaption: { fontSize: 10.5, fontWeight: '700', color: ACCENT_GOLD },
-  quotePreview: { fontSize: 11.5, lineHeight: 15, color: TEXT_MUTED, marginTop: 1 },
+  quoteCaption: { fontSize: 10.5, fontWeight: '700', color: colors.accent },
+  quotePreview: { fontSize: 11.5, lineHeight: 15, color: colors.textMuted, marginTop: 1 },
 
   reactionBadge: {
     position: 'absolute',
@@ -368,9 +365,10 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: CHAT_BG,
+    backgroundColor: colors.background,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
+    borderColor: colors.border,
   },
   reactionEmoji: { fontSize: 11, lineHeight: 13 },
-});
+  });
+}

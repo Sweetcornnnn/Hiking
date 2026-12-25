@@ -4,13 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  ACCENT_GOLD,
-  CHAT_BG,
-  CHAT_BORDER,
-  TEXT_MUTED,
-  TEXT_PRIMARY,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import { getAvatarColor, getInitials } from '../../utils/colors';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -36,6 +30,8 @@ export function ChatHeaderButton({
   label: string;
   onPress: () => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -45,12 +41,14 @@ export function ChatHeaderButton({
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Ionicons name={icon} size={16} color={TEXT_PRIMARY} />
+      <Ionicons name={icon} size={16} color={colors.text} />
     </TouchableOpacity>
   );
 }
 
 function HeaderAvatar({ avatar }: { avatar: ChatHeaderAvatar }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [failed, setFailed] = useState(false);
   const uri = avatar.uri?.trim();
 
@@ -61,7 +59,7 @@ function HeaderAvatar({ avatar }: { avatar: ChatHeaderAvatar }) {
   const showImage = !!uri && !failed;
   const tinted = !showImage && !!avatar.icon && !avatar.seed;
   const backgroundColor = tinted
-    ? 'rgba(201,169,110,0.12)'
+    ? colors.accentSubtle
     : getAvatarColor(avatar.seed ?? '');
 
   return (
@@ -69,7 +67,7 @@ function HeaderAvatar({ avatar }: { avatar: ChatHeaderAvatar }) {
       {showImage ? (
         <Image source={{ uri }} style={styles.avatarImage} onError={() => setFailed(true)} />
       ) : avatar.icon ? (
-        <Ionicons name={avatar.icon} size={16} color={tinted ? ACCENT_GOLD : '#fff'} />
+        <Ionicons name={avatar.icon} size={16} color={tinted ? colors.accent : '#fff'} />
       ) : (
         <Text style={styles.avatarText}>{getInitials(avatar.label ?? '?')}</Text>
       )}
@@ -101,6 +99,8 @@ export default function ChatPaneHeader({
   onPressTitle?: () => void;
   right?: React.ReactNode;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const identity = (
     <>
       {avatar ? <HeaderAvatar avatar={avatar} /> : null}
@@ -149,7 +149,8 @@ export default function ChatPaneHeader({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -157,8 +158,8 @@ const styles = StyleSheet.create({
     height: 52,
     paddingHorizontal: 12,
     borderBottomWidth: 1,
-    borderBottomColor: CHAT_BORDER,
-    backgroundColor: CHAT_BG,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.background,
   },
   iconBtn: {
     width: 30,
@@ -166,9 +167,9 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: colors.borderSubtle,
   },
   identity: {
     flex: 1,
@@ -185,12 +186,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  avatarTinted: { borderWidth: 1, borderColor: 'rgba(201,169,110,0.28)' },
+  avatarTinted: { borderWidth: 1, borderColor: colors.accentBorder },
   avatarImage: { width: '100%', height: '100%' },
   avatarText: { color: '#fff', fontWeight: '700', fontSize: 12 },
   text: { flex: 1, minWidth: 0 },
-  title: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700', letterSpacing: -0.1 },
+  title: { color: colors.text, fontSize: 13, fontWeight: '700', letterSpacing: -0.1 },
   subtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
   dot: { width: 5, height: 5, borderRadius: 3 },
-  subtitle: { flexShrink: 1, color: TEXT_MUTED, fontSize: 10.5 },
-});
+  subtitle: { flexShrink: 1, color: colors.textMuted, fontSize: 10.5 },
+  });
+}

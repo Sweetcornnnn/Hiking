@@ -40,6 +40,7 @@ interface Props {
   isOwnPost: boolean;
   locationLabel?: string;
   focused?: boolean;
+  fullWidth?: boolean;
 }
 
 const DOUBLE_TAP_MS = 300;
@@ -58,6 +59,7 @@ export default function SakagramPostCard({
   isOwnPost,
   locationLabel,
   focused = false,
+  fullWidth = false,
 }: Props) {
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -188,23 +190,24 @@ export default function SakagramPostCard({
       </View>
 
       {images.length === 0 || (!isMulti && photoFailed) ? (
-        <View style={[s.photoPlaceholder, { maxHeight: photoMaxHeight }]}>
+        <View style={[s.photoPlaceholder, fullWidth && carouselStyles.fullBleed, { maxHeight: photoMaxHeight }]}>
           <Ionicons name="camera-outline" size={focused ? 54 : 41} color={TEXT_MUTED} />
           <Text style={s.placeholderText}>
             {isOwnPost ? 'You forgot to pack a photo, trailblazer.' : 'This hiker forgot to pack a photo.'}
           </Text>
         </View>
       ) : (
-        <View>
+        <View style={fullWidth && carouselStyles.fullBleed}>
           {isMulti ? (
             <ImageCarousel
               images={images}
               authorName={post.authorName}
               maxHeight={photoMaxHeight}
               fallbackWidth={windowWidth - 40}
+              fullWidth={fullWidth}
               onPressImage={stablePhotoPress}
               onIndexChange={setActiveIndex}
-              radius={s.carouselRadius.borderRadius}
+              radius={fullWidth ? 0 : s.carouselRadius.borderRadius}
             />
           ) : (
             <SingleImage
@@ -212,9 +215,10 @@ export default function SakagramPostCard({
               authorName={post.authorName}
               maxHeight={photoMaxHeight}
               fallbackWidth={windowWidth - 40}
+              fullWidth={fullWidth}
               onPress={() => stablePhotoPress(0)}
               onError={() => setPhotoFailed(true)}
-              radius={s.carouselRadius.borderRadius}
+              radius={fullWidth ? 0 : s.carouselRadius.borderRadius}
             />
           )}
 
@@ -369,6 +373,7 @@ function SingleImage({
   authorName,
   maxHeight,
   fallbackWidth,
+  fullWidth,
   onPress,
   onError,
   radius,
@@ -377,6 +382,7 @@ function SingleImage({
   authorName: string;
   maxHeight: number;
   fallbackWidth: number;
+  fullWidth: boolean;
   onPress: () => void;
   onError: () => void;
   radius: number;
@@ -386,7 +392,7 @@ function SingleImage({
 
   const effectiveWidth = containerWidth > 0 ? containerWidth : fallbackWidth;
   const ratioSafe = ratio ?? 1;
-  const width = effectiveWidth * ITEM_WIDTH_RATIO;
+  const width = effectiveWidth * (fullWidth ? 1 : ITEM_WIDTH_RATIO);
   const height = Math.min(width / ratioSafe, maxHeight);
 
   return (
@@ -428,6 +434,7 @@ const ImageCarousel = memo(function ImageCarousel({
   authorName,
   maxHeight,
   fallbackWidth,
+  fullWidth,
   onPressImage,
   onIndexChange,
   radius,
@@ -436,6 +443,7 @@ const ImageCarousel = memo(function ImageCarousel({
   authorName: string;
   maxHeight: number;
   fallbackWidth: number;
+  fullWidth: boolean;
   onPressImage: (index: number) => void;
   onIndexChange: (index: number) => void;
   radius: number;
@@ -446,7 +454,7 @@ const ImageCarousel = memo(function ImageCarousel({
   const lastIndex = useRef(0);
 
   const effectiveWidth = containerWidth > 0 ? containerWidth : fallbackWidth;
-  const itemWidth = effectiveWidth * ITEM_WIDTH_RATIO;
+  const itemWidth = effectiveWidth * (fullWidth ? 1 : ITEM_WIDTH_RATIO);
   const itemHeight = Math.min(itemWidth, maxHeight);
   const stride = itemWidth + ITEM_GAP;
   const sidePad = (effectiveWidth - itemWidth) / 2;
@@ -553,6 +561,7 @@ const ImageCarousel = memo(function ImageCarousel({
 
 const carouselStyles = StyleSheet.create({
   fallback: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: BG_AVATAR },
+  fullBleed: { marginHorizontal: -8 },
   singleWrap: { width: '100%', alignItems: 'center' },
 });
 

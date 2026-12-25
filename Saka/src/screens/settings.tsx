@@ -1,7 +1,7 @@
 // Settings.tsx — desktop-style layout (sidebar + main panel, same shell as Admin/Manager).
 // Native Alert.alert popups are replaced by in-app toasts and AdminModal dialogs.
 // Behaviour and data layer are unchanged.
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -33,25 +33,16 @@ import locationService from '../services/locationService';
 import { CREDITS_SECTIONS, PROJECT_OWNERS } from '../data/credits';
 import AdminModal from '../admin/AdminModal';
 import Toast, { type ToastHandle } from '../components/Toast';
-import {
-  CHAT_BG,
-  CHAT_ONLINE,
-  CHAT_BORDER,
-  TEXT_PRIMARY,
-  TEXT_MUTED,
-  ACCENT_GOLD,
-} from '../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 
 const EMPTY_OFFLINE_STATUS: OfflineStatusSnapshot = { queues: [], savedData: [] };
 const SIDEBAR_W = 220;
 const CONTENT_MAX_W = 760;
-const GREEN = '#6FAF8A';
-const RED = '#E07070';
-
-type Section = 'safety' | 'notifications' | 'offline' | 'privacy' | 'account' | 'about' | 'credits';
+type Section = 'appearance' | 'safety' | 'notifications' | 'offline' | 'privacy' | 'account' | 'about' | 'credits';
 type ToastType = 'success' | 'error' | 'warning';
 
 const SECTIONS: { id: Section; label: string; subtitle: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'appearance', label: 'Appearance', subtitle: 'Choose light or dark mode', icon: 'color-palette-outline' },
   { id: 'safety', label: 'Hiking safety', subtitle: 'Emergency contacts and location tracking', icon: 'shield-checkmark-outline' },
   { id: 'notifications', label: 'Notifications', subtitle: 'Safety reminders on this device', icon: 'notifications-outline' },
   { id: 'offline', label: 'Offline & sync', subtitle: 'Items saved on this device waiting for a connection', icon: 'cloud-offline-outline' },
@@ -63,6 +54,8 @@ const SECTIONS: { id: Section; label: string; subtitle: string; icon: keyof type
 
 /* ─────────── Row: icon, text, trailing action (desktop list row) ─────────── */
 function SettingRow({
+  styles,
+  colors,
   icon,
   label,
   description,
@@ -72,6 +65,8 @@ function SettingRow({
   last = false,
   disabled = false,
 }: {
+  styles: SettingsStyles;
+  colors: AppThemeColors;
   icon: React.ComponentProps<typeof Ionicons>['name'];
   label: string;
   description: string;
@@ -83,29 +78,39 @@ function SettingRow({
 }) {
   return (
     <TouchableOpacity
-      style={[ss.row, last && ss.rowLast, disabled && { opacity: 0.5 }]}
+      style={[styles.row, last && styles.rowLast, disabled && { opacity: 0.5 }]}
       onPress={onPress}
       disabled={disabled}
       activeOpacity={0.75}
       accessibilityRole="button"
       accessibilityLabel={`${label}. ${description}`}
     >
-      <View style={[ss.rowIcon, danger && ss.rowIconDanger]}>
-        <Ionicons name={icon} size={15} color={danger ? RED : ACCENT_GOLD} />
+      <View style={[styles.rowIcon, danger && styles.rowIconDanger]}>
+        <Ionicons name={icon} size={15} color={danger ? colors.danger : colors.accent} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[ss.rowLabel, danger && { color: RED }]}>{label}</Text>
-        <Text style={ss.rowDesc}>{description}</Text>
+        <Text style={[styles.rowLabel, danger && { color: colors.danger }]}>{label}</Text>
+        <Text style={styles.rowDesc}>{description}</Text>
       </View>
-      {trailing ?? <Ionicons name="chevron-forward" size={15} color="rgba(255,255,255,0.35)" />}
+      {trailing ?? <Ionicons name="chevron-forward" size={15} color={colors.textFaint} />}
     </TouchableOpacity>
   );
 }
 
-function ActionPill({ label, tone = 'gold' }: { label: string; tone?: 'gold' | 'danger' | 'ghost' }) {
+function ActionPill({
+  styles,
+  colors,
+  label,
+  tone = 'gold',
+}: {
+  styles: SettingsStyles;
+  colors: AppThemeColors;
+  label: string;
+  tone?: 'gold' | 'danger' | 'ghost';
+}) {
   return (
-    <View style={[ss.pill, tone === 'gold' && ss.pillGold, tone === 'danger' && ss.pillDanger]}>
-      <Text style={[ss.pillText, tone === 'gold' && { color: ACCENT_GOLD }, tone === 'danger' && { color: RED }]}>{label}</Text>
+    <View style={[styles.pill, tone === 'gold' && styles.pillGold, tone === 'danger' && styles.pillDanger]}>
+      <Text style={[styles.pillText, tone === 'gold' && { color: colors.accent }, tone === 'danger' && { color: colors.danger }]}>{label}</Text>
     </View>
   );
 }
@@ -113,7 +118,11 @@ function ActionPill({ label, tone = 'gold' }: { label: string; tone?: 'gold' | '
 export default function SettingsScreen() {
   const router = useRouter();
   const { user, profile, resetPassword, signOut } = useAuthStore();
+  const themeMode = useThemeStore((state) => state.mode);
+  const themeColors = useThemeStore((state) => state.colors);
+  const setThemeMode = useThemeStore((state) => state.setMode);
   const { trackingStatus, permissions } = useLocationTracking();
+  const ss = useMemo(() => createSettingsStyles(themeColors), [themeColors]);
   const [activeSection, setActiveSection] = useState<Section>('safety');
   const [notificationPermission, setNotificationPermission] = useState<boolean | null>(null);
   const [offlineStatus, setOfflineStatus] = useState(EMPTY_OFFLINE_STATUS);
@@ -130,6 +139,15 @@ export default function SettingsScreen() {
   const showToast = useCallback((type: ToastType, title: string, msg: string) => {
     toastRef.current?.show({ type, title, message: msg, duration: 3200 });
   }, []);
+
+  const handleThemeToggle = async () => {
+    try {
+      await setThemeMode(themeMode === 'dark' ? 'light' : 'dark');
+    } catch (error) {
+      console.error('[Settings] Failed to save appearance preference:', error);
+      showToast('error', 'Appearance not saved', 'Could not save your theme preference. Please try again.');
+    }
+  };
 
   const refreshSettingsStatus = useCallback(async (): Promise<OfflineStatusSnapshot | null> => {
     setLoadingOfflineStatus(true);
@@ -281,12 +299,12 @@ export default function SettingsScreen() {
         <View style={ss.modalHeader}>
           <View style={ss.modalTitleRow}>
             <View style={[ss.modalIconWrap, danger && ss.modalIconWrapDanger]}>
-              <Ionicons name={icon} size={13} color={danger ? RED : ACCENT_GOLD} />
+              <Ionicons name={icon} size={13} color={danger ? themeColors.danger : themeColors.accent} />
             </View>
             <Text style={ss.modalTitle} numberOfLines={1}>{title}</Text>
           </View>
           <TouchableOpacity onPress={() => { if (!locked) onClose(); }} style={ss.modalClose}>
-            <Ionicons name="close" size={13} color={TEXT_MUTED} />
+            <Ionicons name="close" size={13} color={themeColors.textMuted} />
           </TouchableOpacity>
         </View>
         <View style={ss.modalBody}>{children}</View>
@@ -313,10 +331,10 @@ export default function SettingsScreen() {
         disabled && { opacity: 0.6 },
       ]}
     >
-      {icon ? <Ionicons name={icon} size={12} color={variant === 'primary' ? CHAT_BG : variant === 'danger' ? '#fff' : TEXT_MUTED} /> : null}
+      {icon ? <Ionicons name={icon} size={12} color={variant === 'primary' ? themeColors.background : variant === 'danger' ? '#fff' : themeColors.textMuted} /> : null}
       <Text style={[
         ss.modalActionText,
-        variant === 'primary' && { color: CHAT_BG, fontWeight: '800' },
+        variant === 'primary' && { color: themeColors.background, fontWeight: '800' },
         variant === 'danger' && { color: '#fff' },
       ]}>{label}</Text>
     </TouchableOpacity>
@@ -325,18 +343,47 @@ export default function SettingsScreen() {
   // ── Sections ──
   const renderSection = () => {
     switch (activeSection) {
+      case 'appearance':
+        return (
+          <View style={ss.card}>
+            <SettingRow
+              styles={ss}
+              colors={themeColors}
+              icon={themeMode === 'light' ? 'sunny-outline' : 'moon-outline'}
+              label="Light mode"
+              description={themeMode === 'light'
+                ? 'Warm light appearance is enabled'
+                : 'Use a warm light appearance across Saka'}
+              onPress={() => { void handleThemeToggle(); }}
+              last
+              trailing={(
+                <ActionPill
+                  styles={ss}
+                  colors={themeColors}
+                  label={themeMode === 'light' ? 'On' : 'Off'}
+                  tone="gold"
+                />
+              )}
+            />
+          </View>
+        );
+
       case 'safety':
         return (
           <>
             <View style={ss.card}>
               <SettingRow
+                styles={ss}
+                colors={themeColors}
                 icon="people-outline"
                 label="Emergency contacts"
                 description="Manage the people you would contact for help"
                 onPress={() => router.push('/EmergencyContacts')}
-                trailing={<ActionPill label="Manage" tone="ghost" />}
+                trailing={<ActionPill styles={ss} colors={themeColors} label="Manage" tone="ghost" />}
               />
               <SettingRow
+                styles={ss}
+                colors={themeColors}
                 icon="navigate-outline"
                 label="Location tracker"
                 description={trackingActive
@@ -348,9 +395,9 @@ export default function SettingsScreen() {
                 last
                 trailing={(
                   <View style={ss.statusTrailing}>
-                    <View style={[ss.statusDot, { backgroundColor: trackingActive ? CHAT_ONLINE : 'rgba(255,255,255,0.25)' }]} />
-                    <Text style={[ss.statusText, trackingActive && { color: GREEN }]}>{trackingActive ? 'Active' : 'Paused'}</Text>
-                    <Ionicons name="chevron-forward" size={15} color="rgba(255,255,255,0.35)" />
+                    <View style={[ss.statusDot, { backgroundColor: trackingActive ? themeColors.success : themeColors.border }]} />
+                    <Text style={[ss.statusText, trackingActive && { color: themeColors.success }]}>{trackingActive ? 'Active' : 'Paused'}</Text>
+                    <Ionicons name="chevron-forward" size={15} color={themeColors.textFaint} />
                   </View>
                 )}
               />
@@ -365,6 +412,8 @@ export default function SettingsScreen() {
         return (
           <View style={ss.card}>
             <SettingRow
+              styles={ss}
+              colors={themeColors}
               icon="notifications-outline"
               label={notificationPermission === true ? 'Notifications allowed' : 'Notification permission'}
               description={notificationPermission === null
@@ -374,7 +423,7 @@ export default function SettingsScreen() {
                   : 'Enable notifications for hike and event safety reminders'}
               onPress={() => { void handleNotificationPermission(); }}
               last
-              trailing={<ActionPill label={notificationPermission === true ? 'Manage' : 'Enable'} tone="gold" />}
+              trailing={<ActionPill styles={ss} colors={themeColors} label={notificationPermission === true ? 'Manage' : 'Enable'} tone="gold" />}
             />
           </View>
         );
@@ -385,11 +434,11 @@ export default function SettingsScreen() {
             <View style={ss.card}>
               {loadingOfflineStatus ? (
                 <View style={ss.cardPad}>
-                  <ActivityIndicator color={ACCENT_GOLD} />
+                  <ActivityIndicator color={themeColors.accent} />
                 </View>
               ) : pendingCount === 0 ? (
                 <View style={[ss.cardPad, ss.inlineRow]}>
-                  <Ionicons name="checkmark-circle-outline" size={16} color={GREEN} />
+                  <Ionicons name="checkmark-circle-outline" size={16} color={themeColors.success} />
                   <Text style={ss.rowLabel}>No items are waiting to sync.</Text>
                 </View>
               ) : (
@@ -407,8 +456,8 @@ export default function SettingsScreen() {
                       <Text style={ss.rowDesc}>{queue.label}</Text>
                       <View style={ss.inlineRow}>
                         {queue.failed > 0 && (
-                          <View style={[ss.miniBadge, { borderColor: 'rgba(224,112,112,0.35)' }]}>
-                            <Text style={[ss.miniBadgeText, { color: RED }]}>{queue.failed} failed</Text>
+                          <View style={[ss.miniBadge, { borderColor: themeColors.dangerBorder }]}>
+                            <Text style={[ss.miniBadgeText, { color: themeColors.danger }]}>{queue.failed} failed</Text>
                           </View>
                         )}
                         <Text style={ss.queueCount}>{queue.count}</Text>
@@ -424,10 +473,10 @@ export default function SettingsScreen() {
                       accessibilityRole="button"
                     >
                       {retryingSync ? (
-                        <ActivityIndicator size="small" color={CHAT_BG} />
+                        <ActivityIndicator size="small" color={themeColors.background} />
                       ) : (
                         <>
-                          <Ionicons name="sync-outline" size={13} color={CHAT_BG} />
+                          <Ionicons name="sync-outline" size={13} color={themeColors.background} />
                           <Text style={ss.primaryBtnText}>Retry sync</Text>
                         </>
                       )}
@@ -446,7 +495,7 @@ export default function SettingsScreen() {
         return (
           <View style={[ss.card, ss.cardPad, ss.inlineRow, { alignItems: 'flex-start', gap: 12 }]}>
             <View style={ss.rowIcon}>
-              <Ionicons name="shield-checkmark-outline" size={15} color={ACCENT_GOLD} />
+              <Ionicons name="shield-checkmark-outline" size={15} color={themeColors.accent} />
             </View>
             <Text style={[ss.rowDesc, { flex: 1, lineHeight: 18 }]}>
               Location is used for hike tracking and safety. Emergency contacts are saved to your account. Journal entries have their own visibility setting.
@@ -468,23 +517,27 @@ export default function SettingsScreen() {
             </View>
             <View style={ss.card}>
               <SettingRow
+                styles={ss}
+                colors={themeColors}
                 icon="key-outline"
                 label="Reset password"
                 description="Send a secure password reset link to your account email"
                 onPress={() => { void handlePasswordReset(); }}
                 disabled={sendingReset}
                 trailing={sendingReset
-                  ? <ActivityIndicator size="small" color={ACCENT_GOLD} />
-                  : <ActionPill label="Send link" tone="gold" />}
+                  ? <ActivityIndicator size="small" color={themeColors.accent} />
+                  : <ActionPill styles={ss} colors={themeColors} label="Send link" tone="gold" />}
               />
               <SettingRow
+                styles={ss}
+                colors={themeColors}
                 icon="log-out-outline"
                 label="Sign out"
                 description="Sign out of this Saka account"
                 onPress={() => setSignOutVisible(true)}
                 danger
                 last
-                trailing={<ActionPill label="Sign out" tone="danger" />}
+                trailing={<ActionPill styles={ss} colors={themeColors} label="Sign out" tone="danger" />}
               />
             </View>
           </>
@@ -556,7 +609,7 @@ export default function SettingsScreen() {
                             accessibilityLabel={`Open ${link.label}`}
                           >
                             <Text style={ss.creditLinkText}>{link.label}</Text>
-                            <Ionicons name="open-outline" size={11} color={ACCENT_GOLD} />
+                            <Ionicons name="open-outline" size={11} color={themeColors.accent} />
                           </TouchableOpacity>
                         ))}
                       </View>
@@ -627,12 +680,12 @@ export default function SettingsScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
               >
-                <Ionicons name="chevron-back" size={16} color={ACCENT_GOLD} />
+                <Ionicons name="chevron-back" size={16} color={themeColors.accent} />
               </TouchableOpacity>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={ss.sidebarTitle} numberOfLines={1}>Settings</Text>
                 <View style={ss.statusRow}>
-                  <View style={[ss.statusDot, { backgroundColor: CHAT_ONLINE }]} />
+                  <View style={[ss.statusDot, { backgroundColor: themeColors.success }]} />
                   <Text style={ss.headerStatusText} numberOfLines={1}>{displayEmail || 'Signed in'}</Text>
                 </View>
               </View>
@@ -651,7 +704,7 @@ export default function SettingsScreen() {
                     activeOpacity={0.75}
                     style={[ss.railItem, isActive && ss.railItemActive]}
                   >
-                    <Ionicons name={s.icon} size={16} color={isActive ? ACCENT_GOLD : TEXT_MUTED} />
+                    <Ionicons name={s.icon} size={16} color={isActive ? themeColors.accent : themeColors.textMuted} />
                     <Text style={[ss.railLabel, isActive && ss.railLabelActive]} numberOfLines={1}>{s.label}</Text>
                     {needsAttention && (
                       <View style={ss.railBadge}>
@@ -667,7 +720,7 @@ export default function SettingsScreen() {
 
             <View style={ss.sidebarFooter}>
               <TouchableOpacity onPress={() => { void refreshSettingsStatus(); }} activeOpacity={0.85} style={ss.footerBtn}>
-                <Ionicons name="refresh" size={13} color={TEXT_MUTED} />
+                <Ionicons name="refresh" size={13} color={themeColors.textMuted} />
                 <Text style={ss.footerBtnText}>Refresh status</Text>
               </TouchableOpacity>
             </View>
@@ -698,175 +751,178 @@ export default function SettingsScreen() {
 }
 
 /* ─────────── Styles (shared look with Admin / Manager) ─────────── */
-const ss = StyleSheet.create({
+function createSettingsStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   // Shell
-  screen: { flex: 1, backgroundColor: CHAT_BG },
-  shell: { flex: 1, flexDirection: 'row', marginHorizontal: 16, backgroundColor: CHAT_BG },
+  screen: { flex: 1, backgroundColor: colors.background },
+  shell: { flex: 1, flexDirection: 'row', marginHorizontal: 16, backgroundColor: colors.background },
 
   // Sidebar
-  sidebar: { width: SIDEBAR_W, borderRightWidth: 1, borderRightColor: CHAT_BORDER, backgroundColor: CHAT_BG },
+  sidebar: { width: SIDEBAR_W, borderRightWidth: 1, borderRightColor: colors.border, backgroundColor: colors.surface },
   sidebarHeader: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingHorizontal: 10, paddingVertical: 10,
-    borderBottomWidth: 1, borderBottomColor: CHAT_BORDER,
+    borderBottomWidth: 1, borderBottomColor: colors.border,
   },
   backBtn: {
     width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.borderSubtle,
   },
-  sidebarTitle: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700', letterSpacing: -0.1 },
+  sidebarTitle: { color: colors.text, fontSize: 13, fontWeight: '700', letterSpacing: -0.1 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
   statusDot: { width: 5, height: 5, borderRadius: 3 },
-  headerStatusText: { flexShrink: 1, fontSize: 9.5, color: TEXT_MUTED, fontWeight: '500', letterSpacing: 0.2 },
+  headerStatusText: { flexShrink: 1, fontSize: 9.5, color: colors.textMuted, fontWeight: '500', letterSpacing: 0.2 },
 
   railContent: { padding: 8, gap: 2 },
   railItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, height: 34, borderRadius: 9 },
-  railItemActive: { backgroundColor: 'rgba(201,169,110,0.12)' },
-  railLabel: { flex: 1, color: TEXT_MUTED, fontSize: 12, fontWeight: '600' },
-  railLabelActive: { color: TEXT_PRIMARY },
+  railItemActive: { backgroundColor: colors.accentSubtle },
+  railLabel: { flex: 1, color: colors.textMuted, fontSize: 12, fontWeight: '600' },
+  railLabelActive: { color: colors.text },
   railBadge: {
     minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 4,
-    backgroundColor: ACCENT_GOLD, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center',
   },
-  railBadgeText: { color: CHAT_BG, fontSize: 9, fontWeight: '800' },
+  railBadgeText: { color: colors.background, fontSize: 9, fontWeight: '800' },
 
-  sidebarFooter: { padding: 8, gap: 6, borderTopWidth: 1, borderTopColor: CHAT_BORDER },
+  sidebarFooter: { padding: 8, gap: 6, borderTopWidth: 1, borderTopColor: colors.border },
   footerBtn: {
     height: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 8, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.borderSubtle,
   },
-  footerBtnText: { color: TEXT_MUTED, fontSize: 11, fontWeight: '600' },
+  footerBtnText: { color: colors.textMuted, fontSize: 11, fontWeight: '600' },
 
   // Main
-  main: { flex: 1, minWidth: 0, backgroundColor: CHAT_BG },
+  main: { flex: 1, minWidth: 0, backgroundColor: colors.background },
   panelHeader: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     height: 52, paddingHorizontal: 20,
-    borderBottomWidth: 1, borderBottomColor: CHAT_BORDER,
+    borderBottomWidth: 1, borderBottomColor: colors.border,
   },
-  panelTitle: { color: TEXT_PRIMARY, fontSize: 14, fontWeight: '700', letterSpacing: -0.1 },
-  panelSubtitle: { color: TEXT_MUTED, fontSize: 10.5, marginTop: 1 },
+  panelTitle: { color: colors.text, fontSize: 14, fontWeight: '700', letterSpacing: -0.1 },
+  panelSubtitle: { color: colors.textMuted, fontSize: 10.5, marginTop: 1 },
   headerPill: {
     height: 22, paddingHorizontal: 8, borderRadius: 11,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1, borderColor: colors.borderSubtle, backgroundColor: colors.surfaceSubtle,
     alignItems: 'center', justifyContent: 'center',
   },
-  headerPillText: { color: TEXT_MUTED, fontSize: 10, fontWeight: '600' },
+  headerPillText: { color: colors.textMuted, fontSize: 10, fontWeight: '600' },
   mainScroll: { padding: 20, paddingBottom: 32 },
   mainContent: { width: '100%', maxWidth: CONTENT_MAX_W, alignSelf: 'flex-start', gap: 10 },
 
   // Cards + rows
   card: {
-    backgroundColor: 'rgba(255,255,255,0.025)',
-    borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)', overflow: 'hidden',
+    backgroundColor: colors.surface,
+    borderRadius: 12, borderWidth: 1, borderColor: colors.borderSubtle, overflow: 'hidden',
   },
   cardPad: { padding: 14 },
-  cardPadBorder: { borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)' },
+  cardPadBorder: { borderBottomWidth: 1, borderBottomColor: colors.borderSubtle },
   cardFooter: {
     flexDirection: 'row', justifyContent: 'flex-end', padding: 12,
-    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)',
+    borderTopWidth: 1, borderTopColor: colors.borderSubtle,
   },
   inlineRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     paddingHorizontal: 14, paddingVertical: 12,
-    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)',
+    borderBottomWidth: 1, borderBottomColor: colors.borderSubtle,
   },
   rowLast: { borderBottomWidth: 0 },
   rowIcon: {
     width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(201,169,110,0.1)', borderWidth: 1, borderColor: 'rgba(201,169,110,0.22)',
+    backgroundColor: colors.accentSubtle, borderWidth: 1, borderColor: colors.accentBorder,
   },
-  rowIconDanger: { backgroundColor: 'rgba(224,112,112,0.1)', borderColor: 'rgba(224,112,112,0.25)' },
-  rowLabel: { color: TEXT_PRIMARY, fontSize: 12.5, fontWeight: '700' },
-  rowDesc: { color: TEXT_MUTED, fontSize: 11, marginTop: 2, lineHeight: 15 },
-  note: { color: 'rgba(255,255,255,0.32)', fontSize: 10.5, lineHeight: 15, paddingHorizontal: 2 },
+  rowIconDanger: { backgroundColor: colors.dangerSubtle, borderColor: colors.dangerBorder },
+  rowLabel: { color: colors.text, fontSize: 12.5, fontWeight: '700' },
+  rowDesc: { color: colors.textMuted, fontSize: 11, marginTop: 2, lineHeight: 15 },
+  note: { color: colors.textFaint, fontSize: 10.5, lineHeight: 15, paddingHorizontal: 2 },
   creditEntry: {
     paddingHorizontal: 14, paddingVertical: 12, gap: 3,
-    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)',
+    borderBottomWidth: 1, borderBottomColor: colors.borderSubtle,
   },
-  creditOrg: { color: TEXT_MUTED, fontSize: 10.5 },
+  creditOrg: { color: colors.textMuted, fontSize: 10.5 },
   creditLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 5 },
   creditLink: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
     paddingHorizontal: 8, paddingVertical: 5, borderRadius: 7,
-    borderWidth: 1, borderColor: 'rgba(201,169,110,0.2)', backgroundColor: 'rgba(201,169,110,0.06)',
+    borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.accentSubtle,
   },
-  creditLinkText: { color: ACCENT_GOLD, fontSize: 10, fontWeight: '600' },
+  creditLinkText: { color: colors.accent, fontSize: 10, fontWeight: '600' },
 
   pill: {
     paddingHorizontal: 10, height: 24, borderRadius: 8, justifyContent: 'center',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1, borderColor: colors.borderSubtle, backgroundColor: colors.surfaceSubtle,
   },
-  pillGold: { backgroundColor: 'rgba(201,169,110,0.1)', borderColor: 'rgba(201,169,110,0.3)' },
-  pillDanger: { backgroundColor: 'rgba(224,112,112,0.1)', borderColor: 'rgba(224,112,112,0.3)' },
-  pillText: { color: TEXT_MUTED, fontSize: 10.5, fontWeight: '700' },
+  pillGold: { backgroundColor: colors.accentSubtle, borderColor: colors.accentBorder },
+  pillDanger: { backgroundColor: colors.dangerSubtle, borderColor: colors.dangerBorder },
+  pillText: { color: colors.textMuted, fontSize: 10.5, fontWeight: '700' },
 
   statusTrailing: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  statusText: { color: TEXT_MUTED, fontSize: 11, fontWeight: '700' },
+  statusText: { color: colors.textMuted, fontSize: 11, fontWeight: '700' },
 
   queueRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 14, paddingVertical: 10,
-    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)',
+    borderBottomWidth: 1, borderBottomColor: colors.borderSubtle,
   },
-  queueCount: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '800' },
+  queueCount: { color: colors.text, fontSize: 13, fontWeight: '800' },
   miniBadge: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
   miniBadgeText: { fontSize: 9, fontWeight: '700' },
 
   primaryBtn: {
     height: 30, paddingHorizontal: 14, borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: ACCENT_GOLD,
+    backgroundColor: colors.accent,
   },
-  primaryBtnText: { color: CHAT_BG, fontSize: 11.5, fontWeight: '800' },
+  primaryBtnText: { color: colors.background, fontSize: 11.5, fontWeight: '800' },
 
   avatar: {
     width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(201,169,110,0.12)', borderWidth: 1, borderColor: 'rgba(201,169,110,0.22)',
+    backgroundColor: colors.accentSubtle, borderWidth: 1, borderColor: colors.accentBorder,
   },
-  avatarText: { color: ACCENT_GOLD, fontSize: 14, fontWeight: '700' },
-  accountName: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700' },
-  aboutTitle: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700' },
+  avatarText: { color: colors.accent, fontSize: 14, fontWeight: '700' },
+  accountName: { color: colors.text, fontSize: 13, fontWeight: '700' },
+  aboutTitle: { color: colors.text, fontSize: 13, fontWeight: '700' },
 
   // Modals (identical to Admin)
   modalCard: {
     width: '100%', maxWidth: 460, flexShrink: 1,
-    backgroundColor: CHAT_BG, borderRadius: 16, overflow: 'hidden',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
+    backgroundColor: colors.surface, borderRadius: 16, overflow: 'hidden',
+    borderWidth: 1, borderColor: colors.border,
   },
   modalHeader: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: CHAT_BORDER,
+    paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.border,
   },
   modalTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
   modalIconWrap: {
     width: 26, height: 26, borderRadius: 8,
-    backgroundColor: 'rgba(201,169,110,0.1)', borderWidth: 1, borderColor: 'rgba(201,169,110,0.22)',
+    backgroundColor: colors.accentSubtle, borderWidth: 1, borderColor: colors.accentBorder,
     justifyContent: 'center', alignItems: 'center',
   },
-  modalIconWrapDanger: { backgroundColor: 'rgba(224,112,112,0.1)', borderColor: 'rgba(224,112,112,0.25)' },
-  modalTitle: { fontSize: 14, fontWeight: '700', color: TEXT_PRIMARY, flexShrink: 1 },
-  modalClose: { width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.05)', justifyContent: 'center', alignItems: 'center' },
+  modalIconWrapDanger: { backgroundColor: colors.dangerSubtle, borderColor: colors.dangerBorder },
+  modalTitle: { fontSize: 14, fontWeight: '700', color: colors.text, flexShrink: 1 },
+  modalClose: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center' },
   modalBody: { paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
   modalFooter: {
     flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8,
-    paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)',
+    paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.borderSubtle,
   },
-  modalDesc: { fontSize: 12, color: TEXT_MUTED, lineHeight: 18 },
+  modalDesc: { fontSize: 12, color: colors.textMuted, lineHeight: 18 },
   modalActionBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
     paddingVertical: 8, paddingHorizontal: 14, borderRadius: 8,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1, borderColor: colors.borderSubtle, backgroundColor: colors.surfaceSubtle,
   },
-  modalActionPrimary: { backgroundColor: ACCENT_GOLD, borderColor: ACCENT_GOLD },
-  modalActionDanger: { backgroundColor: RED, borderColor: RED },
-  modalActionText: { color: TEXT_MUTED, fontSize: 12, fontWeight: '600' },
+  modalActionPrimary: { backgroundColor: colors.accent, borderColor: colors.accent },
+  modalActionDanger: { backgroundColor: colors.danger, borderColor: colors.danger },
+  modalActionText: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
   userPill: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: 10,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)', padding: 10,
+    backgroundColor: colors.surfaceSubtle, borderRadius: 10,
+    borderWidth: 1, borderColor: colors.border, padding: 10,
   },
-  userPillName: { color: TEXT_PRIMARY, fontSize: 12, fontWeight: '600' },
-  userPillEmail: { color: TEXT_MUTED, fontSize: 10, marginTop: 1 },
+  userPillName: { color: colors.text, fontSize: 12, fontWeight: '600' },
+  userPillEmail: { color: colors.textMuted, fontSize: 10, marginTop: 1 },
+  });
+}
 
-});
+type SettingsStyles = ReturnType<typeof createSettingsStyles>;

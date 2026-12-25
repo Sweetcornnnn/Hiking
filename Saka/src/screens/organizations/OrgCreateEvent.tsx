@@ -28,7 +28,7 @@ import {
   SelectField,
   Chip,
   PickerModal,
-  PC,
+  useOrgUi,
   SP,
   FS,
 } from '../../components/organizations/OrgLandscapeShell';
@@ -43,6 +43,8 @@ const isDateLike = (v: string) => isISODate(v);
 const isTimeLike = (v: string) => /^\d{2}:\d{2}$/.test(v);
 
 export default function OrgCreateEvent() {
+  const { PC } = useOrgUi();
+  const styles = useMemo(() => createStyles(PC), [PC]);
   const router = useRouter();
   useRequireOrganization();
 
@@ -563,6 +565,8 @@ function ToggleRow({
   onChange: (v: boolean) => void;
   disabled?: boolean;
 }) {
+  const { PC } = useOrgUi();
+  const styles = useMemo(() => createStyles(PC), [PC]);
   return (
     <TouchableOpacity
       style={[styles.toggleRow, disabled && styles.disabled]}
@@ -583,7 +587,8 @@ function ToggleRow({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(PC: ReturnType<typeof useOrgUi>['PC']) {
+  return StyleSheet.create({
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
 
   toggleRow: {
@@ -604,17 +609,18 @@ const styles = StyleSheet.create({
     width: 34,
     height: 20,
     borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: PC.surfaceAlt,
     padding: 2,
     justifyContent: 'center',
   },
-  toggleTrackOn: { backgroundColor: 'rgba(201,169,110,0.45)' },
+  toggleTrackOn: { backgroundColor: PC.goldSoft },
   toggleThumb: {
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.65)',
+    backgroundColor: PC.textFaint,
   },
   toggleThumbOn: { backgroundColor: PC.gold, alignSelf: 'flex-end' },
   disabled: { opacity: 0.4 },
-});
+  });
+}

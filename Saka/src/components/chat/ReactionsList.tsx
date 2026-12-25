@@ -2,12 +2,7 @@
 // "Who reacted" panel. Tabs filter by reaction (All, then one per emoji).
 import React, { useEffect, useMemo, useState } from 'react';
 import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import {
-  ACCENT_GOLD,
-  CHAT_BORDER,
-  TEXT_MUTED,
-  TEXT_PRIMARY,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import { REACTION_EMOJI } from '../../utils/reactionTypes';
 import type { ReactionType } from '../../utils/reactionTypes';
 import type { ReactionSummary } from '../../utils/reactions';
@@ -34,6 +29,8 @@ export default function ReactionsList({
   summaries: ReactionSummary[];
   currentUserId: string | null | undefined;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [filter, setFilter] = useState<Filter>('all');
 
   useEffect(() => {
@@ -114,7 +111,8 @@ export default function ReactionsList({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   tabs: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -122,7 +120,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: CHAT_BORDER,
+    borderBottomColor: colors.border,
   },
   tab: {
     height: 28,
@@ -130,16 +128,17 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
+    borderColor: colors.border,
   },
-  tabActive: { backgroundColor: 'rgba(201,169,110,0.12)', borderColor: 'rgba(201,169,110,0.35)' },
-  tabText: { color: TEXT_MUTED, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  tabTextActive: { color: ACCENT_GOLD, fontWeight: '700' },
+  tabActive: { backgroundColor: colors.accentSubtle, borderColor: colors.accentBorder },
+  tabText: { color: colors.textMuted, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  tabTextActive: { color: colors.accent, fontWeight: '700' },
 
   list: { padding: 6 },
   empty: { paddingVertical: 24, alignItems: 'center' },
-  emptyText: { color: TEXT_MUTED, fontSize: 12.5 },
-  emoji: { color: TEXT_PRIMARY, fontSize: 20 },
-});
+  emptyText: { color: colors.textMuted, fontSize: 12.5 },
+  emoji: { color: colors.text, fontSize: 20 },
+  });
+}

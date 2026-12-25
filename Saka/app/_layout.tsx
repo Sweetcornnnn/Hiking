@@ -4,9 +4,8 @@ import {
   SafeAreaProvider,
   initialWindowMetrics,
 } from 'react-native-safe-area-context';
-import { AppState } from 'react-native';
+import { AppState, Appearance, Platform } from 'react-native';
 import { useEffect } from 'react';
-import type { NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import { useHikeSafetyStore } from '../src/store/hikeSafetyStore';
 import HomeCheckPrompt from '../src/components/safety/HomeCheckPrompt';
 import EventRsvpPermitHost from '../src/components/EventRsvpPermitHost';
@@ -17,6 +16,7 @@ import { flushTextMessageQueue } from '../src/services/offlineMessageQueue';
 import { flushProfileUpdateQueue } from '../src/services/offlineProfileService';
 import { flushPendingSosAlert } from '../src/services/sosService';
 import { useAuthStore } from '../src/store/authStore';
+import { useThemeStore } from '../src/theme/appTheme';
 import {
   attachEventRsvpNotificationResponseListener,
   getLastEventRsvpNotification,
@@ -30,25 +30,30 @@ function syncQueuedProfiles(): void {
     });
 }
 
-type LandscapeStackOptions = NativeStackNavigationOptions & {
-  orientation?: 'portrait' | 'landscape';
-};
-
-const stackScreenOptions: LandscapeStackOptions = {
-  contentStyle: { backgroundColor: '#F5E6D3' },
-  orientation: 'landscape',
+const stackScreenOptions = {
   headerShown: false,
 };
 
-const screenOptionsNoHeader: LandscapeStackOptions = {
+const screenOptionsNoHeader = {
   headerShown: false,
-  orientation: 'landscape',
 };
 
 export default function RootLayout() {
   const router = useRouter();
   const bootstrap = useHikeSafetyStore((s) => s.bootstrap);
+  const themeMode = useThemeStore((s) => s.mode);
+  const themeColors = useThemeStore((s) => s.colors);
+  const hydrateTheme = useThemeStore((s) => s.hydrate);
+  const introFlowScreenOptions = {
+    ...screenOptionsNoHeader,
+    animation: 'none' as const,
+    contentStyle: { backgroundColor: themeColors.background },
+  };
   useEffect(() => { bootstrap(); }, [bootstrap]);
+  useEffect(() => { void hydrateTheme(); }, [hydrateTheme]);
+  useEffect(() => {
+    if (Platform.OS !== 'web') Appearance.setColorScheme(themeMode);
+  }, [themeMode]);
   useEffect(() => {
     let active = true;
     const unsubscribe = attachEventRsvpNotificationResponseListener(() => {
@@ -129,12 +134,17 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <StatusBar hidden={true} />
-      <Stack screenOptions={stackScreenOptions}>
+      <Stack
+        screenOptions={{
+          ...stackScreenOptions,
+          contentStyle: { backgroundColor: themeColors.background },
+        }}
+      >
         {/* ...unchanged screens... */}
-        <Stack.Screen name="index" options={screenOptionsNoHeader} />
+        <Stack.Screen name="index" options={introFlowScreenOptions} />
         <Stack.Screen name="Auth" options={screenOptionsNoHeader} />
-        <Stack.Screen name="Intro" options={screenOptionsNoHeader} />
-        <Stack.Screen name="Login" options={screenOptionsNoHeader} />
+        <Stack.Screen name="Intro" options={introFlowScreenOptions} />
+        <Stack.Screen name="Login" options={introFlowScreenOptions} />
         <Stack.Screen name="Signup" options={screenOptionsNoHeader} />
         <Stack.Screen name="Forgot" options={screenOptionsNoHeader} />
         <Stack.Screen name="Home" options={screenOptionsNoHeader} />
@@ -144,14 +154,16 @@ export default function RootLayout() {
         <Stack.Screen name="manager/Manager" options={screenOptionsNoHeader} />
         <Stack.Screen name="wildtrack/WildTrack" options={screenOptionsNoHeader} />
         <Stack.Screen name="MountainTop" options={screenOptionsNoHeader} />
-        <Stack.Screen name="Viewpoint" options={screenOptionsNoHeader} />
+        <Stack.Screen
+          name="Viewpoint"
+          options={{ ...screenOptionsNoHeader, orientation: 'portrait_up' }}
+        />
         <Stack.Screen name="Weather" options={screenOptionsNoHeader} />
         <Stack.Screen name="Settings" options={screenOptionsNoHeader} />
         <Stack.Screen
           name="mountainInfo/TipsAndTricks"
           options={{
             headerShown: false,
-            orientation: 'landscape',
             contentStyle: { backgroundColor: '#F5E6D3' },
           }}
         />

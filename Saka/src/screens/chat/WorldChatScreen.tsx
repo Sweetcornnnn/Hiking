@@ -23,16 +23,8 @@ import ProfileCard from '../../components/chat/ProfileCard';
 import OnlineUsersList from '../../components/chat/OnlineUsersList';
 import ChatPaneHeader from '../../components/chat/ChatPaneHeader';
 import { ChatDialog } from '../../components/chat/ChatPanels';
-import {
-  ACCENT_GOLD,
-  TEXT_PRIMARY,
-  TEXT_MUTED,
-  CHAT_PANEL,
-  CHAT_SUBTLE,
-  CHAT_BORDER,
-  CHAT_ONLINE,
-  CHAT_RADIUS_BTN,
-} from '../../theme/designTokens';
+import { CHAT_RADIUS_BTN } from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import { Ionicons } from '@expo/vector-icons';
 import {
   getQueuedTextMessages,
@@ -81,6 +73,8 @@ export default function WorldChatScreen({
   onSelectUser?: (userId: string) => void;
 }) {
   const router = useRouter();
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [messages, setMessages] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -477,7 +471,7 @@ export default function WorldChatScreen({
     >
       <View style={styles.onlineDot} />
       <Text style={styles.onlineChipText}>{onlineNow} online</Text>
-      <Ionicons name={showOnline ? 'chevron-up' : 'chevron-down'} size={12} color={TEXT_MUTED} />
+      <Ionicons name={showOnline ? 'chevron-up' : 'chevron-down'} size={12} color={colors.textMuted} />
     </TouchableOpacity>
   );
 
@@ -495,7 +489,7 @@ export default function WorldChatScreen({
   const emptyView = (
     <View style={styles.center}>
       <View style={styles.emptyIcon}>
-        <Ionicons name="chatbubbles-outline" size={28} color={TEXT_MUTED} />
+        <Ionicons name="chatbubbles-outline" size={28} color={colors.textMuted} />
       </View>
       <Text style={styles.emptyText}>No messages yet</Text>
       <Text style={styles.emptySubtext}>Be the first to say hello.</Text>
@@ -573,7 +567,7 @@ export default function WorldChatScreen({
                       accessibilityRole="button"
                       accessibilityLabel="Remove message from assigned mountain chat"
                     >
-                      <Ionicons name="trash-outline" size={14} color="#E07070" />
+                      <Ionicons name="trash-outline" size={14} color={colors.danger} />
                     </TouchableOpacity>
                   )}
                 </View>
@@ -589,8 +583,8 @@ export default function WorldChatScreen({
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              tintColor={ACCENT_GOLD}
-              colors={[ACCENT_GOLD]}
+              tintColor={colors.accent}
+              colors={[colors.accent]}
             />
           }
           onContentSizeChange={handleContentSizeChange}
@@ -657,26 +651,27 @@ export default function WorldChatScreen({
   return chatContent;
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: CHAT_PANEL },
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.surface },
 
 
 
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  loadingText: { fontSize: 11, color: TEXT_MUTED, marginTop: 4 },
+  loadingText: { fontSize: 11, color: colors.textMuted, marginTop: 4 },
   emptyIcon: {
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: CHAT_SUBTLE,
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
   },
-  emptyText: { fontSize: 13, fontWeight: '600', color: TEXT_PRIMARY },
-  emptySubtext: { fontSize: 11, color: TEXT_MUTED, opacity: 0.7 },
+  emptyText: { fontSize: 13, fontWeight: '600', color: colors.text },
+  emptySubtext: { fontSize: 11, color: colors.textMuted, opacity: 0.7 },
 
   onlineChip: {
     flexDirection: 'row',
@@ -685,16 +680,16 @@ const styles = StyleSheet.create({
     height: 28,
     paddingHorizontal: 10,
     borderRadius: 14,
-    backgroundColor: CHAT_SUBTLE,
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
+    borderColor: colors.border,
   },
   onlineChipActive: {
-    backgroundColor: 'rgba(111,175,138,0.10)',
-    borderColor: 'rgba(111,175,138,0.35)',
+    backgroundColor: colors.successSubtle,
+    borderColor: colors.successBorder,
   },
-  onlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: CHAT_ONLINE },
-  onlineChipText: { fontSize: 11, fontWeight: '600', color: TEXT_PRIMARY, fontVariant: ['tabular-nums'] },
+  onlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.success },
+  onlineChipText: { fontSize: 11, fontWeight: '600', color: colors.text, fontVariant: ['tabular-nums'] },
   // Slide-over below the 52px header; tapping outside closes it.
   onlineOverlay: { position: 'absolute', top: 52, left: 0, right: 0, bottom: 0 },
   onlinePanel: {
@@ -703,9 +698,9 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     width: 220,
-    backgroundColor: CHAT_PANEL,
+    backgroundColor: colors.surface,
     borderLeftWidth: 1,
-    borderLeftColor: CHAT_BORDER,
+    borderLeftColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: -6, height: 0 },
     shadowOpacity: 0.35,
@@ -721,17 +716,18 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   messageItem: { marginVertical: 0 },
-  removeMessageButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(224,112,112,0.12)' },
+  removeMessageButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.dangerSubtle },
 
   errorBanner: {
-    backgroundColor: 'rgba(224,112,112,0.10)',
+    backgroundColor: colors.dangerSubtle,
     paddingVertical: 6,
     paddingHorizontal: 12,
     marginHorizontal: 12,
     marginTop: 6,
     borderRadius: CHAT_RADIUS_BTN,
     borderWidth: 1,
-    borderColor: 'rgba(224,112,112,0.22)',
+    borderColor: colors.dangerBorder,
   },
-  errorText: { color: '#E07070', fontSize: 11, textAlign: 'center' },
-});
+  errorText: { color: colors.danger, fontSize: 11, textAlign: 'center' },
+  });
+}

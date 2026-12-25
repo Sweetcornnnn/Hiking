@@ -306,7 +306,13 @@ export function PickerSheet({
       transparent
       animationType="fade"
       onRequestClose={onClose}
-      supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
+      supportedOrientations={[
+        'portrait',
+        'portrait-upside-down',
+        'landscape',
+        'landscape-left',
+        'landscape-right',
+      ]}
     >
       <Pressable style={s.backdrop} onPress={onClose}>
         <Pressable style={s.sheet} onPress={() => {}}>

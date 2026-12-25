@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -16,10 +16,15 @@ import { getMountainById } from '../data/mountains';
 import weatherService, { WeatherCondition } from '../services/weatherService';
 import OfflineActionModal from '../components/OfflineActionModal';
 import { isConnectionError } from '../services/offlineStatusService';
+import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-const GOLD = '#C9A96E';
+function useWeatherTheme() {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}
 
 function weatherIconFor(description: string): IconName {
   const d = description.toLowerCase();
@@ -37,6 +42,7 @@ const sentenceCase = (text: string) => (text ? text.charAt(0).toUpperCase() + te
 
 /** Concentric, slightly rotated ellipses, like contour lines on a trail map. */
 function Contours() {
+  const { colors } = useWeatherTheme();
   const rings = [90, 140, 190, 240, 290, 340];
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -53,7 +59,8 @@ function Contours() {
               height: h,
               borderRadius: h,
               borderWidth: 1,
-              borderColor: `rgba(201,169,110,${Math.max(0.04, 0.16 - i * 0.025)})`,
+              borderColor: colors.accent,
+              opacity: Math.max(0.15, 0.55 - i * 0.08),
               transform: [{ rotate: '-14deg' }],
             }}
           />
@@ -65,6 +72,7 @@ function Contours() {
 
 /** Pulsing placeholder shown while the first load is in flight. */
 function Skeleton({ style }: { style: object }) {
+  const { styles } = useWeatherTheme();
   const opacity = useRef(new Animated.Value(0.45)).current;
   useEffect(() => {
     const loop = Animated.loop(
@@ -92,12 +100,13 @@ function Tile({
   unit?: string;
   index: number;
 }) {
+  const { colors, styles } = useWeatherTheme();
   const isLeft = index % 2 === 0;
   const isTop = index < 2;
   return (
     <View style={[styles.tile, isLeft ? styles.tileLeft : styles.tileRight, isTop && styles.tileTop]}>
       <View style={styles.tileHead}>
-        <Ionicons name={icon} size={11} color={GOLD} />
+        <Ionicons name={icon} size={11} color={colors.accent} />
         <Text style={styles.tileLabel} numberOfLines={1}>
           {label}
         </Text>
@@ -117,6 +126,7 @@ function Tile({
 export default function WeatherScreen() {
   const router = useRouter();
   const { height: windowHeight } = useWindowDimensions();
+  const { colors, styles } = useWeatherTheme();
   const { selectedMountainId } = useWildTrackStore();
   const selectedMountain =
     getMountainById(selectedMountainId) || getMountainById('219d0ca0-dba5-41cd-b6cd-414c5d7e98e6');
@@ -175,7 +185,7 @@ export default function WeatherScreen() {
           <Contours />
 
           <View style={styles.placeRow}>
-            <Ionicons name="location-outline" size={12} color="#8A9BB0" />
+            <Ionicons name="location-outline" size={12} color={colors.textMuted} />
             <Text style={styles.placeText} numberOfLines={1}>
               {selectedMountain?.name ?? 'Select a mountain'}
             </Text>
@@ -190,7 +200,7 @@ export default function WeatherScreen() {
           ) : weather ? (
             <View style={styles.heroBody}>
               <View style={styles.heroIcon}>
-                <Ionicons name={weatherIconFor(weather.description)} size={34} color={GOLD} />
+                <Ionicons name={weatherIconFor(weather.description)} size={34} color={colors.accent} />
               </View>
               <Text style={styles.heroTemp} accessibilityLabel={`${Math.round(weather.temperature)} degrees Celsius`}>
                 {Math.round(weather.temperature)}
@@ -201,7 +211,7 @@ export default function WeatherScreen() {
               </Text>
               {showingStaleWeather ? (
                 <View style={styles.staleChip}>
-                  <Ionicons name="time-outline" size={12} color="#F38B5C" />
+                  <Ionicons name="time-outline" size={12} color={colors.accent} />
                   <Text style={styles.staleText}>Last weather loaded in this session</Text>
                 </View>
               ) : null}
@@ -209,7 +219,7 @@ export default function WeatherScreen() {
           ) : failed ? (
             <View style={styles.heroBody}>
               <View style={[styles.heroIcon, styles.heroIconError]}>
-                <Ionicons name="cloud-offline-outline" size={30} color="#F38B5C" />
+                <Ionicons name="cloud-offline-outline" size={30} color={colors.danger} />
               </View>
               <Text style={styles.errorTitle}>Weather unavailable</Text>
               <Text style={styles.errorText}>{error}</Text>
@@ -240,9 +250,9 @@ export default function WeatherScreen() {
               accessibilityLabel="Refresh weather"
             >
               {loading ? (
-                <ActivityIndicator size="small" color={GOLD} />
+                <ActivityIndicator size="small" color={colors.accent} />
               ) : (
-                <Ionicons name="refresh" size={14} color="rgba(255,255,255,0.75)" />
+                <Ionicons name="refresh" size={14} color={colors.textSecondary} />
               )}
             </TouchableOpacity>
             <TouchableOpacity
@@ -252,7 +262,7 @@ export default function WeatherScreen() {
               accessibilityRole="button"
               accessibilityLabel="Close weather"
             >
-              <Ionicons name="close" size={15} color="#FFFFFF" />
+              <Ionicons name="close" size={15} color={colors.text} />
             </TouchableOpacity>
           </View>
 
@@ -312,135 +322,47 @@ export default function WeatherScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  page: {
-    flex: 1,
-    backgroundColor: '#0E1520',
-    padding: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  card: {
-    width: '94%',
-    maxWidth: 960,
-    minHeight: 240,
-    flexDirection: 'row',
-    backgroundColor: '#111927',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    borderTopColor: 'rgba(201,169,110,0.35)',
-    overflow: 'hidden',
-  },
-
-  // Hero
-  hero: {
-    flex: 0.9,
-    padding: 16,
-    backgroundColor: '#121B2A',
-    borderRightWidth: 1,
-    borderRightColor: 'rgba(255,255,255,0.07)',
-    overflow: 'hidden',
-  },
-  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  placeText: { flexShrink: 1, color: '#8A9BB0', fontSize: 12, fontWeight: '600' },
-  heroBody: { flex: 1, justifyContent: 'center', gap: 4, paddingTop: 6 },
-  heroIcon: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 2,
-  },
-  heroIconError: {},
-  heroTemp: { color: '#FFFFFF', fontSize: 52, lineHeight: 56, fontWeight: '700', letterSpacing: -2 },
-  heroTempUnit: { color: GOLD, fontSize: 24, fontWeight: '700', letterSpacing: 0 },
-  heroDesc: { color: 'rgba(255,255,255,0.7)', fontSize: 14, fontWeight: '500' },
-  staleChip: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 6,
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-    backgroundColor: 'rgba(243,139,92,0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(243,139,92,0.28)',
-  },
-  staleText: { color: '#F38B5C', fontSize: 11, fontWeight: '600' },
-
-  errorTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
-  errorText: { color: 'rgba(255,255,255,0.6)', fontSize: 12.5, lineHeight: 18 },
-  retryBtn: {
-    alignSelf: 'flex-start',
-    marginTop: 6,
-    height: 36,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: GOLD,
-  },
-  retryText: { color: '#0E1520', fontSize: 12.5, fontWeight: '800' },
-
-  // Details
-  details: { flex: 1.1, minWidth: 0, backgroundColor: '#0E1520' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 8,
-  },
-  title: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  subtitle: { color: '#8A9BB0', fontSize: 11.5, marginTop: 1 },
-  refreshBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  closeBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  detailsContent: { flex: 1, minHeight: 0, paddingHorizontal: 14, paddingBottom: 14, justifyContent: 'center', gap: 12 },
-
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.12)',
-  },
-  tile: { width: '50%', paddingVertical: 10 },
-  tileLeft: { paddingRight: 10, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: 'rgba(255,255,255,0.12)' },
-  tileRight: { paddingLeft: 14 },
-  tileTop: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.12)' },
-  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 },
-  tileLabel: { flexShrink: 1, color: '#8A9BB0', fontSize: 10.5 },
-  tileValue: { color: '#FFFFFF', fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  tileUnit: { color: 'rgba(255,255,255,0.45)', fontSize: 12, fontWeight: '600' },
-  tileValueSkeleton: { width: 44, height: 20, borderRadius: 6 },
-
-  adviceLabel: { color: GOLD, fontWeight: '700' },
-  adviceText: { color: 'rgba(255,255,255,0.65)', fontSize: 11.5, lineHeight: 16 },
-
-  skeleton: { backgroundColor: 'rgba(255,255,255,0.08)' },
-  heroIconSkeleton: { width: 40, height: 40, borderRadius: 20, marginBottom: 6 },
-  heroTempSkeleton: { width: 110, height: 44, borderRadius: 10 },
-  heroDescSkeleton: { width: 150, height: 16, borderRadius: 6, marginTop: 4 },
-});
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    page: { flex: 1, backgroundColor: colors.background, padding: 16, justifyContent: 'center', alignItems: 'center' },
+    card: { width: '94%', maxWidth: 960, minHeight: 240, flexDirection: 'row', backgroundColor: colors.surface, borderRadius: 20, borderWidth: 1, borderColor: colors.border, borderTopColor: colors.accentBorder, overflow: 'hidden' },
+    hero: { flex: 0.9, padding: 16, backgroundColor: colors.surfaceAlt, borderRightWidth: 1, borderRightColor: colors.border, overflow: 'hidden' },
+    placeRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    placeText: { flexShrink: 1, color: colors.textMuted, fontSize: 12, fontWeight: '600' },
+    heroBody: { flex: 1, justifyContent: 'center', gap: 4, paddingTop: 6 },
+    heroIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+    heroIconError: {},
+    heroTemp: { color: colors.text, fontSize: 52, lineHeight: 56, fontWeight: '700', letterSpacing: -2 },
+    heroTempUnit: { color: colors.accent, fontSize: 24, fontWeight: '700', letterSpacing: 0 },
+    heroDesc: { color: colors.textSecondary, fontSize: 14, fontWeight: '500' },
+    staleChip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, paddingVertical: 5, paddingHorizontal: 10, borderRadius: 12, backgroundColor: colors.accentSubtle, borderWidth: 1, borderColor: colors.accentBorder },
+    staleText: { color: colors.accent, fontSize: 11, fontWeight: '600' },
+    errorTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
+    errorText: { color: colors.textSecondary, fontSize: 12.5, lineHeight: 18 },
+    retryBtn: { alignSelf: 'flex-start', marginTop: 6, height: 36, paddingHorizontal: 16, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent },
+    retryText: { color: colors.background, fontSize: 12.5, fontWeight: '800' },
+    details: { flex: 1.1, minWidth: 0, backgroundColor: colors.background },
+    header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 8 },
+    title: { color: colors.text, fontSize: 14, fontWeight: '700' },
+    subtitle: { color: colors.textMuted, fontSize: 11.5, marginTop: 1 },
+    refreshBtn: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.borderSubtle },
+    closeBtn: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.borderSubtle },
+    detailsContent: { flex: 1, minHeight: 0, paddingHorizontal: 14, paddingBottom: 14, justifyContent: 'center', gap: 12 },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+    tile: { width: '50%', paddingVertical: 10 },
+    tileLeft: { paddingRight: 10, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.border },
+    tileRight: { paddingLeft: 14 },
+    tileTop: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+    tileHead: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 },
+    tileLabel: { flexShrink: 1, color: colors.textMuted, fontSize: 10.5 },
+    tileValue: { color: colors.text, fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
+    tileUnit: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+    tileValueSkeleton: { width: 44, height: 20, borderRadius: 6 },
+    adviceLabel: { color: colors.accent, fontWeight: '700' },
+    adviceText: { color: colors.textSecondary, fontSize: 11.5, lineHeight: 16 },
+    skeleton: { backgroundColor: colors.surfaceAlt },
+    heroIconSkeleton: { width: 40, height: 40, borderRadius: 20, marginBottom: 6 },
+    heroTempSkeleton: { width: 110, height: 44, borderRadius: 10 },
+    heroDescSkeleton: { width: 150, height: 16, borderRadius: 6, marginTop: 4 },
+  });
+}

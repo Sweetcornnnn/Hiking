@@ -19,14 +19,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  ACCENT_GOLD,
-  CHAT_BG,
-  CHAT_BORDER,
   CHAT_FS_BODY,
   CHAT_RADIUS_BTN,
-  TEXT_MUTED,
-  TEXT_PRIMARY,
 } from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
 type ContextBarProps = {
   icon: React.ComponentProps<typeof Ionicons>['name'];
@@ -37,9 +33,11 @@ type ContextBarProps = {
 };
 
 function ContextBar({ icon, label, preview, onCancel, cancelLabel }: ContextBarProps) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   return (
     <View style={styles.contextBar}>
-      <Ionicons name={icon} size={13} color={ACCENT_GOLD} />
+      <Ionicons name={icon} size={13} color={colors.accent} />
       <View style={styles.contextText}>
         <Text style={styles.contextLabel} numberOfLines={1}>
           {label}
@@ -55,7 +53,7 @@ function ContextBar({ icon, label, preview, onCancel, cancelLabel }: ContextBarP
         accessibilityRole="button"
         accessibilityLabel={cancelLabel}
       >
-        <Ionicons name="close" size={15} color={TEXT_MUTED} />
+        <Ionicons name="close" size={15} color={colors.textMuted} />
       </TouchableOpacity>
     </View>
   );
@@ -96,6 +94,8 @@ export default function MessageInput({
   reply = null,
   edit = null,
 }: MessageInputProps) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [internalText, setInternalText] = useState('');
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
@@ -154,9 +154,9 @@ export default function MessageInput({
             value={text}
             onChangeText={setText}
             placeholder={resolvedPlaceholder}
-            placeholderTextColor="rgba(255,255,255,0.28)"
+            placeholderTextColor={colors.textFaint}
             editable={allowSend && !sending}
-            style={[styles.input, { color: TEXT_PRIMARY }]}
+            style={[styles.input, { color: colors.text }]}
             multiline
             maxLength={1000}
           />
@@ -168,7 +168,7 @@ export default function MessageInput({
               accessibilityRole="button"
               accessibilityLabel="Clear message"
             >
-              <Ionicons name="close-circle" size={15} color="rgba(255,255,255,0.3)" />
+              <Ionicons name="close-circle" size={15} color={colors.textFaint} />
             </TouchableOpacity>
           ) : null}
         </View>
@@ -178,7 +178,7 @@ export default function MessageInput({
             onPress={send}
             style={[
               styles.sendBtn,
-              { backgroundColor: canSend ? ACCENT_GOLD : 'rgba(255,255,255,0.06)' },
+              { backgroundColor: canSend ? colors.accent : colors.surfaceSubtle },
             ]}
             disabled={!canSend}
             activeOpacity={0.85}
@@ -186,12 +186,12 @@ export default function MessageInput({
             accessibilityLabel={mode === 'edit' ? 'Save changes' : 'Send message'}
           >
             {sending ? (
-              <ActivityIndicator size="small" color={CHAT_BG} />
+              <ActivityIndicator size="small" color={colors.background} />
             ) : (
               <Ionicons
                 name={mode === 'edit' ? 'checkmark' : 'send'}
                 size={14}
-                color={canSend ? CHAT_BG : 'rgba(255,255,255,0.3)'}
+                color={canSend ? colors.background : colors.textFaint}
               />
             )}
           </TouchableOpacity>
@@ -201,7 +201,8 @@ export default function MessageInput({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   contextBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -209,21 +210,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
-    backgroundColor: 'rgba(201,169,110,0.06)',
+    borderTopColor: colors.border,
+    backgroundColor: colors.accentSubtle,
   },
   contextText: { flex: 1, minWidth: 0 },
-  contextLabel: { fontSize: 10.5, fontWeight: '700', color: ACCENT_GOLD },
-  contextPreview: { fontSize: 11, color: TEXT_MUTED, marginTop: 1 },
+  contextLabel: { fontSize: 10.5, fontWeight: '700', color: colors.accent },
+  contextPreview: { fontSize: 11, color: colors.textMuted, marginTop: 1 },
   contextClose: {
     width: 26,
     height: 26,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: colors.borderSubtle,
   },
 
   wrap: {
@@ -234,17 +235,17 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: Platform.OS === 'ios' ? 8 : 10,
     borderTopWidth: 1,
-    borderTopColor: CHAT_BORDER,
-    backgroundColor: CHAT_BG,
+    borderTopColor: colors.border,
+    backgroundColor: colors.background,
   },
   inputContainer: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: colors.surfaceSubtle,
     borderRadius: CHAT_RADIUS_BTN,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: colors.borderSubtle,
     paddingLeft: 4,
     paddingRight: 6,
     minHeight: 36,
@@ -266,4 +267,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-});
+  });
+}

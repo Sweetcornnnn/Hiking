@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FULLSCREEN_MODAL_PROPS, ModalScrim } from './ModalScrim';
+import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 
 interface OfflineActionModalProps {
   visible: boolean;
@@ -25,6 +26,9 @@ export default function OfflineActionModal({
   onRetry,
   onDismiss,
 }: OfflineActionModalProps) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   return (
     <Modal
       {...FULLSCREEN_MODAL_PROPS}
@@ -37,7 +41,7 @@ export default function OfflineActionModal({
         <Pressable style={StyleSheet.absoluteFill} onPress={onDismiss} />
         <View style={styles.card}>
           <View style={styles.icon}>
-            <Ionicons name="cloud-offline-outline" size={24} color="#C9A96E" />
+            <Ionicons name="cloud-offline-outline" size={24} color={colors.accent} />
           </View>
           <Text style={styles.title} accessibilityRole="header">You’re offline</Text>
           <Text style={styles.message}>{message}</Text>
@@ -48,7 +52,7 @@ export default function OfflineActionModal({
             accessibilityRole="button"
           >
             {retrying ? (
-              <ActivityIndicator size="small" color="#101923" />
+              <ActivityIndicator size="small" color={colors.background} />
             ) : (
               <Text style={styles.retryText}>Try again</Text>
             )}
@@ -67,75 +71,31 @@ export default function OfflineActionModal({
   );
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 380,
-    alignItems: 'center',
-    padding: 24,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: '#0E1520',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.5,
-    shadowRadius: 28,
-    elevation: 24,
-  },
-  icon: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-    backgroundColor: 'rgba(201,169,110,0.1)',
-  },
-  title: {
-    color: '#FFFFFF',
-    fontSize: 19,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  message: {
-    color: 'rgba(255,255,255,0.62)',
-    fontSize: 13,
-    lineHeight: 20,
-    textAlign: 'center',
-    marginTop: 9,
-    marginBottom: 20,
-  },
-  retryButton: {
-    minHeight: 46,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: '#C9A96E',
-  },
-  disabledButton: {
-    opacity: 0.7,
-  },
-  retryText: {
-    color: '#101923',
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  dismissButton: {
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    marginTop: 4,
-  },
-  dismissText: {
-    color: 'rgba(255,255,255,0.65)',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-});
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    root: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+    card: {
+      width: '100%',
+      maxWidth: 380,
+      alignItems: 'center',
+      padding: 24,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 14 },
+      shadowOpacity: 0.5,
+      shadowRadius: 28,
+      elevation: 24,
+    },
+    icon: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', marginBottom: 14, backgroundColor: colors.accentSubtle },
+    title: { color: colors.text, fontSize: 19, fontWeight: '800', textAlign: 'center' },
+    message: { color: colors.textSecondary, fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 9, marginBottom: 20 },
+    retryButton: { minHeight: 46, width: '100%', alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.accent },
+    disabledButton: { opacity: 0.7 },
+    retryText: { color: colors.background, fontSize: 14, fontWeight: '800' },
+    dismissButton: { paddingHorizontal: 18, paddingVertical: 12, marginTop: 4 },
+    dismissText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  });
+}

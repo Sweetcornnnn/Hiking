@@ -1,13 +1,8 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { TaxonomyNode } from '../../types/wildtrack';
-import {
-  BG_PANEL,
-  BORDER_DEFAULT,
-  TEXT_PRIMARY,
-  TEXT_MUTED,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
 interface TaxonomyTreeProps {
   taxonomy?: TaxonomyNode;
@@ -16,6 +11,8 @@ interface TaxonomyTreeProps {
 }
 
 export const TaxonomyTree: React.FC<TaxonomyTreeProps> = ({ taxonomy, source, embedded = false }) => {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [expanded, setExpanded] = useState(true);
 
   if (!taxonomy || !source) {
@@ -43,7 +40,7 @@ export const TaxonomyTree: React.FC<TaxonomyTreeProps> = ({ taxonomy, source, em
           <Text style={styles.title}>Taxonomic classification</Text>
           <Text style={styles.subtitle}>Source: {source}</Text>
         </View>
-        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={20} color="#0F172A" />
+        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={20} color={colors.textMuted} />
       </Pressable>
 
       {expanded && (
@@ -60,26 +57,28 @@ export const TaxonomyTree: React.FC<TaxonomyTreeProps> = ({ taxonomy, source, em
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    backgroundColor: BG_PANEL,
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
-  },
-  embeddedContainer: {
-    backgroundColor: 'transparent',
-    borderWidth: 0,
-    borderRadius: 0,
-    padding: 0,
-  },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  titleRow: { flex: 1, paddingRight: 10 },
-  title: { fontSize: 13, fontWeight: '700', color: TEXT_PRIMARY },
-  subtitle: { fontSize: 10, color: TEXT_MUTED, marginTop: 2 },
-  list: { borderTopWidth: 1, borderTopColor: BORDER_DEFAULT, paddingTop: 12 },
-  entryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
-  rank: { fontSize: 9, color: TEXT_MUTED, textTransform: 'uppercase', letterSpacing: 0.5 },
-  value: { fontSize: 12, color: TEXT_PRIMARY, fontWeight: '500' },
-});
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    container: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    embeddedContainer: {
+      backgroundColor: 'transparent',
+      borderWidth: 0,
+      borderRadius: 0,
+      padding: 0,
+    },
+    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+    titleRow: { flex: 1, paddingRight: 10 },
+    title: { fontSize: 13, fontWeight: '700', color: colors.text },
+    subtitle: { fontSize: 10, color: colors.textMuted, marginTop: 2 },
+    list: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 },
+    entryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
+    rank: { fontSize: 9, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 },
+    value: { fontSize: 12, color: colors.text, fontWeight: '500' },
+  });
+}

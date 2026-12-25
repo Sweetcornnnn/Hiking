@@ -5,13 +5,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  ACCENT_GOLD,
-  CHAT_BG,
-  CHAT_BORDER,
-  TEXT_MUTED,
-  TEXT_PRIMARY,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
 export type ChatSidebarTab = 'world' | 'private';
 
@@ -42,7 +36,9 @@ function RailItem({
   badge?: number;
   onPress: () => void;
 }) {
-  const color = active ? ACCENT_GOLD : TEXT_MUTED;
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
+  const color = active ? colors.accent : colors.textMuted;
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -62,7 +58,7 @@ function RailItem({
         ) : null}
       </View>
       <Text
-        style={[styles.label, active && { color: TEXT_PRIMARY }]}
+        style={[styles.label, active && { color: colors.text }]}
         numberOfLines={1}
       >
         {label}
@@ -85,6 +81,8 @@ export default function ChatSidebar({
   /** Total unread messages, shown as a badge on Messages. Optional. */
   unreadCount?: number;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   return (
     <View style={styles.rail}>
       <TouchableOpacity
@@ -95,7 +93,7 @@ export default function ChatSidebar({
         accessibilityRole="button"
         accessibilityLabel="Back to home"
       >
-        <Ionicons name="arrow-back" size={17} color={TEXT_PRIMARY} />
+        <Ionicons name="arrow-back" size={17} color={colors.text} />
       </TouchableOpacity>
 
       <View style={styles.items}>
@@ -120,7 +118,7 @@ export default function ChatSidebar({
           accessibilityLabel="New group"
         >
           <View style={styles.createGroupIcon}>
-            <Ionicons name="add" size={19} color={CHAT_BG} />
+            <Ionicons name="add" size={19} color={colors.background} />
           </View>
           <Text style={styles.createGroupLabel} numberOfLines={1}>New group</Text>
         </TouchableOpacity>
@@ -129,13 +127,14 @@ export default function ChatSidebar({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   rail: {
     width: CHAT_SIDEBAR_WIDTH,
     alignItems: 'center',
     borderRightWidth: 1,
-    borderRightColor: CHAT_BORDER,
-    backgroundColor: CHAT_BG,
+    borderRightColor: colors.border,
+    backgroundColor: colors.background,
     paddingVertical: 10,
   },
   backBtn: {
@@ -144,16 +143,16 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: colors.borderSubtle,
     marginBottom: 12,
   },
   items: { flex: 1, width: '100%', alignItems: 'center', gap: 4 },
-  footer: { width: '100%', alignItems: 'center', paddingTop: 8, borderTopWidth: 1, borderTopColor: CHAT_BORDER },
+  footer: { width: '100%', alignItems: 'center', paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border },
   createGroupButton: { width: 60, minHeight: 60, alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 12 },
-  createGroupIcon: { width: 30, height: 30, borderRadius: 15, backgroundColor: ACCENT_GOLD, alignItems: 'center', justifyContent: 'center' },
-  createGroupLabel: { color: ACCENT_GOLD, fontSize: 9, fontWeight: '600', letterSpacing: 0.1 },
+  createGroupIcon: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  createGroupLabel: { color: colors.accent, fontSize: 9, fontWeight: '600', letterSpacing: 0.1 },
 
   item: {
     width: 56,
@@ -163,7 +162,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 3,
   },
-  itemActive: { backgroundColor: 'rgba(201,169,110,0.12)' },
+  itemActive: { backgroundColor: colors.accentSubtle },
   // Small gold marker on the rail's inner edge, as in Manager's active tab.
   activeBar: {
     position: 'absolute',
@@ -172,9 +171,9 @@ const styles = StyleSheet.create({
     width: 3,
     height: 24,
     borderRadius: 2,
-    backgroundColor: ACCENT_GOLD,
+    backgroundColor: colors.accent,
   },
-  label: { fontSize: 10, fontWeight: '600', color: TEXT_MUTED, letterSpacing: 0.1 },
+  label: { fontSize: 10, fontWeight: '600', color: colors.textMuted, letterSpacing: 0.1 },
 
   badge: {
     position: 'absolute',
@@ -186,9 +185,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: ACCENT_GOLD,
+    backgroundColor: colors.accent,
     borderWidth: 2,
-    borderColor: CHAT_BG,
+    borderColor: colors.background,
   },
-  badgeText: { color: CHAT_BG, fontSize: 9, fontWeight: '800', fontVariant: ['tabular-nums'] },
-});
+  badgeText: { color: colors.background, fontSize: 9, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  });
+}

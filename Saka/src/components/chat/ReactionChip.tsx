@@ -1,12 +1,7 @@
 // components/chat/ReactionChip.tsx
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import {
-  CHAT_BG,
-  CHAT_BORDER,
-  ACCENT_GOLD,
-  TEXT_PRIMARY,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import type { ReactionSummary } from '../../utils/reactions';
 import { REACTION_EMOJI } from '../../utils/reactionTypes';
 
@@ -19,6 +14,8 @@ export default function ReactionChip({
   onPress: () => void;
   isMe: boolean;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   if (summaries.length === 0) return null;
 
   // Show up to 2 distinct emoji, then the total count (matches the mock).
@@ -52,7 +49,8 @@ export default function ReactionChip({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   chip: {
     position: 'absolute',
     bottom: -10,
@@ -60,9 +58,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 10,
-    backgroundColor: CHAT_BG,
+    backgroundColor: colors.background,
     borderWidth: 1,
-    borderColor: CHAT_BORDER,
+    borderColor: colors.border,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -76,8 +74,8 @@ const styles = StyleSheet.create({
   chipMe: { left: 6 },
   chipOther: { left: 6 },
   chipMine: {
-    borderColor: ACCENT_GOLD,
-    backgroundColor: 'rgba(201,169,110,0.12)',
+    borderColor: colors.accent,
+    backgroundColor: colors.accentSubtle,
   },
   emojiRow: { flexDirection: 'row' },
   emoji: { fontSize: 11, lineHeight: 13 },
@@ -85,7 +83,8 @@ const styles = StyleSheet.create({
   count: {
     fontSize: 10.5,
     fontWeight: '800',
-    color: TEXT_PRIMARY,
+    color: colors.text,
     fontVariant: ['tabular-nums'],
   },
-});
+  });
+}

@@ -2,7 +2,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { TEXT_PRIMARY, TEXT_MUTED } from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import { getAvatarColor, getInitials } from '../../utils/colors';
 
 export default function SelectedMembers({
@@ -12,6 +12,8 @@ export default function SelectedMembers({
   members: any[];
   onRemove: (id: string) => void;
 }) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   if (members.length === 0) return null;
 
   return (
@@ -35,7 +37,7 @@ export default function SelectedMembers({
                 accessibilityRole="button"
                 accessibilityLabel={`Remove ${m.name}`}
               >
-                <Ionicons name="close" size={13} color="rgba(255,255,255,0.7)" />
+                <Ionicons name="close" size={13} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
           );
@@ -45,9 +47,10 @@ export default function SelectedMembers({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   wrap: { marginTop: 4 },
-  label: { fontSize: 12, fontWeight: '700', color: TEXT_MUTED, marginBottom: 8 },
+  label: { fontSize: 12, fontWeight: '700', color: colors.textMuted, marginBottom: 8 },
   chipContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: {
     flexDirection: 'row',
@@ -58,7 +61,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     gap: 6,
     borderWidth: 1,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: colors.surfaceSubtle,
     maxWidth: 180,
   },
   chipAvatar: {
@@ -69,6 +72,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   chipAvatarText: { color: '#fff', fontSize: 10, fontWeight: '700' },
-  chipName: { fontSize: 12.5, fontWeight: '600', color: TEXT_PRIMARY, flexShrink: 1 },
+  chipName: { fontSize: 12.5, fontWeight: '600', color: colors.text, flexShrink: 1 },
   removeBtn: { padding: 2, marginLeft: 1 },
-});
+  });
+}

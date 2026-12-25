@@ -49,6 +49,7 @@ export interface EventStubProps {
   label: string;
   onPress: () => void;
   cardHeight?: number;
+  notchColor?: string;
   style?: any;
 }
 
@@ -121,8 +122,8 @@ export function EventStub(p: EventStubProps) {
         {/* perforation, with punched half-circles on both edges */}
         <View style={s.perfRow}>
           <View style={[s.perfLine, { borderColor: pal.perf }]} />
-          <View style={[s.notch, { left: -7 }]} />
-          <View style={[s.notch, { right: -7 }]} />
+          <View style={[s.notch, { left: -7, backgroundColor: p.notchColor ?? SCREEN_BG }]} />
+          <View style={[s.notch, { right: -7, backgroundColor: p.notchColor ?? SCREEN_BG }]} />
         </View>
 
         <View style={s.foot}>
@@ -210,7 +211,6 @@ const s = StyleSheet.create({
     width: 14,
     height: 14,
     borderRadius: 7,
-    backgroundColor: SCREEN_BG,
   },
 
   foot: {
