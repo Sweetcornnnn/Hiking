@@ -9,17 +9,14 @@ import {
   Easing,
   useWindowDimensions,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useAuthStore } from '../store/authStore';
 import { mountainService } from '../services/mountainService';
 import { preloadHomeVideoPosters } from '../services/homeVideoAssets';
 import {
-  BG_PANEL,
-  BG_CARD,
-  ACCENT_GOLD,
-  TEXT_MUTED,
-} from '../theme/designTokens';
+  type AppThemeColors,
+  useThemeStore,
+} from '../theme/appTheme';
 
 // Funny hiking lines that rotate while loading
 const HIKING_LINES = [
@@ -103,21 +100,25 @@ export default function LoadingScreen({
   loadingDuration = 6000,
   ready,
 }: LoadingScreenProps) {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
   const params = useLocalSearchParams();
   const { profile } = useAuthStore();
   const nextRoute = params.next as string | undefined;
 
   const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
   const isLandscape = width >= height;
   const textSize = width < 340 ? 9 : isLandscape ? 11 : 10;
-
-  // Symmetric padding measured from the PHYSICAL screen edges, ignoring the
-  // notch/camera cutout. This is what balances the bar.
   const sidePadding = isLandscape
     ? 50
     : Math.max(16, Math.round(width * 0.08));
+
+  // Match the box to the GIF's shape so no empty space sits above the bar.
+  const gifSource = Image.resolveAssetSource?.(require('../../assets/hikingloader.gif'));
+  const gifRatio = gifSource?.width && gifSource?.height ? gifSource.width / gifSource.height : 1;
+  const gifWidth = Math.min(width * 0.48, height * 0.48 * gifRatio);
+  const gifHeight = gifWidth / gifRatio;
 
   const [lines] = useState(() => shuffled(HIKING_LINES));
   const [lineIndex, setLineIndex] = useState(0);
@@ -437,42 +438,54 @@ export default function LoadingScreen({
 
   return (
     <View style={styles.container}>
-      <Animated.View style={[styles.content, { opacity: fadeAnim }]}>
-        {/* Big GIF fills all the space above the progress area */}
-        <View style={[styles.gifArea, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      <Animated.View
+        style={[
+          styles.content,
+          !isLandscape && styles.contentPortrait,
+          { opacity: fadeAnim, transform: [{ translateY: -20 }] },
+        ]}
+      >
+        {/* GIF sits above the progress area without safe-area padding. */}
+        <View
+          style={
+            isLandscape
+              ? styles.gifArea
+              : styles.gifAreaPortrait
+          }
+        >
           <Animated.View
-            style={[styles.gifContainer, { transform: [{ scale: pulseAnim }] }]}
+            style={[
+              styles.gifContainer,
+              { width: gifWidth, height: gifHeight },
+              { transform: [{ scale: pulseAnim }] },
+            ]}
           >
             <Image
               source={require('../../assets/hikingloader.gif')}
-              style={styles.gif}
+              style={[styles.gif, { tintColor: colors.text }]}
               resizeMode="contain"
             />
           </Animated.View>
         </View>
 
-        {/* Progress + sentence sit just above the bottom edge.
-            NOT wrapped in SafeAreaView — so the bar is centered on the
-            physical screen, with symmetric side padding that ignores the
-            notch/camera cutout. Bottom inset is applied to the container
-            so the text doesn't collide with the home indicator. */}
-        <View
-          style={[
-            styles.bottom,
-            {
-              paddingHorizontal: sidePadding,
-              paddingBottom: Math.max(insets.bottom, 16),
-            },
-          ]}
-        >
+        {/* Progress + sentence sit just above the physical bottom edge. */}
+        <View style={[styles.bottom, { paddingHorizontal: sidePadding }]}>
           <View style={styles.progressTrack}>
             <Animated.View style={[styles.progressFill, { width: progressWidth }]} />
           </View>
 
-          <View style={[styles.textBox, { minHeight: textSize * 1.6 }]}>
+          <View
+            style={[
+              styles.textBox,
+              isLandscape
+                ? { minHeight: textSize * 1.6 }
+                : { height: textSize * 1.6 * 3, justifyContent: 'flex-start', alignItems: 'center', marginTop: 8 },
+            ]}
+          >
             <Animated.Text
               style={[
                 styles.loadingText,
+                !isLandscape && { textAlign: 'center' },
                 {
                   fontSize: textSize,
                   lineHeight: textSize * 1.6,
@@ -490,14 +503,26 @@ export default function LoadingScreen({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: BG_PANEL,
+    backgroundColor: colors.background,
   },
 
   content: {
     flex: 1,
+  },
+
+  contentPortrait: {
+    justifyContent: 'center',
+  },
+
+  // Portrait: GIF, bar and message form one centred group.
+  gifAreaPortrait: {
+    width: '100%',
+    alignItems: 'center',
+    marginBottom: -40,
   },
 
   gifArea: {
@@ -529,7 +554,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 1120,
     height: 1,
-    backgroundColor: BG_CARD,
+    backgroundColor: colors.surface,
     borderRadius: 2,
     overflow: 'hidden',
     marginBottom: 0,
@@ -537,7 +562,7 @@ const styles = StyleSheet.create({
 
   progressFill: {
     height: '100%',
-    backgroundColor: ACCENT_GOLD,
+    backgroundColor: colors.accent,
     borderRadius: 2,
   },
 
@@ -548,10 +573,11 @@ const styles = StyleSheet.create({
   },
 
   loadingText: {
-    color: TEXT_MUTED,
+    color: colors.textMuted,
     fontFamily: SERIF,
     fontWeight: '400',
     letterSpacing: 0.4,
     textAlign: 'left',
   },
-});
+  });
+}
