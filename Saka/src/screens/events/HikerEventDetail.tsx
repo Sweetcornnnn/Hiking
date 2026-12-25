@@ -996,8 +996,7 @@ export default function HikerEventDetail() {
   const spotsLeft = hasCapacity ? Math.max(0, capacity - counts.confirmed) : null;
 
   const wide = width >= 720;
-  // On wide screens the left panel is a fixed card that never scrolls;
-  // only the right panel scrolls.
+  // Wide-screen panels scroll independently while keeping their side-by-side layout.
   const fixed = wide;
 
   const dateText = multiDay
@@ -1375,9 +1374,15 @@ export default function HikerEventDetail() {
 
         {wide ? (
           <View style={styles.row}>
-            {/* Left: the hike plan. A fixed card, no scrolling. */}
+            {/* Left: the hike plan. */}
             <View style={styles.leftCol}>
-              <View style={styles.fixedWrap}>{mainPanel}</View>
+              <ScrollView
+                style={styles.fixedWrap}
+                contentContainerStyle={styles.leftScrollContent}
+                showsVerticalScrollIndicator={false}
+              >
+                {mainPanel}
+              </ScrollView>
               {sheetNode}
             </View>
 
@@ -1870,7 +1875,8 @@ const styles = StyleSheet.create({
   fillCard: { flex: 1, overflow: 'hidden' },
   leftCol: { flex: 1, position: 'relative' },
   narrowCol: { flex: 1, marginHorizontal: 16, position: 'relative' },
-  fixedWrap: { flex: 1, paddingVertical: 12 },
+  fixedWrap: { flex: 1 },
+  leftScrollContent: { flexGrow: 1, paddingVertical: 12 },
   goingWrap: { gap: 12 },
   countChip: {
     minWidth: 28,

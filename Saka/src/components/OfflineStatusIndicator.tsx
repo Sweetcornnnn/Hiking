@@ -22,6 +22,7 @@ import { flushTextMessageQueue } from '../services/offlineMessageQueue';
 import { flushProfileUpdateQueue } from '../services/offlineProfileService';
 import {
   flushPendingSosAlert,
+  getPendingSosAlert,
   subscribeToSosAlertSent,
 } from '../services/sosService';
 import locationService from '../services/locationService';
@@ -44,6 +45,7 @@ export default function OfflineStatusIndicator() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const previousConnectionRef = useRef<boolean | null>(null);
   const autoSyncingRef = useRef(false);
+  const sosAutoSyncingRef = useRef(false);
 
   const refresh = useCallback(async () => {
     const [connectionResult, snapshotResult] = await Promise.allSettled([
@@ -51,12 +53,14 @@ export default function OfflineStatusIndicator() {
       getOfflineStatusSnapshot(),
     ]);
     if (connectionResult.status === 'fulfilled') {
+      const previouslyOnline = previousConnectionRef.current;
       setConnected(connectionResult.value);
       const hadQueuedMessages = snapshotResult.status === 'fulfilled'
         && snapshotResult.value.queues.some((queue) => queue.label === 'Text messages');
       const shouldSyncMessages = connectionResult.value
-        && previousConnectionRef.current !== true
-        && (previousConnectionRef.current === false || hadQueuedMessages);
+        && previouslyOnline !== true
+        && (previouslyOnline === false || hadQueuedMessages);
+      const shouldRetrySos = connectionResult.value && previouslyOnline !== true;
       previousConnectionRef.current = connectionResult.value;
 
       if (shouldSyncMessages && !autoSyncingRef.current) {
@@ -71,6 +75,22 @@ export default function OfflineStatusIndicator() {
           })
           .finally(() => {
             autoSyncingRef.current = false;
+          });
+      }
+
+      if (shouldRetrySos && !sosAutoSyncingRef.current) {
+        sosAutoSyncingRef.current = true;
+        void getPendingSosAlert()
+          .then((alert) => alert ? flushPendingSosAlert() : null)
+          .then(async (sentAlert) => {
+            if (sentAlert) setSnapshot(await getOfflineStatusSnapshot());
+          })
+          .catch((error: unknown) => {
+            console.warn('[OfflineStatus] Automatic SOS sync failed:', error);
+            setErrorMessage('An SOS alert is still waiting to sync. Check your connection and try again.');
+          })
+          .finally(() => {
+            sosAutoSyncingRef.current = false;
           });
       }
     } else {

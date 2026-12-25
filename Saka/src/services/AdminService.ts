@@ -23,6 +23,9 @@ export interface GlobalStats {
   pendingSafetyChecks: number;
   activeAlerts: number;
   sosCount: number;
+  activeSosCount: number;
+  ongoingHikes: number;
+  ongoingEvents: number;
 }
 
 export interface AdminUserRow {
@@ -136,19 +139,60 @@ export interface AdminEmergencyContactRow {
   updated_at: string;
 }
 
-export interface AdminDiscoveryRow {
-  id: number;
-  user_id: string;
-  species_id: number;
-  species_name: string | null;
-  species_scientific: string | null;
-  mountain_id: string;
-  discovered_at: string;
-}
-
 /* ───────────────────────── helpers ───────────────────────── */
 
 const countOf = (res: { count: number | null }) => res.count ?? 0;
+
+export type ScheduleStatus = 'upcoming' | 'ongoing' | 'ended';
+
+export function getScheduleStatus(
+  schedule: {
+    startDate: string | null;
+    startTime: string | null;
+    endDate?: string | null;
+    endTime?: string | null;
+    durationHours?: number | null;
+  },
+  now = new Date(),
+): ScheduleStatus | null {
+  const toLocalDateTime = (date: string | null, time: string | null): Date | null => {
+    if (!date || !time) return null;
+    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(date);
+    const timeMatch = /^(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(time);
+    if (!dateMatch || !timeMatch) return null;
+
+    const [, year, month, day] = dateMatch;
+    const [, hour, minute, second = '0'] = timeMatch;
+    const parsed = new Date(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second));
+    if (
+      Number.isNaN(parsed.getTime()) ||
+      parsed.getFullYear() !== Number(year) ||
+      parsed.getMonth() !== Number(month) - 1 ||
+      parsed.getDate() !== Number(day) ||
+      parsed.getHours() !== Number(hour) ||
+      parsed.getMinutes() !== Number(minute) ||
+      parsed.getSeconds() !== Number(second)
+    ) return null;
+    return parsed;
+  };
+
+  const start = toLocalDateTime(schedule.startDate, schedule.startTime);
+  if (!start) return null;
+
+  let end: Date | null;
+  if (schedule.endTime) {
+    end = toLocalDateTime(schedule.endDate || schedule.startDate, schedule.endTime);
+    if (!schedule.endDate && end && end < start) end.setDate(end.getDate() + 1);
+  } else if (schedule.durationHours && schedule.durationHours > 0) {
+    end = new Date(start.getTime() + schedule.durationHours * 60 * 60 * 1000);
+  } else {
+    end = toLocalDateTime(schedule.endDate || schedule.startDate, '23:59');
+  }
+
+  if (!end || end < start) return null;
+  if (now < start) return 'upcoming';
+  return now <= end ? 'ongoing' : 'ended';
+}
 
 async function strictCount(
   build: () => PromiseLike<{ count: number | null; error: any }>,
@@ -163,29 +207,30 @@ async function strictCount(
 /* ───────────────────────── global stats ───────────────────────── */
 
 export async function fetchGlobalStats(): Promise<GlobalStats> {
+  const now = new Date();
   const today = new Date().toISOString().slice(0, 10);
+  const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
   try {
     const [
       totalHikes, totalUsers, totalOrgs, verifiedOrgs, pendingOrgs,
-      totalEvents, publishedEvents, draftEvents, cancelledEvents, upcomingEvents,
       confirmedRsvps, waitlistRsvps, pendingHikeChecks, pendingEventChecks,
-      activeAlertsCount, sosRows
+      eventRowsResult, activeAlertsCount, sosRows, hikeSchedules
     ] = await Promise.all([
       strictCount(() => supabase.from('hikes').select('*', { count: 'exact', head: true })),
       strictCount(() => supabase.from('profiles').select('*', { count: 'exact', head: true })),
       strictCount(() => supabase.from('organizations').select('*', { count: 'exact', head: true })),
       strictCount(() => supabase.from('organizations').select('*', { count: 'exact', head: true }).eq('is_verified', true)),
       strictCount(() => supabase.from('organizations').select('*', { count: 'exact', head: true }).eq('is_verified', false)),
-      strictCount(() => supabase.from('hiking_events').select('id', { count: 'exact', head: true })),
-      strictCount(() => supabase.from('hiking_events').select('id', { count: 'exact', head: true }).eq('status', 'published')),
-      strictCount(() => supabase.from('hiking_events').select('id', { count: 'exact', head: true }).eq('status', 'draft')),
-      strictCount(() => supabase.from('hiking_events').select('id', { count: 'exact', head: true }).eq('status', 'cancelled')),
-      strictCount(() => supabase.from('hiking_events').select('id', { count: 'exact', head: true }).eq('status', 'published').gte('event_date', today)),
       strictCount(() => supabase.from('event_rsvps').select('*', { count: 'exact', head: true }).eq('status', 'confirmed')),
       strictCount(() => supabase.from('event_rsvps').select('*', { count: 'exact', head: true }).eq('status', 'waitlist')),
       strictCount(() => supabase.from('hike_safety_checks').select('*', { count: 'exact', head: true }).eq('response_status', 'pending')),
       strictCount(() => supabase.from('event_safety_checks').select('*', { count: 'exact', head: true }).eq('response_status', 'pending')),
+      (async () => {
+        const { data, error } = await supabase.rpc('admin_list_hiking_events');
+        if (error) throw error;
+        return (data ?? []) as AdminEventRow[];
+      })(),
       
       (async () => {
         const { data: { user } } = await supabase.auth.getUser();
@@ -204,8 +249,48 @@ export async function fetchGlobalStats(): Promise<GlobalStats> {
       getSOSAlerts().catch((err) => {
         console.error('[AdminService] SOS fetch failed:', err);
         return [];
-      })
+      }),
+      (async () => {
+        const { data, error } = await supabase
+          .from('hikes')
+          .select('date, end_date, start_time, end_time')
+          .lte('date', localToday)
+          .or(`end_date.gte.${localToday},and(end_date.is.null,date.eq.${localToday})`);
+        if (error) throw error;
+        return data ?? [];
+      })(),
     ]);
+
+    const totalEvents = eventRowsResult.length;
+    const publishedEvents = eventRowsResult.filter((event) => event.status === 'published').length;
+    const draftEvents = eventRowsResult.filter((event) => event.status === 'draft').length;
+    const cancelledEvents = eventRowsResult.filter((event) => event.status === 'cancelled').length;
+    const upcomingEvents = eventRowsResult.filter((event) => (
+      event.status === 'published' && event.event_date >= today
+    )).length;
+    const eventSchedules = eventRowsResult.filter((event) => (
+      event.status === 'published'
+      && event.event_date <= localToday
+      && (event.end_date ? event.end_date >= localToday : event.event_date === localToday)
+    ));
+
+    const ongoingHikes = hikeSchedules.filter((hike) => (
+      getScheduleStatus({
+        startDate: hike.date,
+        startTime: hike.start_time,
+        endDate: hike.end_date,
+        endTime: hike.end_time,
+      }, now) === 'ongoing'
+    )).length;
+    const ongoingEvents = eventSchedules.filter((event) => (
+      getScheduleStatus({
+        startDate: event.event_date,
+        startTime: event.start_time,
+        endDate: event.end_date,
+        endTime: event.end_time,
+        durationHours: event.duration_hours,
+      }, now) === 'ongoing'
+    )).length;
 
     return {
       totalHikes, totalUsers, totalOrgs, verifiedOrgs, pendingOrgs,
@@ -214,6 +299,9 @@ export async function fetchGlobalStats(): Promise<GlobalStats> {
       pendingSafetyChecks: pendingHikeChecks + pendingEventChecks,
       activeAlerts: activeAlertsCount,
       sosCount: sosRows.length,
+      activeSosCount: sosRows.filter((row) => !row.resolved_at).length,
+      ongoingHikes,
+      ongoingEvents,
     };
   } catch (e: any) {
     console.error('[AdminService] fetchGlobalStats failed:', e?.message || e);
@@ -452,26 +540,6 @@ export async function fetchAdminEmergencyContacts(): Promise<AdminEmergencyConta
   });
 }
 
-/* ───────────────────────── discoveries (Paginated) ───────────────────────── */
-
-export async function fetchAdminDiscoveries(page = 0, limit = 100): Promise<AdminDiscoveryRow[]> {
-  const from = page * limit;
-  const to = from + limit - 1;
-
-  const { data, error } = await supabase
-    .from('wildtrack_discoveries')
-    .select('id, user_id, species_id, mountain_id, discovered_at, wildtrack_species(common_name, scientific_name)')
-    .order('discovered_at', { ascending: false })
-    .range(from, to);
-
-  if (error) throw new Error(error.message || 'Failed to fetch discoveries');
-
-  return (data ?? []).map((r: any) => ({
-    id: Number(r.id), user_id: r.user_id, species_id: Number(r.species_id), species_name: r.wildtrack_species?.common_name ?? null,
-    species_scientific: r.wildtrack_species?.scientific_name ?? null, mountain_id: r.mountain_id, discovered_at: r.discovered_at,
-  }));
-}
-
 /* ───────────────────────── Chat Reports ───────────────────────── */
 
 export async function fetchAdminChatReports(): Promise<any[]> {
@@ -506,7 +574,57 @@ export async function fetchAdminChatReports(): Promise<any[]> {
   }));
 }
 
+export async function fetchAdminOpenChatReportCount(): Promise<number> {
+  const { count, error } = await supabase
+    .from('chat_reports')
+    .select('id', { count: 'exact', head: true })
+    .eq('status', 'open');
+
+  if (error) throw new Error(error.message || 'Failed to fetch open chat report count');
+  return count ?? 0;
+}
+
+export async function fetchUnreadManagerChangeCount(): Promise<number> {
+  const { count, error } = await supabase
+    .from('manager_change_notifications')
+    .select('id', { count: 'exact', head: true })
+    .is('read_at', null);
+
+  if (error) throw new Error(error.message || 'Failed to fetch unread manager update count');
+  return count ?? 0;
+}
+
 /* ───────────────────────── Audit Log ───────────────────────── */
+
+const AUDIT_USER_ID_KEYS = new Set([
+  'user_id',
+  'affected_user_id',
+  'target_user_id',
+  'subject_user_id',
+  'reported_user_id',
+  'target_id',
+  'profile_id',
+  'affected_profile_id',
+  'target_profile_id',
+]);
+
+const collectAuditUserIds = (value: unknown, ids = new Set<string>()): Set<string> => {
+  if (Array.isArray(value)) {
+    value.forEach((item) => collectAuditUserIds(item, ids));
+  } else if (value && typeof value === 'object') {
+    Object.entries(value).forEach(([key, item]) => {
+      const normalizedKey = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+      if (AUDIT_USER_ID_KEYS.has(normalizedKey) && typeof item === 'string' && item) ids.add(item);
+      if (['affected_user', 'target_user', 'subject_user', 'reported_user', 'profile'].includes(normalizedKey)
+        && item && typeof item === 'object' && !Array.isArray(item)) {
+        const profileId = 'id' in item ? item.id : null;
+        if (typeof profileId === 'string' && profileId) ids.add(profileId);
+      }
+      collectAuditUserIds(item, ids);
+    });
+  }
+  return ids;
+};
 
 export async function fetchAdminAuditLog(): Promise<any[]> {
   const { data, error } = await supabase
@@ -519,23 +637,35 @@ export async function fetchAdminAuditLog(): Promise<any[]> {
 
   const rows = data ?? [];
   const actorIds = Array.from(new Set(rows.map((r) => r.actor_id).filter(Boolean)));
+  const targetIds = Array.from(new Set(rows.map((r) => r.target_id).filter(Boolean)));
+  const auditUserIds = rows.flatMap((row) => Array.from(collectAuditUserIds(row)));
+  const profileIds = Array.from(new Set([...actorIds, ...targetIds, ...auditUserIds]));
 
   let profilesMap = new Map();
-  if (actorIds.length > 0) {
+  if (profileIds.length > 0) {
     const { data: profiles } = await supabase
       .from('profiles')
       .select('id, full_name, email')
-      .in('id', actorIds);
+      .in('id', profileIds);
 
     if (profiles) {
       profiles.forEach((p) => profilesMap.set(p.id, p));
     }
   }
 
-  return rows.map((r) => ({
-    ...r,
-    actor: profilesMap.get(r.actor_id) || null,
-  }));
+  return rows.map((r) => {
+    const relatedProfileIds = [
+      ...Array.from(collectAuditUserIds(r)),
+      r.target_id,
+    ].filter((id): id is string => typeof id === 'string' && profilesMap.has(id));
+    const affectedUserId = relatedProfileIds.find((id) => id !== r.actor_id) ?? relatedProfileIds[0] ?? null;
+    return {
+      ...r,
+      actor: profilesMap.get(r.actor_id) || null,
+      target_profile: profilesMap.get(r.target_id) || null,
+      affected_user_profile: affectedUserId ? profilesMap.get(affectedUserId) || null : null,
+    };
+  });
 }
 
 /* ───────────────────────── System Health ───────────────────────── */
@@ -589,7 +719,8 @@ export async function fetchSystemHealth() {
 
 export const adminService = {
   fetchGlobalStats, fetchAdminUsers, fetchAdminOrgs, fetchAdminEvents, fetchAdminJournal, deleteAdminJournal,
-  fetchAdminSos, fetchAdminEmergencyContacts, fetchAdminDiscoveries, fetchAdminChatReports, fetchAdminAuditLog, fetchSystemHealth,
+  fetchAdminSos, fetchAdminEmergencyContacts, fetchAdminChatReports, fetchAdminOpenChatReportCount,
+  fetchUnreadManagerChangeCount, fetchAdminAuditLog, fetchSystemHealth,
 };
 
 export default adminService;

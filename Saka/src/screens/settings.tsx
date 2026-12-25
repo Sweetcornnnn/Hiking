@@ -30,6 +30,7 @@ import { flushSakagramLikeQueue } from '../services/sakagramService';
 import { retryTextMessageQueue } from '../services/offlineMessageQueue';
 import { retryProfileUpdateQueue } from '../services/offlineProfileService';
 import locationService from '../services/locationService';
+import { CREDITS_SECTIONS, PROJECT_OWNERS } from '../data/credits';
 import AdminModal from '../admin/AdminModal';
 import Toast, { type ToastHandle } from '../components/Toast';
 import {
@@ -165,6 +166,15 @@ export default function SettingsScreen() {
     } catch (error) {
       console.error('[Settings] Unable to open device settings:', error);
       showToast('error', 'Unable to open settings', 'Please manage Saka permissions in your device settings.');
+    }
+  };
+
+  const openCreditLink = async (url: string) => {
+    try {
+      await Linking.openURL(url);
+    } catch (error) {
+      console.error('[Settings] Unable to open credit link:', error);
+      showToast('error', 'Unable to open link', 'The credit source could not be opened.');
     }
   };
 
@@ -509,8 +519,11 @@ export default function SettingsScreen() {
                 <Text style={ss.aboutTitle}>Saka</Text>
                 <Text style={[ss.rowDesc, { marginTop: 2 }]}>Peaks Around Aklan: First Steps</Text>
               </View>
-              {['Angel Lanorias', 'Joy Dagohoy', 'Renz Ibañez', 'Carlos Conanan', 'Jered Asuncion'].map((owner, index, list) => (
-                <View key={owner} style={[ss.row, index === list.length - 1 && ss.rowLast]}>
+              <View style={[ss.cardPad, ss.cardPadBorder]}>
+                <Text style={ss.rowLabel}>Project Owners</Text>
+              </View>
+              {PROJECT_OWNERS.map((owner, index) => (
+                <View key={owner} style={[ss.row, index === PROJECT_OWNERS.length - 1 && ss.rowLast]}>
                   <View style={ss.avatar}>
                     <Text style={ss.avatarText}>{owner[0]}</Text>
                   </View>
@@ -518,7 +531,41 @@ export default function SettingsScreen() {
                 </View>
               ))}
             </View>
-            <Text style={ss.note}>All rights reserved by the owners listed above.</Text>
+            {CREDITS_SECTIONS.map((creditSection) => (
+              <View key={creditSection.title} style={ss.card}>
+                <View style={[ss.cardPad, ss.cardPadBorder]}>
+                  <Text style={ss.aboutTitle}>{creditSection.title}</Text>
+                </View>
+                {creditSection.items.map((item, index) => (
+                  <View
+                    key={item.name}
+                    style={[ss.creditEntry, index === creditSection.items.length - 1 && ss.rowLast]}
+                  >
+                    <Text style={ss.rowLabel}>{item.name}</Text>
+                    {item.org ? <Text style={ss.creditOrg}>{item.org}</Text> : null}
+                    <Text style={ss.rowDesc}>{item.work}</Text>
+                    {item.links.length > 0 ? (
+                      <View style={ss.creditLinks}>
+                        {item.links.map((link) => (
+                          <TouchableOpacity
+                            key={link.url}
+                            onPress={() => { void openCreditLink(link.url); }}
+                            style={ss.creditLink}
+                            activeOpacity={0.75}
+                            accessibilityRole="link"
+                            accessibilityLabel={`Open ${link.label}`}
+                          >
+                            <Text style={ss.creditLinkText}>{link.label}</Text>
+                            <Ionicons name="open-outline" size={11} color={ACCENT_GOLD} />
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            ))}
+            <Text style={ss.note}>Content remains the property of its respective owners.</Text>
           </>
         );
     }
@@ -734,6 +781,18 @@ const ss = StyleSheet.create({
   rowLabel: { color: TEXT_PRIMARY, fontSize: 12.5, fontWeight: '700' },
   rowDesc: { color: TEXT_MUTED, fontSize: 11, marginTop: 2, lineHeight: 15 },
   note: { color: 'rgba(255,255,255,0.32)', fontSize: 10.5, lineHeight: 15, paddingHorizontal: 2 },
+  creditEntry: {
+    paddingHorizontal: 14, paddingVertical: 12, gap: 3,
+    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)',
+  },
+  creditOrg: { color: TEXT_MUTED, fontSize: 10.5 },
+  creditLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 5 },
+  creditLink: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 8, paddingVertical: 5, borderRadius: 7,
+    borderWidth: 1, borderColor: 'rgba(201,169,110,0.2)', backgroundColor: 'rgba(201,169,110,0.06)',
+  },
+  creditLinkText: { color: ACCENT_GOLD, fontSize: 10, fontWeight: '600' },
 
   pill: {
     paddingHorizontal: 10, height: 24, borderRadius: 8, justifyContent: 'center',

@@ -589,6 +589,13 @@ export const organizationService = {
     return { error: error?.message ?? null };
   },
 
+  async adminUnsuspendOrganization(organizationId: string): Promise<{ error: string | null }> {
+    const { error } = await supabase.rpc('admin_unsuspend_organization', {
+      p_organization_id: organizationId,
+    });
+    return { error: error?.message ?? null };
+  },
+
   async adminReviewOrganizationEvent(input: {
     eventId: string;
     approve: boolean;

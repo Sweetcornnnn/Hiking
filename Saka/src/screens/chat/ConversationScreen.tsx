@@ -732,9 +732,10 @@ export default function ConversationScreen({
   const applyReaction = async (reaction: ReactionType) => {
     if (!actionTarget || !user) return;
     const messageId = actionTarget.id;
+    const targetIsPending = !!actionTarget.sync_status;
     setActionTarget(null);
 
-    if (typeof messageId !== 'number' || messageId >= 1_000_000_000_000) return;
+    if (!Number.isFinite(messageId) || targetIsPending) return;
 
     const current = reactionsByMessage[messageId] || [];
     const existing = current.find((r) => r.user_id === user.id);
@@ -786,9 +787,9 @@ export default function ConversationScreen({
 
   // ─── ACTION SHEET ─────────────────────────────────────────
   const openActionSheet = useCallback((message: Message) => {
-    if (typeof message.id !== 'number' || message.id >= 1_000_000_000_000) return;
+    if (!Number.isFinite(message.id) || message.sync_status || sending) return;
     setActionTarget(message);
-  }, []);
+  }, [sending]);
 
   const closeActionSheet = () => {
     setActionTarget(null);
@@ -840,7 +841,7 @@ export default function ConversationScreen({
     if (!reportTarget) return;
     const { error } = await supabase.rpc('submit_chat_report', {
       p_message_type: 'private',
-      p_message_id: Number(reportTarget.id),
+      p_message_id: reportTarget.id,
       p_reported_user_id: reportTarget.sender_id,
       p_message_content: reportTarget.content,
       p_reason: reason,

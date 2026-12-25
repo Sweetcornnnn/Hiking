@@ -293,10 +293,11 @@ export default function JournalScreen() {
                 onPress={save}
                 disabled={isLoading}
                 accessibilityRole="button"
-                accessibilityLabel="Save to journal"
+                accessibilityLabel="Post journal entry"
                 style={[styles.headerSave, isLoading && styles.disabled]}
               >
                 <Ionicons name="book-outline" size={16} color={ACCENT_GOLD} />
+                <Text style={styles.headerSaveText}>{isLoading ? 'Posting…' : 'Post'}</Text>
               </TouchableOpacity>
             ) : (
               <View style={styles.headerActionPlaceholder} />
@@ -497,9 +498,15 @@ export default function JournalScreen() {
         </TouchableOpacity>
 
         {error && <Text style={styles.error}>{error}</Text>}
-        <TouchableOpacity onPress={save} disabled={isLoading} style={[styles.saveButton, isLoading && styles.disabled]}>
+        <TouchableOpacity
+          onPress={save}
+          disabled={isLoading}
+          accessibilityRole="button"
+          accessibilityLabel="Post journal entry"
+          style={[styles.saveButton, isLoading && styles.disabled]}
+        >
           <Ionicons name="book-outline" size={17} color={BG_PANEL} />
-          <Text style={styles.saveText}>{isLoading ? 'Saving...' : 'Save to journal'}</Text>
+          <Text style={styles.saveText}>{isLoading ? 'Posting...' : 'Post'}</Text>
         </TouchableOpacity>
       </ScrollView>
       )}
@@ -560,7 +567,8 @@ const styles = StyleSheet.create({
   header: { marginHorizontal: 16, paddingHorizontal: 12, paddingTop: 20, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: BORDER_DEFAULT, marginBottom: 8 },
   headerCompact: { paddingTop: 12, paddingBottom: 6, marginBottom: 4 },
   headerRow: { flexDirection: 'row', alignItems: 'center', minHeight: 40 },
-  headerSave: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: BG_SUBTLE, borderWidth: 1, borderColor: BORDER_SUBTLE },
+  headerSave: { minWidth: 64, height: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 18, backgroundColor: BG_SUBTLE, borderWidth: 1, borderColor: BORDER_SUBTLE },
+  headerSaveText: { color: ACCENT_GOLD, fontSize: 12, fontWeight: '700' },
   headerActionPlaceholder: { width: 36, height: 36 },
   headerTextWrap: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2, paddingHorizontal: 6 },
   iconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },

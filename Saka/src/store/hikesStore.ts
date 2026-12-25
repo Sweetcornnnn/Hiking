@@ -244,8 +244,14 @@ export const useHikesStore = create<HikesState>((set, get) => ({
       }
 
       const userIds = [...new Set((hikesData || []).map((hike) => hike.user_id))];
+      const mountainIds = [...new Set(
+        (hikesData || [])
+          .map((hike) => hike.mountain_id)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0),
+      )];
 
       let profilesData: Array<{ id: string; email?: string | null; full_name?: string | null }> = [];
+      const mountainNames = new Map<string, string>();
 
       if (userIds.length > 0) {
         const { data: profileRows, error: profileError } = await supabase
@@ -257,6 +263,21 @@ export const useHikesStore = create<HikesState>((set, get) => ({
           console.warn('[HikesStore] Profiles lookup failed:', profileError.message);
         } else {
           profilesData = profileRows || [];
+        }
+      }
+
+      if (mountainIds.length > 0) {
+        const { data: mountainRows, error: mountainError } = await supabase
+          .from('mountains')
+          .select('id, name')
+          .in('id', mountainIds);
+
+        if (mountainError) {
+          console.warn('[HikesStore] Mountain names lookup failed:', mountainError.message);
+        } else {
+          for (const mountain of mountainRows ?? []) {
+            mountainNames.set(mountain.id, mountain.name);
+          }
         }
       }
 
@@ -272,6 +293,8 @@ export const useHikesStore = create<HikesState>((set, get) => ({
 
       const allHikes = (hikesData || []).map((hike) => ({
         ...hike,
+        mountain_name: hike.mountain_name
+          || (hike.mountain_id ? mountainNames.get(hike.mountain_id) : undefined),
         user: profileMap.get(hike.user_id) || {
           email: '',
           name: 'Unknown',

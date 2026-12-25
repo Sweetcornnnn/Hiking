@@ -46,8 +46,9 @@ export async function getPendingSosAlert(): Promise<PendingSosAlert | null> {
 }
 
 export async function createSosAlert(location: LocationData): Promise<PendingSosAlert> {
-  const { data: { user }, error } = await supabase.auth.getUser();
+  const { data: { session }, error } = await supabase.auth.getSession();
   if (error) throw error;
+  const user = session?.user;
   if (!user) throw new Error('Sign in before sending an SOS alert.');
 
   return {
