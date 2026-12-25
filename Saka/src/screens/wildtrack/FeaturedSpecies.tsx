@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -20,26 +20,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../../components/ModalScrim';
 
-import {
-  BG_CARD,
-  BG_PANEL,
-  BG_SUBTLE,
-  BORDER_DEFAULT,
-  TEXT_PRIMARY,
-  TEXT_MUTED,
-  ACCENT_GOLD,
-  ACCENT_GREEN,
-  RADIUS_BTN,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
-const COLUMNS = 3;
 const GRID_GAP = 8;
 const H_PADDING = 10;
 
 export default function FeaturedSpeciesScreen() {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const columns = width >= 600 ? 3 : 2;
 
   const {
     featuredSpecies,
@@ -60,7 +52,7 @@ export default function FeaturedSpeciesScreen() {
     fetchFeaturedSpecies(selectedMountainId);
   }, [selectedMountainId]);
 
-  const cardWidth = (width - H_PADDING * 2 - GRID_GAP * (COLUMNS - 1)) / COLUMNS;
+  const cardWidth = (width - H_PADDING * 2 - GRID_GAP * (columns - 1)) / columns;
 
   const handleMarkDiscovered = async () => {
     if (!selectedSpecies || marking) return;
@@ -122,7 +114,7 @@ export default function FeaturedSpeciesScreen() {
       {/* HEADER */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={20} color={TEXT_PRIMARY} />
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
         </TouchableOpacity>
 
         <View style={styles.headerText}>
@@ -131,16 +123,16 @@ export default function FeaturedSpeciesScreen() {
         </View>
 
         <View style={styles.headerBadge}>
-          <Ionicons name="leaf-outline" size={13} color={ACCENT_GOLD} />
+          <Ionicons name="leaf-outline" size={13} color={colors.accent} />
           <Text style={styles.headerBadgeText}>{featuredSpecies.length}</Text>
         </View>
       </View>
 
       {/* GRID */}
       <FlatList
-        key={`featured-species-grid-${COLUMNS}`}
+        key={`grid-${columns}`}
         data={featuredSpecies}
-        numColumns={COLUMNS}
+        numColumns={columns}
         keyExtractor={(item) => item.id.toString()}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.listContent}
@@ -162,7 +154,7 @@ export default function FeaturedSpeciesScreen() {
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <View style={styles.emptyIconWrapper}>
-              <Ionicons name="star-outline" size={40} color={ACCENT_GOLD} />
+              <Ionicons name="star-outline" size={40} color={colors.accent} />
             </View>
             <Text style={styles.emptyTitle}>No Featured Species</Text>
             <Text style={styles.emptyText}>
@@ -209,7 +201,7 @@ export default function FeaturedSpeciesScreen() {
                     />
                   ) : (
                     <View style={styles.modalImageFallback}>
-                      <Ionicons name="leaf-outline" size={34} color={TEXT_MUTED} />
+                      <Ionicons name="leaf-outline" size={34} color={colors.textMuted} />
                     </View>
                   )}
                 </View>
@@ -228,7 +220,7 @@ export default function FeaturedSpeciesScreen() {
 
                   {selectedSpecies.discovered ? (
                     <View style={styles.discoveredBadge}>
-                      <Ionicons name="checkmark-circle" size={15} color={ACCENT_GREEN} />
+                      <Ionicons name="checkmark-circle" size={15} color={colors.success} />
                       <Text style={styles.discoveredText}>Discovered</Text>
                     </View>
                   ) : (
@@ -238,10 +230,10 @@ export default function FeaturedSpeciesScreen() {
                       disabled={marking}
                     >
                       {marking ? (
-                        <ActivityIndicator color="#FFF" />
+                        <ActivityIndicator color={colors.background} />
                       ) : (
                         <>
-                          <Ionicons name="eye-outline" size={18} color="#FFF" />
+                          <Ionicons name="eye-outline" size={18} color={colors.background} />
                           <Text style={styles.modalButtonText}>Mark as Discovered</Text>
                         </>
                       )}
@@ -261,128 +253,120 @@ export default function FeaturedSpeciesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: BG_CARD },
-
-  header: {
-    paddingHorizontal: H_PADDING,
-    paddingTop: 12,
-    paddingBottom: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: BORDER_DEFAULT,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: BG_PANEL,
-    borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
-    marginRight: 12,
-  },
-  headerText: { flex: 1 },
-  title: { fontSize: 19, fontWeight: '800', color: TEXT_PRIMARY },
-  subtitle: { fontSize: 11, color: TEXT_MUTED, marginTop: 2 },
-  headerBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: BG_SUBTLE,
-    borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 999,
-  },
-  headerBadgeText: { color: ACCENT_GOLD, fontSize: 11, fontWeight: '700' },
-
-  listContent: { padding: H_PADDING, paddingBottom: 28 },
-  columnWrapper: {
-    justifyContent: 'flex-start',
-    gap: GRID_GAP,
-    marginBottom: GRID_GAP,
-  },
-
-  emptyState: { alignItems: 'center', paddingVertical: 60, paddingHorizontal: 24 },
-  emptyIconWrapper: {
-    width: 78,
-    height: 78,
-    borderRadius: 999,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: BG_PANEL,
-    borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
-    marginBottom: 16,
-  },
-  emptyTitle: { fontSize: 17, fontWeight: '700', color: TEXT_PRIMARY, marginBottom: 8 },
-  emptyText: { fontSize: 12, color: TEXT_MUTED, textAlign: 'center', lineHeight: 18 },
-
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'transparent',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalCard: {
-    flexDirection: 'row',
-    width: '92%',
-    maxWidth: 460,
-    height: 240,
-    backgroundColor: BG_PANEL,
-    borderRadius: 26,
-    borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
-    padding: 16,
-    gap: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 24,
-    elevation: 12,
-  },
-  modalImageWrap: {
-    flex: 1.3,
-    height: '100%',
-    borderRadius: 18,
-    overflow: 'hidden',
-    backgroundColor: BG_SUBTLE,
-    borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
-  },
-  modalImage: { width: '100%', height: '100%' },
-  modalImageFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  modalTextBlock: { flex: 1, justifyContent: 'center', gap: 4 },
-  modalName: { color: TEXT_PRIMARY, fontSize: 17, fontWeight: '700' },
-  modalScientific: { color: ACCENT_GOLD, fontSize: 12, fontStyle: 'italic' },
-  modalDescription: { color: TEXT_MUTED, fontSize: 12, lineHeight: 17, marginTop: 6 },
-  discoveredBadge: {
-    marginTop: 14,
-    backgroundColor: BG_SUBTLE,
-    borderRadius: 13,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
-  },
-  discoveredText: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700' },
-  modalButton: {
-    marginTop: 14,
-    backgroundColor: ACCENT_GREEN,
-    borderRadius: 13,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  modalButtonText: { color: '#FFF', fontSize: 13, fontWeight: '700' },
-  discoveryError: { color: '#E07070', fontSize: 11, lineHeight: 15, marginTop: 6 },
-});
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    header: {
+      paddingHorizontal: H_PADDING,
+      paddingTop: 8,
+      paddingBottom: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    backButton: {
+      width: 40,
+      height: 40,
+      borderRadius: 13,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginRight: 12,
+    },
+    headerText: { flex: 1 },
+    title: { fontSize: 19, fontWeight: '800', color: colors.text },
+    subtitle: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+    headerBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      borderRadius: 999,
+    },
+    headerBadgeText: { color: colors.accent, fontSize: 11, fontWeight: '700' },
+    listContent: { padding: H_PADDING, paddingBottom: 28 },
+    columnWrapper: { justifyContent: 'flex-start', gap: GRID_GAP, marginBottom: GRID_GAP },
+    emptyState: { alignItems: 'center', paddingVertical: 60, paddingHorizontal: 24 },
+    emptyIconWrapper: {
+      width: 78,
+      height: 78,
+      borderRadius: 999,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginBottom: 16,
+    },
+    emptyTitle: { fontSize: 17, fontWeight: '700', color: colors.text, marginBottom: 8 },
+    emptyText: { fontSize: 12, color: colors.textMuted, textAlign: 'center', lineHeight: 18 },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: 'transparent',
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    modalCard: {
+      width: '100%',
+      maxWidth: 400,
+      backgroundColor: colors.surface,
+      borderRadius: 26,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 16,
+      gap: 16,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: 0.5,
+      shadowRadius: 24,
+      elevation: 12,
+    },
+    modalImageWrap: {
+      width: '100%',
+      height: 220,
+      borderRadius: 18,
+      overflow: 'hidden',
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    modalImage: { width: '100%', height: '100%' },
+    modalImageFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    modalTextBlock: { gap: 4 },
+    modalName: { color: colors.text, fontSize: 17, fontWeight: '700' },
+    modalScientific: { color: colors.accent, fontSize: 12, fontStyle: 'italic' },
+    modalDescription: { color: colors.textMuted, fontSize: 12, lineHeight: 17, marginTop: 6 },
+    discoveredBadge: {
+      marginTop: 14,
+      backgroundColor: colors.successSubtle,
+      borderRadius: 13,
+      paddingVertical: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      borderWidth: 1,
+      borderColor: colors.successBorder,
+    },
+    discoveredText: { color: colors.text, fontSize: 13, fontWeight: '700' },
+    modalButton: {
+      marginTop: 14,
+      backgroundColor: colors.success,
+      borderRadius: 13,
+      paddingVertical: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+    },
+    modalButtonText: { color: colors.background, fontSize: 13, fontWeight: '700' },
+    discoveryError: { color: colors.danger, fontSize: 11, lineHeight: 15, marginTop: 6 },
+  });
+}

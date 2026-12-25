@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -20,24 +20,19 @@ import { useWildTrackStore } from '../../store/wildtrackStore';
 import { SpeciesCard } from '../../components/wildtrack/SpeciesCard';
 import Toast, { ToastHandle } from '../../components/Toast';
 
-import {
-  BG_CARD,
-  BG_PANEL,
-  BG_SUBTLE,
-  BORDER_DEFAULT,
-  TEXT_PRIMARY,
-  TEXT_MUTED,
-  ACCENT_GOLD,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
-const COLUMNS = 3;
 const GRID_GAP = 10;
 const H_PADDING = 16;
 
 export default function DiscoveriesScreen() {
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  // 2 columns on phones, 3 on tablets
+  const columns = width >= 600 ? 3 : 2;
 
   const { discoveries, fetchDiscoveries, selectedMountainId, removeDiscovery } =
     useWildTrackStore();
@@ -56,8 +51,8 @@ export default function DiscoveriesScreen() {
       insets.left -
       insets.right -
       H_PADDING * 2 -
-      GRID_GAP * (COLUMNS - 1)) /
-    COLUMNS;
+      GRID_GAP * (columns - 1)) /
+    columns;
 
   const handleRemoveDiscovery = async () => {
     if (!selectedDiscovery) return;
@@ -97,7 +92,7 @@ export default function DiscoveriesScreen() {
         ]}
       >
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={20} color={TEXT_PRIMARY} />
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
         </TouchableOpacity>
 
         <View style={styles.headerTextContainer}>
@@ -106,7 +101,7 @@ export default function DiscoveriesScreen() {
         </View>
 
         <View style={styles.discoveryBadge}>
-          <Ionicons name="leaf-outline" size={13} color={ACCENT_GOLD} />
+          <Ionicons name="leaf-outline" size={13} color={colors.accent} />
         </View>
       </View>
 
@@ -114,7 +109,8 @@ export default function DiscoveriesScreen() {
       <FlatList
         data={discoveries}
         keyExtractor={(item) => item.id.toString()}
-        numColumns={COLUMNS}
+        key={`grid-${columns}`}
+        numColumns={columns}
         showsVerticalScrollIndicator={false}
         columnWrapperStyle={styles.columnWrapper}
         contentContainerStyle={[
@@ -158,7 +154,7 @@ export default function DiscoveriesScreen() {
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <View style={styles.emptyIconWrapper}>
-              <Ionicons name="leaf-outline" size={36} color={ACCENT_GOLD} />
+              <Ionicons name="leaf-outline" size={36} color={colors.accent} />
             </View>
             <Text style={styles.emptyTitle}>No Discoveries Yet</Text>
             <Text style={styles.emptyText}>
@@ -170,7 +166,7 @@ export default function DiscoveriesScreen() {
               onPress={() => router.replace('/wildtrack/WildTrack')}
               activeOpacity={0.85}
             >
-              <Ionicons name="compass-outline" size={16} color="#FFF" />
+              <Ionicons name="compass-outline" size={16} color={colors.background} />
               <Text style={styles.exploreButtonText}>Explore WildTrack</Text>
             </TouchableOpacity>
           </View>
@@ -214,7 +210,7 @@ export default function DiscoveriesScreen() {
                     />
                   ) : (
                     <View style={styles.modalImageFallback}>
-                      <Ionicons name="leaf-outline" size={34} color={TEXT_MUTED} />
+                      <Ionicons name="leaf-outline" size={34} color={colors.textMuted} />
                     </View>
                   )}
                 </View>
@@ -234,7 +230,7 @@ export default function DiscoveriesScreen() {
                   </Text>
 
                   <View style={styles.discoveredBadge}>
-                    <Ionicons name="checkmark-circle" size={15} color={ACCENT_GOLD} />
+                    <Ionicons name="checkmark-circle" size={15} color={colors.accent} />
                     <Text style={styles.discoveredText}>Recorded</Text>
                   </View>
 
@@ -245,10 +241,10 @@ export default function DiscoveriesScreen() {
                     activeOpacity={0.85}
                   >
                     {removing ? (
-                      <ActivityIndicator color="#FFF" />
+                      <ActivityIndicator color={colors.background} />
                     ) : (
                       <>
-                        <Ionicons name="trash-outline" size={18} color="#FFF" />
+                        <Ionicons name="trash-outline" size={18} color={colors.background} />
                         <Text style={styles.removeButtonText}>Remove Discovery</Text>
                       </>
                     )}
@@ -268,150 +264,136 @@ export default function DiscoveriesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: BG_CARD },
-
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: BORDER_DEFAULT,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: BG_PANEL,
-    borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  headerTextContainer: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
-  title: { fontSize: 19, fontWeight: '800', color: TEXT_PRIMARY, textAlign: 'center' },
-  subtitle: { fontSize: 11, color: TEXT_MUTED, marginTop: 2, textAlign: 'center' },
-  discoveryBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: BG_PANEL,
-    borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
-  },
-
-  listContent: { padding: H_PADDING, paddingBottom: 24, flexGrow: 1 },
-  columnWrapper: {
-    justifyContent: 'flex-start',
-    gap: GRID_GAP,
-    marginBottom: GRID_GAP,
-  },
-
-  emptyState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 30,
-    paddingVertical: 60,
-  },
-  emptyIconWrapper: {
-    width: 74,
-    height: 74,
-    borderRadius: 999,
-    backgroundColor: BG_PANEL,
-    borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  emptyTitle: { fontSize: 18, fontWeight: '700', color: TEXT_PRIMARY, marginBottom: 8 },
-  emptyText: {
-    fontSize: 12,
-    color: TEXT_MUTED,
-    textAlign: 'center',
-    lineHeight: 18,
-    maxWidth: 300,
-  },
-  exploreButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 20,
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: 14,
-    backgroundColor: ACCENT_GOLD,
-    gap: 8,
-  },
-  exploreButtonText: { color: '#FFF', fontSize: 12, fontWeight: '700' },
-
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'transparent',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalCard: {
-    flexDirection: 'row',
-    width: '92%',
-    maxWidth: 460,
-    height: 240,
-    backgroundColor: BG_PANEL,
-    borderRadius: 26,
-    borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
-    padding: 16,
-    gap: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 24,
-    elevation: 12,
-  },
-  modalImageWrap: {
-    flex: 1.3,
-    height: '100%',
-    borderRadius: 18,
-    overflow: 'hidden',
-    backgroundColor: BG_SUBTLE,
-    borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
-  },
-  modalImage: { width: '100%', height: '100%' },
-  modalImageFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  modalTextBlock: { flex: 1, justifyContent: 'center', gap: 4 },
-  modalName: { color: TEXT_PRIMARY, fontSize: 17, fontWeight: '700' },
-  modalScientific: { color: ACCENT_GOLD, fontSize: 12, fontStyle: 'italic' },
-  modalDescription: { color: TEXT_MUTED, fontSize: 12, lineHeight: 17, marginTop: 6 },
-  discoveredBadge: {
-    marginTop: 14,
-    backgroundColor: BG_SUBTLE,
-    borderRadius: 13,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderColor: BORDER_DEFAULT,
-  },
-  discoveredText: { color: TEXT_PRIMARY, fontSize: 13, fontWeight: '700' },
-  removeButton: {
-    marginTop: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#C0392B',
-    borderRadius: 13,
-    paddingVertical: 12,
-    gap: 8,
-  },
-  removeButtonText: { color: '#FFF', fontSize: 13, fontWeight: '700' },
-  removeError: { color: '#E07070', fontSize: 11, lineHeight: 15, marginTop: 6 },
-});
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 16,
+      paddingTop: 8,
+      paddingBottom: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    backButton: {
+      width: 40,
+      height: 40,
+      borderRadius: 13,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 12,
+    },
+    headerTextContainer: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
+    title: { fontSize: 19, fontWeight: '800', color: colors.text, textAlign: 'center' },
+    subtitle: { fontSize: 11, color: colors.textMuted, marginTop: 2, textAlign: 'center' },
+    discoveryBadge: {
+      width: 40,
+      height: 40,
+      borderRadius: 13,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    listContent: { padding: H_PADDING, paddingBottom: 24, flexGrow: 1 },
+    columnWrapper: { justifyContent: 'flex-start', gap: GRID_GAP, marginBottom: GRID_GAP },
+    emptyState: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 30,
+      paddingVertical: 60,
+    },
+    emptyIconWrapper: {
+      width: 74,
+      height: 74,
+      borderRadius: 999,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 16,
+    },
+    emptyTitle: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 8 },
+    emptyText: { fontSize: 12, color: colors.textMuted, textAlign: 'center', lineHeight: 18, maxWidth: 300 },
+    exploreButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 20,
+      paddingVertical: 12,
+      paddingHorizontal: 18,
+      borderRadius: 14,
+      backgroundColor: colors.accent,
+      gap: 8,
+    },
+    exploreButtonText: { color: colors.background, fontSize: 12, fontWeight: '700' },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: 'transparent',
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    modalCard: {
+      width: '100%',
+      maxWidth: 400,
+      backgroundColor: colors.surface,
+      borderRadius: 26,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 16,
+      gap: 16,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: 0.5,
+      shadowRadius: 24,
+      elevation: 12,
+    },
+    modalImageWrap: {
+      width: '100%',
+      height: 220,
+      borderRadius: 18,
+      overflow: 'hidden',
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    modalImage: { width: '100%', height: '100%' },
+    modalImageFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    modalTextBlock: { gap: 4 },
+    modalName: { color: colors.text, fontSize: 17, fontWeight: '700' },
+    modalScientific: { color: colors.accent, fontSize: 12, fontStyle: 'italic' },
+    modalDescription: { color: colors.textMuted, fontSize: 12, lineHeight: 17, marginTop: 6 },
+    discoveredBadge: {
+      marginTop: 14,
+      backgroundColor: colors.accentSubtle,
+      borderRadius: 13,
+      paddingVertical: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+    },
+    discoveredText: { color: colors.text, fontSize: 13, fontWeight: '700' },
+    removeButton: {
+      marginTop: 14,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.danger,
+      borderRadius: 13,
+      paddingVertical: 12,
+      gap: 8,
+    },
+    removeButtonText: { color: colors.background, fontSize: 13, fontWeight: '700' },
+    removeError: { color: colors.danger, fontSize: 11, lineHeight: 15, marginTop: 6 },
+  });
+}
