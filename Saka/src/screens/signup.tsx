@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -6,6 +6,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -17,7 +18,6 @@ import { getAuthErrorMessage } from '../utils/authErrorMessage';
 import OfflineActionModal from '../components/OfflineActionModal';
 import { isConnectionError } from '../services/offlineStatusService';
 import {
-  AUTH,
   AuthShell,
   EyeToggle,
   Field,
@@ -27,6 +27,7 @@ import {
   type ToastConfig,
   SERIF,
 } from '../components/auth/AuthKit';
+import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 
 const REQ_ITEMS = [
   { key: 'isLongEnough', label: '6+ characters' },
@@ -39,6 +40,8 @@ const REQ_ITEMS = [
 export default function SignupScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -51,12 +54,18 @@ export default function SignupScreen() {
   const [offlineModalVisible, setOfflineModalVisible] = useState(false);
   const [toast, setToast] = useState<ToastConfig | null>(null);
   const { signUp, isLoading } = useAuthStore();
+  const phoneRef = useRef<TextInput>(null);
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+  const confirmRef = useRef<TextInput>(null);
 
   const getPasswordStrength = (pwd: string): { label: string; color: string; width: string } => {
     if (pwd.length === 0) return { label: '', color: 'transparent', width: '0%' };
-    if (pwd.length < 8) return { label: 'Weak', color: AUTH.red, width: '33%' };
-    if (pwd.length < 12) return { label: 'Fair', color: AUTH.gold, width: '66%' };
-    return { label: 'Strong', color: AUTH.green, width: '100%' };
+    const met = Object.values(checkReqs(pwd)).filter(Boolean).length;
+    if (met < 3) return { label: 'Weak', color: colors.danger, width: '33%' };
+    if (met < 5) return { label: 'Fair', color: colors.accent, width: '66%' };
+    if (pwd.length < 12) return { label: 'Good', color: colors.success, width: '80%' };
+    return { label: 'Strong', color: colors.success, width: '100%' };
   };
 
   const checkReqs = (pwd: string) => ({
@@ -73,7 +82,14 @@ export default function SignupScreen() {
   const passwordsMatch = password === confirmPassword && password.length > 0;
   const phoneDigits = phone.replace(/\D/g, '');
   const phoneIsComplete = /^09\d{9}$/.test(phoneDigits) || /^639\d{9}$/.test(phoneDigits);
-  const canSubmit = allReqsMet && passwordsMatch && phoneIsComplete && !isLoading;
+  // only flag the phone once it can no longer turn into a valid number
+  const phoneIsWrong =
+    !phoneIsComplete &&
+    phoneDigits.length > 0 &&
+    ((phoneDigits.startsWith('09') && phoneDigits.length >= 11) ||
+      (phoneDigits.startsWith('639') && phoneDigits.length >= 12) ||
+      !['09', '639'].some((p) => p.startsWith(phoneDigits) || phoneDigits.startsWith(p)));
+  const confirmIsWrong = confirmPassword.length > 0 && !password.startsWith(confirmPassword);
 
   // 0 = separate chips, 1 = one full-width pill (fades/slides between the two)
   const done = useRef(new Animated.Value(0)).current;
@@ -87,8 +103,12 @@ export default function SignupScreen() {
   }, [allReqsMet]);
 
   const handleSignup = async () => {
-    if (!email || !password || !confirmPassword || !name || !phone.trim()) {
+    if (!email.trim() || !password || !confirmPassword || !name.trim() || !phone.trim()) {
       setToast({ type: 'error', title: 'Missing information', message: 'Please fill in all fields.' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setToast({ type: 'error', title: 'Invalid email', message: 'Please enter a valid email address.' });
       return;
     }
     if (!phoneIsComplete) {
@@ -105,9 +125,9 @@ export default function SignupScreen() {
     }
     try {
       const { error, emailVerificationRequired: verificationRequired } = await signUp(
-        email,
+        email.trim(),
         password,
-        name,
+        name.trim(),
         phone.trim()
       );
       if (error) {
@@ -159,6 +179,9 @@ export default function SignupScreen() {
         <FieldRow>
           <Field
             label="FULL NAME"
+            autoComplete="name"
+            returnKeyType="next"
+            onSubmitEditing={() => phoneRef.current?.focus()}
             icon="person-outline"
             value={name}
             onChangeText={setName}
@@ -168,16 +191,20 @@ export default function SignupScreen() {
           />
           <Field
             label="PHONE NUMBER"
+            inputRef={phoneRef}
+            autoComplete="tel"
+            returnKeyType="next"
+            onSubmitEditing={() => emailRef.current?.focus()}
             icon="call-outline"
             value={phone}
             onChangeText={setPhone}
             placeholder="09xx xxx xxxx"
             keyboardType="phone-pad"
             editable={!isLoading}
-            tone={phone.trim().length > 0 ? (phoneIsComplete ? 'ok' : 'bad') : undefined}
+            tone={phoneIsComplete ? 'ok' : phoneIsWrong ? 'bad' : undefined}
             trailing={
-              phone.trim().length > 0
-                ? { text: phoneIsComplete ? '✓ Valid' : '✗ Incomplete', color: phoneIsComplete ? AUTH.green : AUTH.red }
+              phoneIsComplete || phoneIsWrong
+                ? { text: phoneIsComplete ? '✓ Valid' : '✗ Check number', color: phoneIsComplete ? colors.success : colors.danger }
                 : undefined
             }
           />
@@ -185,6 +212,10 @@ export default function SignupScreen() {
 
         <Field
           label="EMAIL"
+          inputRef={emailRef}
+          autoComplete="email"
+          returnKeyType="next"
+          onSubmitEditing={() => passwordRef.current?.focus()}
           icon="mail-outline"
           value={email}
           onChangeText={setEmail}
@@ -196,6 +227,10 @@ export default function SignupScreen() {
         <FieldRow>
           <Field
             label="PASSWORD"
+            inputRef={passwordRef}
+            autoComplete="new-password"
+            returnKeyType="next"
+            onSubmitEditing={() => confirmRef.current?.focus()}
             icon="lock-closed-outline"
             value={password}
             onChangeText={setPassword}
@@ -206,16 +241,20 @@ export default function SignupScreen() {
           />
           <Field
             label="CONFIRM PASSWORD"
+            inputRef={confirmRef}
+            autoComplete="new-password"
+            returnKeyType="go"
+            onSubmitEditing={() => { if (!isLoading) void handleSignup(); }}
             icon="lock-closed-outline"
             value={confirmPassword}
             onChangeText={setConfirmPassword}
             placeholder="••••••••"
             secure={!showConfirmPassword}
             editable={!isLoading}
-            tone={confirmPassword.length > 0 ? (passwordsMatch ? 'ok' : 'bad') : undefined}
+            tone={passwordsMatch ? 'ok' : confirmIsWrong ? 'bad' : undefined}
             trailing={
-              confirmPassword.length > 0
-                ? { text: passwordsMatch ? '✓ Match' : '✗ No match', color: passwordsMatch ? AUTH.green : AUTH.red }
+              passwordsMatch || confirmIsWrong
+                ? { text: passwordsMatch ? '✓ Match' : '✗ No match', color: passwordsMatch ? colors.success : colors.danger }
                 : undefined
             }
             right={<EyeToggle shown={showConfirmPassword} onPress={() => setShowConfirmPassword((v) => !v)} />}
@@ -270,13 +309,12 @@ export default function SignupScreen() {
           </View>
         ) : null}
 
-        <View style={{ height: 8 }} />
+        <View style={{ height: 16 }} />
 
         <PrimaryButton
           label="Create Account"
           loadingLabel="Creating account…"
           loading={isLoading}
-          disabled={!canSubmit}
           onPress={handleSignup}
         />
       </AuthShell>
@@ -285,14 +323,17 @@ export default function SignupScreen() {
         {...FULLSCREEN_MODAL_PROPS}
         visible={showSuccessModal}
         animationType="fade"
-        onRequestClose={() => setShowSuccessModal(false)}
+        onRequestClose={() => {
+          setShowSuccessModal(false);
+          router.replace('/Login');
+        }}
       >
         <View style={styles.overlay}>
           <ModalScrim color="rgba(4,8,13,0.72)" />
           <View style={[styles.successCard, { width: Math.min(width - 48, 340) }]}>
             <View style={styles.successRing}>
               <View style={styles.successCircle}>
-                <Ionicons name="checkmark" size={26} color={AUTH.green} />
+                <Ionicons name="checkmark" size={26} color={colors.success} />
               </View>
             </View>
             <Text style={styles.successTitle} accessibilityRole="header">
@@ -328,43 +369,44 @@ export default function SignupScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 5, marginTop: -2 },
   pillWrap: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center' },
   pill: {
     alignSelf: 'stretch',
-    height: 24,
-    borderRadius: 12,
+    height: 30,
+    borderRadius: 15,
     borderWidth: 1,
-    borderColor: 'rgba(111,175,138,0.55)',
-    backgroundColor: 'rgba(111,175,138,0.18)',
+    borderColor: colors.successBorder,
+    backgroundColor: colors.successSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pillText: { color: AUTH.green, fontSize: 10.5, fontWeight: '700', letterSpacing: 0.3 },
+  pillText: { color: colors.success, fontSize: 12.5, fontWeight: '700', letterSpacing: 0.3 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    height: 20,
-    paddingHorizontal: 7,
-    borderRadius: 10,
+    height: 26,
+    paddingHorizontal: 10,
+    borderRadius: 13,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: colors.border,
   },
-  chipMet: { borderColor: 'rgba(111,175,138,0.6)', backgroundColor: 'rgba(111,175,138,0.18)' },
-  chipText: { color: 'rgba(255,255,255,0.5)', fontSize: 9.5, fontWeight: '600' },
-  chipTextMet: { color: AUTH.green },
+  chipMet: { borderColor: colors.successBorder, backgroundColor: colors.successSubtle },
+  chipText: { color: colors.textMuted, fontSize: 11.5, fontWeight: '600' },
+  chipTextMet: { color: colors.success },
   strengthRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   strengthTrack: {
     flex: 1,
     height: 3,
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: colors.surfaceAlt,
     overflow: 'hidden',
   },
   strengthFill: { height: '100%', borderRadius: 2 },
-  strengthLabel: { fontSize: 9.5, fontWeight: '700', minWidth: 36, textAlign: 'right' },
+  strengthLabel: { fontSize: 11.5, fontWeight: '700', minWidth: 44, textAlign: 'right' },
 
   overlay: {
     flex: 1,
@@ -378,9 +420,9 @@ const styles = StyleSheet.create({
     paddingBottom: 22,
     paddingHorizontal: 22,
     borderRadius: 24,
-    backgroundColor: AUTH.ink,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 14 },
     shadowOpacity: 0.5,
@@ -391,9 +433,9 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: 'rgba(111,175,138,0.08)',
+    backgroundColor: colors.successSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(111,175,138,0.24)',
+    borderColor: colors.successBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -401,15 +443,15 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: 'rgba(111,175,138,0.14)',
+    backgroundColor: colors.successSubtle,
     borderWidth: 1.5,
-    borderColor: 'rgba(111,175,138,0.45)',
+    borderColor: colors.successBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   successTitle: {
     marginTop: 16,
-    color: '#FFFFFF',
+    color: colors.text,
     fontFamily: SERIF,
     fontSize: 24,
     lineHeight: 30,
@@ -418,7 +460,7 @@ const styles = StyleSheet.create({
   },
   successMessage: {
     marginTop: 6,
-    color: 'rgba(255,255,255,0.62)',
+    color: colors.textSecondary,
     fontSize: 14.5,
     lineHeight: 21,
     textAlign: 'center',
@@ -428,9 +470,10 @@ const styles = StyleSheet.create({
     height: 50,
     marginTop: 20,
     borderRadius: 25,
-    backgroundColor: AUTH.gold,
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  successButtonText: { color: AUTH.ink, fontSize: 15.5, fontWeight: '800' },
-});
+  successButtonText: { color: colors.background, fontSize: 15.5, fontWeight: '800' },
+  });
+}

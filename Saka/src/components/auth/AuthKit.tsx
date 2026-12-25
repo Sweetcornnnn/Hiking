@@ -20,28 +20,14 @@ import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SharedToast, { type ToastHandle } from '../Toast';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
-// ─── Shared look for Login and Signup ───────────────────────────────────────
-export const AUTH = {
-  bg: '#080D14',
-  ink: '#0E1520',
-  gold: '#C9A96E',
-  goldSoft: '#F3DDA8',
-  green: '#6FAF8A',
-  red: '#E07070',
-  text: '#FFFFFF',
-  muted: 'rgba(255,255,255,0.55)',
-  faint: 'rgba(255,255,255,0.12)',
-};
 // ─── LOGO CONTROLS (edit these) ─────────────────────────────────────────────
-// size:         how big the logo is drawn in landscape (px)
-// portraitSize: how big it is in portrait (px)
+// size:         largest the logo is drawn (px)
 // trim:         0 to 0.4. Cuts empty space ABOVE and BELOW the logo so the text
 //               sits closer. Raise it to pull the words up, lower it to push them down.
 // gap:          extra space between the logo and the words (px, can be negative)
-// textHeight:   room reserved for the words under the logo. Raise it if the
-//               words still get cut off; the logo shrinks automatically to fit.
-export const LOGO = { size: 320, portraitSize: 150, trim: 0.22, gap: -2, textHeight: 125 };
+export const LOGO = { size: 260, trim: 0.22, gap: -2 };
 export const SERIF = Platform.select({ ios: 'Times New Roman', default: 'serif' });
 
 function useReduceMotion() {
@@ -63,6 +49,7 @@ export interface ToastConfig {
 }
 
 export function Toast({ config, onHide }: { config: ToastConfig | null; onHide: () => void }) {
+  const insets = useSafeAreaInsets();
   const toastRef = useRef<ToastHandle>(null);
   const onHideRef = useRef(onHide);
 
@@ -88,11 +75,11 @@ export function Toast({ config, onHide }: { config: ToastConfig | null; onHide: 
     return () => clearTimeout(timer);
   }, [config]);
 
-  return <SharedToast ref={toastRef} position="top" topOffset={10} widthRatio={0.92} />;
+  return <SharedToast ref={toastRef} position="top" topOffset={insets.top + 10} widthRatio={0.92} />;
 }
 
 // ─── Backdrop: faint topographic rings ──────────────────────────────────────
-function Backdrop({ cx, cy }: { cx: number; cy: number }) {
+function Backdrop({ cx, cy, color }: { cx: number; cy: number; color: string }) {
   const rings = [
     { w: 230, a: 0.14 },
     { w: 350, a: 0.1 },
@@ -113,7 +100,7 @@ function Backdrop({ cx, cy }: { cx: number; cy: number }) {
             height: r.w * 0.62,
             borderRadius: r.w / 2,
             borderWidth: 1,
-            borderColor: `rgba(201,169,110,${r.a})`,
+            borderColor: `${color}${Math.round(r.a * 255).toString(16).padStart(2, '0')}`,
             transform: [{ rotate: `${i % 2 === 0 ? -10 : 7}deg` }],
           }}
         />
@@ -122,7 +109,7 @@ function Backdrop({ cx, cy }: { cx: number; cy: number }) {
   );
 }
 
-// ─── Shell: brand on one side, compact form on the other ────────────────────
+// ─── Shell: portrait, brand above the form ──────────────────────────────────
 interface AuthShellProps {
   eyebrow: string;
   title: string;
@@ -151,9 +138,6 @@ export function AuthShell({
   eyebrow,
   title,
   subtitle,
-  useTopSafeAreaInset = true,
-  useHorizontalPadding = true,
-  centerWideContent = false,
   note,
   onLogoPress,
   logoGrid,
@@ -162,10 +146,11 @@ export function AuthShell({
   children,
   footer,
 }: AuthShellProps) {
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const colors = useThemeStore((state) => state.colors);
+  const shell = React.useMemo(() => createShellStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const reduce = useReduceMotion();
-  const wide = width > height;
 
   const enterBrand = useRef(new Animated.Value(0)).current;
   const enterForm = useRef(new Animated.Value(0)).current;
@@ -192,29 +177,7 @@ export function AuthShell({
     return () => loop.stop();
   }, [reduce]);
 
-  const brandW = Math.min(300, width * 0.38);
-  const centeredFormWidth = Math.max(
-    0,
-    Math.min(
-      410,
-      width -
-        (useHorizontalPadding ? insets.left + insets.right + 40 : 0) -
-        brandW -
-        44 -
-        StyleSheet.hairlineWidth,
-    ),
-  );
-  // Bigger logo: scales with the screen height so it never crowds the text.
-  // The logo never grows past the space left over after the words, so the text can't be pushed off screen.
-  const room =
-    height -
-    (useTopSafeAreaInset ? insets.top : 0) -
-    insets.bottom -
-    16 -
-    LOGO.textHeight -
-    LOGO.gap;
-  const fitSize = room / (1 - 2 * LOGO.trim);
-  const logoSize = wide ? Math.round(Math.max(90, Math.min(LOGO.size, fitSize, brandW))) : LOGO.portraitSize;
+  const logoSize = Math.round(Math.min(LOGO.size, width * 0.68));
   const logoBoxH = Math.round(logoSize * (1 - 2 * LOGO.trim));
   const glowSize = logoSize * 1.6;
 
@@ -223,39 +186,26 @@ export function AuthShell({
       style={shell.root}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <Backdrop
-        cx={wide ? (useHorizontalPadding ? insets.left + 20 : 0) + brandW / 2 : width / 2}
-        cy={wide ? height / 2 : height * 0.16}
-      />
-
-      <View
-        style={[
-          shell.layout,
-          wide ? shell.row : shell.column,
-          wide && centerWideContent && shell.centeredRow,
-          {
-            paddingLeft: useHorizontalPadding ? insets.left + 20 : 0,
-            paddingRight: useHorizontalPadding ? insets.right + 20 : 0,
-            paddingTop: (useTopSafeAreaInset ? insets.top : 0) + (wide ? 8 : 20),
-            paddingBottom: insets.bottom + 8,
-          },
+      {/* One scrolling column: logo and words on top, form below */}
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
+          shell.scroll,
+          { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 20 },
         ]}
       >
-        {/* Brand */}
         <Animated.View
           style={[
             shell.brand,
-            wide ? { width: brandW } : { paddingBottom: 6 },
             {
               opacity: enterBrand,
-              transform: [
-                wide
-                  ? { translateX: enterBrand.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) }
-                  : { translateY: enterBrand.interpolate({ inputRange: [0, 1], outputRange: [-12, 0] }) },
-              ],
+              transform: [{ translateY: enterBrand.interpolate({ inputRange: [0, 1], outputRange: [-12, 0] }) }],
             },
           ]}
         >
+          <Backdrop cx={Math.min(width - 48, 420) / 2} cy={logoBoxH / 2} color={colors.accent} />
+
           <View
             style={[shell.logoWrap, { width: logoSize, height: logoBoxH, marginBottom: LOGO.gap }]}
             accessibilityRole="image"
@@ -276,20 +226,21 @@ export function AuthShell({
               <Svg width={glowSize} height={glowSize}>
                 <Defs>
                   <RadialGradient id="authGlow" cx="50%" cy="50%" r="50%">
-                    <Stop offset="0%" stopColor={AUTH.gold} stopOpacity={0.26} />
-                    <Stop offset="55%" stopColor={AUTH.gold} stopOpacity={0.07} />
-                    <Stop offset="100%" stopColor={AUTH.gold} stopOpacity={0} />
+                    <Stop offset="0%" stopColor={colors.accent} stopOpacity={0.26} />
+                    <Stop offset="55%" stopColor={colors.accent} stopOpacity={0.07} />
+                    <Stop offset="100%" stopColor={colors.accent} stopOpacity={0} />
                   </RadialGradient>
                 </Defs>
                 <Circle cx={glowSize / 2} cy={glowSize / 2} r={glowSize / 2} fill="url(#authGlow)" />
               </Svg>
             </Animated.View>
-            <Image
-              source={require('../../../assets/images/SakaLogo.png')}
-              style={{ position: 'absolute', left: 0, top: (logoBoxH - logoSize) / 2, width: logoSize, height: logoSize }}
-              resizeMode="contain"
-              pointerEvents="none"
-            />
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <Image
+                source={require('../../../assets/images/SakaLogo.png')}
+                style={{ position: 'absolute', left: 0, top: (logoBoxH - logoSize) / 2, width: logoSize, height: logoSize }}
+                resizeMode="contain"
+              />
+            </View>
             {onLogoPress ? (
               <View
                 style={{
@@ -299,7 +250,7 @@ export function AuthShell({
                   width: ((logoGrid?.x1 ?? 1) - (logoGrid?.x0 ?? 0)) * logoSize,
                   height: ((logoGrid?.y1 ?? 1) - (logoGrid?.y0 ?? 0)) * logoBoxH,
                   borderWidth: logoGrid?.show ? 1 : 0,
-                  borderColor: 'rgba(201,169,110,0.6)',
+                  borderColor: `${colors.accent}99`,
                 }}
               >
                 {[0, 1, 2].map((row) => (
@@ -315,11 +266,11 @@ export function AuthShell({
                             alignItems: 'center',
                             justifyContent: 'center',
                             borderWidth: logoGrid?.show ? StyleSheet.hairlineWidth : 0,
-                            borderColor: 'rgba(201,169,110,0.5)',
+                            borderColor: `${colors.accent}80`,
                           }}
                         >
                           {logoGrid?.show ? (
-                            <Text style={{ color: 'rgba(201,169,110,0.7)', fontSize: 10, fontWeight: '700' }}>{cell}</Text>
+                            <Text style={{ color: `${colors.accent}B3`, fontSize: 10, fontWeight: '700' }}>{cell}</Text>
                           ) : null}
                         </Pressable>
                       );
@@ -332,106 +283,78 @@ export function AuthShell({
 
           <Text style={shell.eyebrow}>{eyebrow}</Text>
           <Text style={shell.title} accessibilityRole="header">{title}</Text>
-          <Text style={[shell.subtitle, !useHorizontalPadding && { paddingHorizontal: 0 }]}>
+          <Text style={shell.subtitle}>
             {subtitle}
           </Text>
           {note ? <Text style={shell.note}>{note}</Text> : null}
         </Animated.View>
 
-        {wide ? <View style={shell.vline} /> : null}
-
-        {/* Form: no scrolling in landscape; portrait keeps a scroll as a safety net */}
         <Animated.View
           style={[
-            shell.formWrap,
-            wide && centerWideContent && { flex: 0, width: centeredFormWidth },
+            shell.formInner,
             {
               opacity: enterForm,
               transform: [{ translateY: enterForm.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
             },
           ]}
         >
-          {wide ? (
-            <View style={shell.formFixed}>
-              <View style={shell.formInner}>
-                {children}
-                {footer}
-              </View>
-            </View>
-          ) : (
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={shell.formScroll}
-            >
-              <View style={shell.formInner}>
-                {children}
-                {footer}
-              </View>
-            </ScrollView>
-          )}
+          {children}
+          {footer}
         </Animated.View>
-      </View>
+      </ScrollView>
 
       <Toast config={toastConfig} onHide={onHideToast} />
     </KeyboardAvoidingView>
   );
 }
 
-const shell = StyleSheet.create({
-  root: { flex: 1, backgroundColor: AUTH.bg, overflow: 'hidden' },
-  layout: { flex: 1 },
-  row: { flexDirection: 'row', alignItems: 'stretch' },
-  centeredRow: { justifyContent: 'center' },
-  column: { flexDirection: 'column' },
-  brand: { alignItems: 'center', justifyContent: 'center' },
+function createShellStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background, overflow: 'hidden' },
+  scroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 },
+  brand: { width: '100%', maxWidth: 420, alignItems: 'center', marginBottom: 24 },
   logoWrap: { alignItems: 'center', justifyContent: 'center' },
   eyebrow: {
-    color: AUTH.gold,
-    fontSize: 10,
+    color: colors.accent,
+    fontSize: 11,
     fontWeight: '800',
     letterSpacing: 1.6,
     textAlign: 'center',
   },
   title: {
     marginTop: 6,
-    color: AUTH.text,
+    color: colors.text,
     fontFamily: SERIF,
-    fontSize: 26,
-    lineHeight: 31,
+    fontSize: 32,
+    lineHeight: 38,
     fontWeight: '700',
     letterSpacing: -0.3,
     textAlign: 'center',
   },
   subtitle: {
     marginTop: 4,
-    color: AUTH.muted,
-    fontSize: 12.5,
-    lineHeight: 17,
+    color: colors.textSecondary,
+    fontSize: 14.5,
+    lineHeight: 21,
     textAlign: 'center',
     paddingHorizontal: 4,
   },
   note: {
     marginTop: 8,
-    color: 'rgba(255,255,255,0.4)',
-    fontSize: 11.5,
+    color: colors.textMuted,
+    fontSize: 12.5,
     textAlign: 'center',
   },
-  vline: {
-    alignSelf: 'center',
-    width: StyleSheet.hairlineWidth,
-    height: '58%',
-    marginHorizontal: 22,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-  },
-  formWrap: { flex: 1 },
-  formFixed: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  formScroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 14 },
-  formInner: { width: '100%', maxWidth: 410 },
-});
+  formInner: { width: '100%', maxWidth: 420 },
+  });
+}
 
 // ─── Field: compact boxed input with a small icon ───────────────────────────
 interface FieldProps {
+  inputRef?: React.Ref<TextInput>;
+  autoComplete?: React.ComponentProps<typeof TextInput>['autoComplete'];
+  returnKeyType?: 'next' | 'go' | 'done';
+  onSubmitEditing?: () => void;
   label: string;
   value: string;
   onChangeText: (v: string) => void;
@@ -451,6 +374,10 @@ interface FieldProps {
 }
 
 export function Field({
+  inputRef,
+  autoComplete,
+  returnKeyType,
+  onSubmitEditing,
   label,
   value,
   onChangeText,
@@ -465,37 +392,44 @@ export function Field({
   tone,
 }: FieldProps) {
   const [focused, setFocused] = useState(false);
+  const colors = useThemeStore((state) => state.colors);
+  const fieldStyles = React.useMemo(() => createFieldStyles(colors), [colors]);
   const border =
     tone === 'ok'
-      ? 'rgba(111,175,138,0.5)'
+      ? colors.successBorder
       : tone === 'bad'
-      ? 'rgba(224,112,112,0.5)'
+      ? colors.dangerBorder
       : focused
-      ? AUTH.gold
-      : 'rgba(255,255,255,0.08)';
+      ? colors.accent
+      : colors.border;
 
   return (
-    <View style={field.wrap}>
-      <View style={field.labelRow}>
-        <Text style={[field.label, focused && { color: AUTH.gold }]}>{label}</Text>
+    <View style={fieldStyles.wrap}>
+      <View style={fieldStyles.labelRow}>
+        <Text style={[fieldStyles.label, focused && { color: colors.accent }]}>{label}</Text>
         {trailing ? (
-          <Text numberOfLines={1} style={[field.trailing, { color: trailing.color }]}>{trailing.text}</Text>
+          <Text numberOfLines={1} style={[fieldStyles.trailing, { color: trailing.color }]}>{trailing.text}</Text>
         ) : null}
       </View>
-      <View style={[field.inputRow, { borderColor: border }]}>
-        {icon ? <Ionicons name={icon} size={13} color="rgba(255,255,255,0.28)" style={field.icon} /> : null}
+      <View style={[fieldStyles.inputRow, { borderColor: border }]}>
+        {icon ? <Ionicons name={icon} size={17} color={colors.textMuted} style={fieldStyles.icon} /> : null}
         <TextInput
-          style={field.input}
+          ref={inputRef}
+          autoComplete={autoComplete}
+          returnKeyType={returnKeyType}
+          onSubmitEditing={onSubmitEditing}
+          submitBehavior={returnKeyType === 'next' ? 'submit' : 'blurAndSubmit'}
+          style={fieldStyles.input}
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor="rgba(255,255,255,0.2)"
+          placeholderTextColor={colors.textFaint}
           secureTextEntry={secure}
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
           autoCorrect={false}
           editable={editable}
-          selectionColor={AUTH.gold}
+          selectionColor={colors.accent}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           accessibilityLabel={label}
@@ -506,26 +440,29 @@ export function Field({
   );
 }
 
-const field = StyleSheet.create({
-  wrap: { marginBottom: 8 },
-  labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 },
-  label: { color: 'rgba(255,255,255,0.35)', fontSize: 9, fontWeight: '700', letterSpacing: 0.9 },
-  trailing: { fontSize: 9, fontWeight: '700', letterSpacing: 0.4, flexShrink: 1 },
+function createFieldStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+  wrap: { marginBottom: 14 },
+  labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 },
+  label: { color: colors.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 0.9 },
+  trailing: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4, flexShrink: 1 },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 36,
-    paddingHorizontal: 10,
-    borderRadius: 8,
+    height: 50,
+    paddingHorizontal: 14,
+    borderRadius: 12,
     borderWidth: 1,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: colors.surface,
   },
-  icon: { marginRight: 7 },
-  input: { flex: 1, minWidth: 0, color: AUTH.text, fontSize: 12.5, paddingVertical: 0, paddingHorizontal: 0 },
-});
+  icon: { marginRight: 10 },
+  input: { flex: 1, minWidth: 0, color: colors.text, fontSize: 15, paddingVertical: 0, paddingHorizontal: 0 },
+  });
+}
 
 /** The eye button that sits on the right of a password Field. */
 export function EyeToggle({ shown, onPress }: { shown: boolean; onPress: () => void }) {
+  const colors = useThemeStore((state) => state.colors);
   return (
     <Pressable
       onPress={onPress}
@@ -534,22 +471,14 @@ export function EyeToggle({ shown, onPress }: { shown: boolean; onPress: () => v
       accessibilityRole="button"
       accessibilityLabel={shown ? 'Hide password' : 'Show password'}
     >
-      <Ionicons name={shown ? 'eye-off-outline' : 'eye-outline'} size={14} color="rgba(255,255,255,0.35)" />
+      <Ionicons name={shown ? 'eye-off-outline' : 'eye-outline'} size={19} color={colors.textMuted} />
     </Pressable>
   );
 }
 
-/** Two fields side by side in landscape, stacked in portrait. */
+/** Groups related fields. Stacked in portrait. */
 export function FieldRow({ children }: { children: ReactNode }) {
-  const { width, height } = useWindowDimensions();
-  const wide = width > height;
-  return (
-    <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 12 : 0 }}>
-      {React.Children.map(children, (child) => (
-        <View style={wide ? { flex: 1, minWidth: 0 } : undefined}>{child}</View>
-      ))}
-    </View>
-  );
+  return <View>{children}</View>;
 }
 
 // ─── Button + footer ────────────────────────────────────────────────────────
@@ -567,50 +496,58 @@ export function PrimaryButton({
   onPress: () => void;
 }) {
   const off = disabled || loading;
+  const colors = useThemeStore((state) => state.colors);
+  const buttonStyles = React.useMemo(() => createButtonStyles(colors), [colors]);
   return (
     <Pressable
       onPress={onPress}
       disabled={off}
       accessibilityRole="button"
       accessibilityLabel={loading ? loadingLabel : label}
-      style={({ pressed }) => [btn.base, off && btn.off, pressed && { opacity: 0.9, transform: [{ scale: 0.985 }] }]}
+      style={({ pressed }) => [buttonStyles.base, off && buttonStyles.off, pressed && { opacity: 0.9, transform: [{ scale: 0.985 }] }]}
     >
-      <Text style={btn.text}>{loading ? loadingLabel : label}</Text>
+      <Text style={buttonStyles.text}>{loading ? loadingLabel : label}</Text>
       {loading ? (
-        <ActivityIndicator size="small" color={AUTH.ink} style={{ marginLeft: 8 }} />
+        <ActivityIndicator size="small" color={colors.background} style={{ marginLeft: 8 }} />
       ) : (
-        <Ionicons name="arrow-forward" size={13} color={AUTH.ink} style={{ marginLeft: 8 }} />
+        <Ionicons name="arrow-forward" size={17} color={colors.background} style={{ marginLeft: 8 }} />
       )}
     </Pressable>
   );
 }
 
-const btn = StyleSheet.create({
+function createButtonStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   base: {
-    height: 36,
+    height: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
-    backgroundColor: AUTH.gold,
+    borderRadius: 12,
+    backgroundColor: colors.accent,
   },
   off: { opacity: 0.42 },
-  text: { color: AUTH.ink, fontSize: 12.5, fontWeight: '700', letterSpacing: 0.2 },
-});
+  text: { color: colors.background, fontSize: 15.5, fontWeight: '700', letterSpacing: 0.2 },
+  });
+}
 
 export function FooterLink({ muted, link, onPress }: { muted: string; link: string; onPress: () => void }) {
+  const colors = useThemeStore((state) => state.colors);
+  const footerStyles = React.useMemo(() => createFooterStyles(colors), [colors]);
   return (
-    <View style={foot.row}>
-      <Text style={foot.muted}>{muted}</Text>
-      <Pressable onPress={onPress} hitSlop={8} accessibilityRole="link">
-        <Text style={foot.link}>{link}</Text>
+    <View style={footerStyles.row}>
+      <Text style={footerStyles.muted}>{muted}</Text>
+      <Pressable onPress={onPress} hitSlop={14} accessibilityRole="link">
+        <Text style={footerStyles.link}>{link}</Text>
       </Pressable>
     </View>
   );
 }
 
-const foot = StyleSheet.create({
-  row: { flexDirection: 'row', justifyContent: 'center', gap: 5, marginTop: 10 },
-  muted: { color: 'rgba(255,255,255,0.35)', fontSize: 11.5 },
-  link: { color: AUTH.gold, fontSize: 11.5, fontWeight: '700' },
-});
+function createFooterStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
+  row: { flexDirection: 'row', justifyContent: 'center', gap: 5, marginTop: 18 },
+  muted: { color: colors.textMuted, fontSize: 13.5 },
+  link: { color: colors.accent, fontSize: 13.5, fontWeight: '700' },
+  });
+}

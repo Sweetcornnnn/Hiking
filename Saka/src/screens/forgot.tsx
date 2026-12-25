@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Modal,
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -16,7 +17,6 @@ import OfflineActionModal from '../components/OfflineActionModal';
 import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../components/ModalScrim';
 import { isConnectionError } from '../services/offlineStatusService';
 import {
-  AUTH,
   AuthShell,
   EyeToggle,
   Field,
@@ -26,10 +26,13 @@ import {
   SERIF,
   type ToastConfig,
 } from '../components/auth/AuthKit';
+import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
+  const colors = useThemeStore((state) => state.colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const params = useLocalSearchParams<{ reset?: string }>();
   const { resetPassword } = useAuthStore();
   const [mode, setMode] = useState<'request' | 'reset'>(
@@ -42,7 +45,9 @@ export default function ForgotPasswordScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [offlineAction, setOfflineAction] = useState<'request' | 'update' | null>(null);
   const [toast, setToast] = useState<ToastConfig | null>(null);
+  const [isUpdated, setIsUpdated] = useState(false);
   const [showResetLinkModal, setShowResetLinkModal] = useState(false);
+  const confirmRef = useRef<TextInput>(null);
   const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showToast = useCallback((type: ToastConfig['type'], title: string, message: string) => {
     setToast({ type, title, message });
@@ -163,6 +168,7 @@ export default function ForgotPasswordScreen() {
 
       await supabase.auth.signOut();
       setOfflineAction(null);
+      setIsUpdated(true);
       showSuccessToast(
         'Password updated',
         'You can now sign in with your new password.',
@@ -184,6 +190,7 @@ export default function ForgotPasswordScreen() {
   };
 
   const passwordsMatch = password === confirmPassword && password.length > 0;
+  const confirmIsWrong = confirmPassword.length > 0 && !password.startsWith(confirmPassword);
   const isReset = mode === 'reset';
 
   return (
@@ -212,6 +219,9 @@ export default function ForgotPasswordScreen() {
           <>
             <Field
               label="EMAIL"
+              autoComplete="email"
+              returnKeyType="go"
+              onSubmitEditing={() => { if (!isLoading) void handleRequestReset(); }}
               icon="mail-outline"
               value={email}
               onChangeText={setEmail}
@@ -234,6 +244,9 @@ export default function ForgotPasswordScreen() {
             <FieldRow>
               <Field
                 label="NEW PASSWORD"
+                autoComplete="new-password"
+                returnKeyType="next"
+                onSubmitEditing={() => confirmRef.current?.focus()}
                 icon="lock-closed-outline"
                 value={password}
                 onChangeText={setPassword}
@@ -244,16 +257,20 @@ export default function ForgotPasswordScreen() {
               />
               <Field
                 label="CONFIRM PASSWORD"
+                inputRef={confirmRef}
+                autoComplete="new-password"
+                returnKeyType="go"
+                onSubmitEditing={() => { if (!isLoading && !isUpdated) void handleUpdatePassword(); }}
                 icon="lock-closed-outline"
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
                 placeholder="Re-enter password"
                 secure={!showPassword}
                 editable={!isLoading}
-                tone={confirmPassword.length > 0 ? (passwordsMatch ? 'ok' : 'bad') : undefined}
+                tone={passwordsMatch ? 'ok' : confirmIsWrong ? 'bad' : undefined}
                 trailing={
-                  confirmPassword.length > 0
-                    ? { text: passwordsMatch ? '✓ Match' : '✗ No match', color: passwordsMatch ? AUTH.green : AUTH.red }
+                  passwordsMatch || confirmIsWrong
+                    ? { text: passwordsMatch ? '✓ Match' : '✗ No match', color: passwordsMatch ? colors.success : colors.danger }
                     : undefined
                 }
               />
@@ -263,7 +280,7 @@ export default function ForgotPasswordScreen() {
               label="Update Password"
               loadingLabel="Updating…"
               loading={isLoading}
-              disabled={!password || !confirmPassword}
+              disabled={isUpdated || !password || !confirmPassword}
               onPress={handleUpdatePassword}
             />
           </>
@@ -274,14 +291,17 @@ export default function ForgotPasswordScreen() {
         {...FULLSCREEN_MODAL_PROPS}
         visible={showResetLinkModal}
         animationType="fade"
-        onRequestClose={() => setShowResetLinkModal(false)}
+        onRequestClose={() => {
+          setShowResetLinkModal(false);
+          router.replace('/Login');
+        }}
       >
         <View style={styles.overlay}>
           <ModalScrim color="rgba(4,8,13,0.72)" />
           <View style={[styles.successCard, { width: Math.min(width - 48, 340) }]}>
             <View style={styles.successRing}>
               <View style={styles.successCircle}>
-                <Ionicons name="checkmark" size={26} color={AUTH.green} />
+                <Ionicons name="checkmark" size={26} color={colors.success} />
               </View>
             </View>
             <Text style={styles.successTitle} accessibilityRole="header">
@@ -323,7 +343,8 @@ export default function ForgotPasswordScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppThemeColors) {
+  return StyleSheet.create({
   overlay: {
     flex: 1,
     alignItems: 'center',
@@ -336,9 +357,9 @@ const styles = StyleSheet.create({
     paddingBottom: 22,
     paddingHorizontal: 22,
     borderRadius: 24,
-    backgroundColor: AUTH.ink,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 14 },
     shadowOpacity: 0.5,
@@ -349,9 +370,9 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: 'rgba(111,175,138,0.08)',
+    backgroundColor: colors.successSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(111,175,138,0.24)',
+    borderColor: colors.successBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -359,15 +380,15 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: 'rgba(111,175,138,0.14)',
+    backgroundColor: colors.successSubtle,
     borderWidth: 1.5,
-    borderColor: 'rgba(111,175,138,0.45)',
+    borderColor: colors.successBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   successTitle: {
     marginTop: 16,
-    color: '#FFFFFF',
+    color: colors.text,
     fontFamily: SERIF,
     fontSize: 24,
     lineHeight: 30,
@@ -376,7 +397,7 @@ const styles = StyleSheet.create({
   },
   successMessage: {
     marginTop: 6,
-    color: 'rgba(255,255,255,0.62)',
+    color: colors.textSecondary,
     fontSize: 14.5,
     lineHeight: 21,
     textAlign: 'center',
@@ -386,9 +407,10 @@ const styles = StyleSheet.create({
     height: 50,
     marginTop: 20,
     borderRadius: 25,
-    backgroundColor: AUTH.gold,
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  successButtonText: { color: AUTH.ink, fontSize: 15.5, fontWeight: '800' },
-});
+  successButtonText: { color: colors.background, fontSize: 15.5, fontWeight: '800' },
+  });
+}

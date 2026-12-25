@@ -1,12 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuthStore } from '../store/authStore';
 import { getAuthErrorMessage } from '../utils/authErrorMessage';
+import IntroCover from '../components/auth/IntroCover';
+import CreditsButton from '../components/auth/CreditsButton';
 import OfflineActionModal from '../components/OfflineActionModal';
 import { isConnectionError } from '../services/offlineStatusService';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
-  AUTH,
   AuthShell,
   EyeToggle,
   Field,
@@ -14,6 +15,7 @@ import {
   PrimaryButton,
   type ToastConfig,
 } from '../components/auth/AuthKit';
+import { useThemeStore } from '../theme/appTheme';
 
 // ─── Secret admin tap pattern ───────────────────────────────────────────────
 // The logo is split into a 3 x 3 grid. Tap these cells, in order, to switch
@@ -40,9 +42,13 @@ const LOGO_GRID = { x0: 0.2, x1: 0.8, y0: 0.05, y1: 0.95, show: SECRET_DEBUG };
 
 export default function LoginScreen() {
   const router = useRouter();
+  const colors = useThemeStore((state) => state.colors);
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const passwordRef = useRef<TextInput>(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const secretStep = useRef(0);
   const secretTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isAdminLogin, setIsAdminLogin] = useState(false);
@@ -56,6 +62,15 @@ export default function LoginScreen() {
     return () => {
       resetLoading();
       if (secretTimer.current) clearTimeout(secretTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
     };
   }, []);
 
@@ -126,7 +141,7 @@ export default function LoginScreen() {
     }
 
     try {
-      const res = await signIn(email, password);
+      const res = await signIn(email.trim(), password);
 
       if (res.error) {
         if (isConnectionError(res.error)) {
@@ -212,7 +227,9 @@ export default function LoginScreen() {
         toast={toast}
         onHideToast={() => setToast(null)}
         footer={
-          isAdminLogin ? null : (
+          isAdminLogin ? (
+            <FooterLink muted="Not an admin?" link="Hiker sign in" onPress={() => toggleAdminMode(false)} />
+          ) : (
             <FooterLink muted="No account yet?" link="Create one" onPress={() => router.push('/Signup')} />
           )
         }
@@ -225,10 +242,19 @@ export default function LoginScreen() {
           placeholder={isAdminLogin ? 'admin@example.com' : 'you@example.com'}
           keyboardType="email-address"
           autoCapitalize="none"
+          autoComplete="email"
+          editable={!isLoading}
+          returnKeyType="next"
+          onSubmitEditing={() => passwordRef.current?.focus()}
         />
 
         <Field
           label="PASSWORD"
+          inputRef={passwordRef}
+          autoComplete="current-password"
+          editable={!isLoading}
+          returnKeyType="go"
+          onSubmitEditing={() => void handleLogin()}
           icon="lock-closed-outline"
           value={password}
           onChangeText={setPassword}
@@ -240,11 +266,11 @@ export default function LoginScreen() {
         {!isAdminLogin ? (
           <Pressable
             onPress={() => router.push('/Forgot')}
-            hitSlop={8}
+            hitSlop={14}
             style={styles.forgot}
             accessibilityRole="link"
           >
-            <Text style={styles.forgotText}>Forgot password?</Text>
+            <Text style={[styles.forgotText, { color: colors.accent }]}>Forgot password?</Text>
           </Pressable>
         ) : null}
 
@@ -255,6 +281,12 @@ export default function LoginScreen() {
           onPress={handleLogin}
         />
       </AuthShell>
+
+      {/* hidden while typing so the plane never covers the form */}
+      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, keyboardOpen && { display: 'none' }]}>
+        <CreditsButton />
+      </View>
+      {from === 'intro' ? <IntroCover /> : null}
 
       <OfflineActionModal
         visible={offlineModalVisible}
@@ -268,6 +300,6 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  forgot: { alignSelf: 'flex-end', marginTop: -2, marginBottom: 10 },
-  forgotText: { color: AUTH.gold, fontSize: 11, fontWeight: '600' },
+  forgot: { alignSelf: 'flex-end', marginTop: -4, marginBottom: 18 },
+  forgotText: { fontSize: 13, fontWeight: '600' },
 });
