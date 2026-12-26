@@ -28,11 +28,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fetchViewpointDetail } from '../services/viewpointService';
 import OfflineStatusIndicator from '../components/OfflineStatusIndicator';
 import SakagramSection from '../components/sakagram/SakagramSection';
-import ProfileCard from '../components/chat/ProfileCard';
 import { FULLSCREEN_MODAL_PROPS, ModalScrim } from '../components/ModalScrim';
 import LoadingScreen from './Loading';
 import { useTutorial, TutorialHelpButton } from '../components/TutorialModal';
 import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
+import { useAuthStore } from '../store/authStore';
 
 // ── ProfileCard design tokens ─────────────────────────────────────────────
 export const PC = {
@@ -372,7 +372,29 @@ export default function ViewpointScreen() {
   const [activeImageReady, setActiveImageReady] = React.useState(false);
   const [imageModalVisible, setImageModalVisible] = React.useState(false);
   const [modalMedia, setModalMedia] = React.useState<MediaItem | null>(null);
-  const [profileUserId, setProfileUserId] = React.useState<string | null>(null);
+  const scrollY = React.useRef(new Animated.Value(0)).current;
+  const [introHeadHeight, setIntroHeadHeight] = React.useState(0);
+  const [stickyVisible, setStickyVisible] = React.useState(false);
+  const currentUserId = useAuthStore((state) => state.user?.id ?? null);
+  const sakagramY = React.useRef(Number.MAX_SAFE_INTEGER);
+  const [viewH, setViewH] = React.useState(0);
+  const [inSakagram, setInSakagram] = React.useState(false);
+  const stickyProgress = React.useRef(new Animated.Value(0)).current;
+  const addPhotoProgress = React.useRef(new Animated.Value(0)).current;
+  React.useEffect(() => {
+    Animated.timing(stickyProgress, {
+      toValue: stickyVisible ? 1 : 0,
+      duration: 220,
+      useNativeDriver: true,
+    }).start();
+  }, [stickyProgress, stickyVisible]);
+  React.useEffect(() => {
+    Animated.timing(addPhotoProgress, {
+      toValue: inSakagram ? 1 : 0,
+      duration: 260,
+      useNativeDriver: false,
+    }).start();
+  }, [addPhotoProgress, inSakagram]);
   // Hook sits above the early returns; waits until the loading screen is gone
   const tutorial = useTutorial('viewpoint', { ready: loadingScreenComplete && !!data });
 
@@ -466,11 +488,32 @@ export default function ViewpointScreen() {
     <View style={styles.container}>
       <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
 
-      <ScrollView
+      <Animated.ScrollView
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+          useNativeDriver: true,
+          listener: (e: any) => {
+            const y = e.nativeEvent.contentOffset.y;
+            const shouldShowSticky = introHeadHeight > 0 && y >= introHeadHeight;
+            if (shouldShowSticky !== stickyVisible) setStickyVisible(shouldShowSticky);
+            const shouldShowAddPhoto = sakagramY.current > 0 && y + viewH * 0.58 >= sakagramY.current;
+            if (shouldShowAddPhoto !== inSakagram) setInSakagram(shouldShowAddPhoto);
+          },
+        })}
+        scrollEventThrottle={16}
+        onLayout={(e: any) => setViewH(e.nativeEvent.layout.height)}
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={{ paddingBottom: 64 + Math.max(insets.bottom, 10) + 12 }}
         showsVerticalScrollIndicator={false}
       >
+      <View
+        style={[styles.introHead, { paddingTop: insets.top }]}
+        onLayout={(e) => setIntroHeadHeight(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}
+      >
+        <Text style={styles.introEyebrow}>You are exploring</Text>
+        <Text style={styles.introTitle} numberOfLines={2}>
+          {mountainName || data.mountainName || data.mountain?.name || 'Mountain'}
+        </Text>
+      </View>
       <View style={styles.heroMediaContainer}>
             <VerticalMediaCarousel
               horizontal
@@ -481,110 +524,164 @@ export default function ViewpointScreen() {
               onPressImage={openMediaModal}
               onActiveImageReady={markActiveImageReady}
             />
-            <TouchableOpacity
-              onPress={() => router.back()}
-              style={[styles.mapBackBtn, { top: 22 }]}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              hitSlop={8}
-            >
-              <Ionicons name="chevron-back" size={20} color={colors.text} />
-            </TouchableOpacity>
-            <TutorialHelpButton onPress={tutorial.open} style={[styles.tutorialBtn, { top: 29 }]} />
-            <View style={[styles.offlineSlot, { top: 22 }]}>
-              <OfflineStatusIndicator />
-            </View>
       </View>
 
-            <View style={styles.headerCard}>
-              <Text style={styles.titleText}>{data.name}</Text>
+            <View style={styles.trHead}>
+              {Number(viewpointNumber) > 0 && (
+                <View style={styles.trBadge}>
+                  <Ionicons name="trail-sign" size={13} color={colors.background} />
+                  <Text style={styles.trBadgeText}>Waypoint {viewpointNumber}</Text>
+                </View>
+              )}
+              <Text style={styles.trTitle}>{data.name}</Text>
               <Text style={styles.subtitleText}>{data.subtitle}</Text>
-
-              <View style={styles.statsGridInline}>
-                <StatChip icon="walk-outline" label="Distance" value={data.distanceFromStart} />
-                <StatChip icon="trending-up-outline" label="Elevation" value={data.elevation ?? '—'} />
-                <StatChip icon="sunny-outline" label="Best time" value={data.bestTime.split(' ')[0]} />
+              <View style={styles.trSign}>
+                <StatChip icon="footsteps" label="Distance" value={data.distanceFromStart} />
+                <StatChip icon="trending-up" label="Elevation" value={data.elevation ?? '—'} />
+                <StatChip icon="sunny" label="Best time" value={data.bestTime.split(' ')[0]} />
               </View>
+              <Text style={styles.trStory}>{data.description}</Text>
             </View>
 
-            <View style={styles.panel}>
-              <View style={styles.panelHeader}>
-                <View style={styles.panelAccent} />
-                <Text style={styles.panelTitle}>About this Stop</Text>
-              </View>
-              <Text style={styles.description}>{data.description}</Text>
-            </View>
-
-            <View style={styles.panel}>
-              <View style={styles.panelHeader}>
-                <View style={styles.panelAccent} />
-                <Text style={styles.panelTitle}>What to Expect</Text>
-              </View>
-              <View style={styles.featuresList}>
-                {data.features.map((f: any, i: number) => (
-                  <View
-                    key={i}
-                    style={[
-                      styles.featureRow,
-                      i === data.features.length - 1 && !data.trailNotes?.length && styles.featureRowLast,
-                    ]}
-                  >
-                    <View style={styles.featureIcon}>
-                      <Ionicons
-                        name={f.icon as any}
-                        size={12}
-                        color={f.safe ? colors.success : colors.danger}
-                      />
+            <TrailBreak />
+            <View style={styles.trSection}>
+              <Text style={styles.trHeading}>On the trail</Text>
+              {data.features.map((f: any, i: number) => (
+                <View key={i} style={styles.trStep}>
+                  <View style={styles.trRail}>
+                    <View style={[styles.trMarker, { backgroundColor: f.safe ? colors.success : colors.danger }]}>
+                      <Ionicons name={f.icon as any} size={14} color={colors.background} />
                     </View>
-                    <Text style={[styles.featureText, !f.safe && { color: colors.danger }]}>
-                      {f.text}
-                    </Text>
+                    {i < data.features.length - 1 && <View style={styles.trPath} />}
                   </View>
-                ))}
-              </View>
-
-              {data.trailNotes && data.trailNotes.length > 0 && (
-                <>
-                  <View style={styles.innerDivider} />
-                  <View style={styles.panelHeader}>
-                    <View style={styles.panelAccent} />
-                    <Text style={styles.panelTitle}>Trail Notes</Text>
+                  <Text style={[styles.trStepText, !f.safe && { color: colors.danger }]}>{f.text}</Text>
+                </View>
+              ))}
+              {!!data.trailNotes?.length && (
+                <View style={styles.trTip}>
+                  <View style={styles.trTipHead}>
+                    <Ionicons name="bonfire" size={18} color={colors.accent} />
+                    <Text style={styles.trTipTitle}>Campfire tips</Text>
                   </View>
                   {data.trailNotes.map((note: string, i: number) => (
-                    <View key={i} style={styles.noteRow}>
-                      <Ionicons name="chevron-forward-outline" size={11} color={colors.accent} style={{ marginTop: 2 }} />
-                      <Text style={styles.noteText}>{note}</Text>
-                    </View>
+                    <Text key={i} style={styles.trTipText}>{note}</Text>
                   ))}
-                </>
+                </View>
               )}
             </View>
-
+            <View onLayout={(e) => { sakagramY.current = e.nativeEvent.layout.y; }}>
             <SakagramSection
               viewpointId={data.id}
               viewpointName={data.name}
               mountainName={mountainName}
               mountainId={data.mountainId || mountainId}
-              onPressAuthor={setProfileUserId}
-              fullWidth
+              onPressAuthor={(userId) => router.push({ pathname: '/chat/UserProfile', params: { userId } } as any)}
             />
-      </ScrollView>
+            </View>
+      </Animated.ScrollView>
 
-      <View style={[styles.actionsRow, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <TouchableOpacity style={styles.secondaryBtn} onPress={() => router.back()} activeOpacity={0.85}>
-          <Ionicons name="map-outline" size={16} color={colors.textSecondary} />
-          <Text style={styles.secondaryBtnText}>Back to Map</Text>
-        </TouchableOpacity>
+      {/* Sticky header */}
+      <Animated.View
+        pointerEvents={stickyVisible ? 'none' : 'none'}
+        style={[styles.stickyHead, {
+          paddingTop: insets.top + 8,
+          opacity: stickyProgress,
+          transform: [{
+            translateY: stickyProgress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [-18, 0],
+            }),
+          }],
+        }]}
+      >
+          <View style={styles.stickyText}>
+            <Text style={styles.stickyEyebrow} numberOfLines={1}>
+              {data.name}{Number(viewpointNumber) > 0 ? ` · Waypoint ${viewpointNumber}` : ''}
+            </Text>
+            <View style={styles.stickyTitleRow}>
+              <Ionicons name="flag" size={14} color={colors.accent} />
+              <Text style={styles.stickyTitle} numberOfLines={1}>
+                {mountainName || data.mountainName || data.mountain?.name || 'Mountain'}
+              </Text>
+            </View>
+            <View style={styles.stickyInfoRow}>
+              <Text style={styles.stickyInfo} numberOfLines={1}>{data.distanceFromStart}</Text>
+              <Text style={styles.stickyInfo} numberOfLines={1}>{data.elevation ?? '—'}</Text>
+              <Text style={styles.stickyInfo} numberOfLines={1}>{data.difficulty ?? 'Moderate'}</Text>
+            </View>
+          </View>
+        <View style={styles.walkTrack} />
+      </Animated.View>
+      <View style={[styles.headHelp, { top: insets.top + 20 }]}>
+        <TutorialHelpButton onPress={tutorial.open} />
+      </View>
+      <View style={[styles.offlineSlot, { top: insets.top + 14 }]}>
+        <OfflineStatusIndicator />
+      </View>
+
+      <View
+        style={[
+          styles.actionsRow,
+          {
+            bottom: Math.max(insets.bottom, 10),
+          },
+        ]}
+      >
         <TouchableOpacity
-          style={styles.primaryBtn}
+          style={styles.mapFooterBtn}
+          onPress={() => router.back()}
+          activeOpacity={0.85}
+          accessibilityLabel="Back to map"
+          accessibilityRole="button"
+        >
+          <Ionicons name="map-outline" size={21} color={colors.textSecondary} />
+        </TouchableOpacity>
+        <Animated.View
+          style={[
+            styles.addPhotoFooterSlot,
+            {
+              width: addPhotoProgress.interpolate({ inputRange: [0, 1], outputRange: [0, 58] }),
+              opacity: addPhotoProgress,
+              transform: [{ scale: addPhotoProgress.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }) }],
+            },
+          ]}
+        >
+          <TouchableOpacity
+            style={styles.addPhotoFooterBtn}
+            onPress={() => {
+              if (!currentUserId) {
+                router.replace('/Login');
+                return;
+              }
+              const id = data.mountainId || mountainId;
+              router.push({
+                pathname: '/journal',
+                params: { viewpointId: data.id, ...(id ? { mountainId: id } : {}), newEntry: '1', fromSakagram: '1' },
+              });
+            }}
+            activeOpacity={0.85}
+            accessibilityLabel="Add photo"
+            accessibilityRole="button"
+          >
+            <View style={styles.cameraWithPlus}>
+              <Ionicons name="camera-outline" size={21} color={colors.background} />
+              <View style={styles.cameraPlusBadge}>
+                <Ionicons name="add" size={10} color={colors.accent} />
+              </View>
+            </View>
+          </TouchableOpacity>
+        </Animated.View>
+        <TouchableOpacity
+          style={styles.scheduleFooterBtn}
           onPress={() => {
             if (!mountainId) return;
             router.push({ pathname: '/Calendar', params: { mountainId } });
           }}
           activeOpacity={0.85}
+          accessibilityLabel="Schedule hike"
+          accessibilityRole="button"
         >
-          <Ionicons name="calendar-outline" size={16} color={colors.background} />
-          <Text style={styles.primaryBtnText}>Schedule Hike</Text>
+          <Ionicons name="calendar-outline" size={21} color={colors.accent} />
         </TouchableOpacity>
       </View>
 
@@ -626,19 +723,6 @@ export default function ViewpointScreen() {
       </Modal>
 
       {tutorial.element}
-      <ProfileCard
-        userId={profileUserId}
-        visible={profileUserId !== null}
-        onClose={() => setProfileUserId(null)}
-        onMessagePress={(id) => {
-          setProfileUserId(null);
-          router.push({
-            pathname: '/chat/Conversation',
-            params: { userId: id },
-          } as any);
-        }}
-      />
-
       {!loadingScreenComplete && (
         <View style={[StyleSheet.absoluteFill, { zIndex: 1000, elevation: 1000 }]}>
           <LoadingScreen
@@ -868,6 +952,81 @@ function MediaCard({
   );
 }
 
+const HIKER_SCALE = 0.75;
+
+/** Little backpacker: strides while the page scrolls, sits when it stops. */
+function TrailHiker({ walking, facingBack }: { walking: boolean; facingBack: boolean }) {
+  const colors = useThemeStore((state) => state.colors);
+  const step = React.useRef(new Animated.Value(0)).current;
+
+  React.useEffect(() => {
+    if (!walking) return;
+    const stride = Animated.loop(Animated.sequence([
+      Animated.timing(step, { toValue: 1, duration: 180, useNativeDriver: true }),
+      Animated.timing(step, { toValue: 0, duration: 180, useNativeDriver: true }),
+    ]));
+    stride.start();
+    return () => stride.stop();
+  }, [walking, step]);
+
+  const swing = (from: string, to: string) => ({
+    transform: [{ rotate: step.interpolate({ inputRange: [0, 1], outputRange: [from, to] }) }],
+  });
+  const part = (left: number, top: number, width: number, height: number, color: string = colors.text) =>
+    ({ position: 'absolute' as const, left, top, width, height, borderRadius: Math.min(width, height) / 2, backgroundColor: color });
+  // A limb pivots at the middle of its box, so it is drawn in the lower half
+  const limb = (left: number, pivotY: number, length: number, from: string, to: string) => (
+    <Animated.View style={[{ position: 'absolute', left, top: pivotY - length, width: 2, height: length * 2 }, swing(from, to)]}>
+      <View style={part(0, length, 2, length)} />
+    </Animated.View>
+  );
+
+  return (
+    <View style={{
+      width: 22,
+      height: 27,
+      // Shrinking works from the centre, so shift down to stay on the line
+      transform: [{ translateY: (27 * (1 - HIKER_SCALE)) / 2 }, { scaleX: facingBack ? -HIKER_SCALE : HIKER_SCALE }, { scaleY: HIKER_SCALE }],
+    }}>
+      {walking && limb(10, 17, 10, '32deg', '-32deg')}
+      <View style={{ position: 'absolute', width: 22, height: 27, transform: [{ translateY: walking ? 0 : 8 }] }}>
+        <View style={part(10, 2, 6, 6)} />
+        <View style={part(9, 1, 9, 2, colors.accent)} />
+        <View style={part(11, 8, 4, 11)} />
+        <View style={[part(6, 8, 5, 9, colors.accent), { borderRadius: 2 }]} />
+      </View>
+      {walking ? (
+        <>
+          {limb(12, 17, 10, '-32deg', '32deg')}
+          {limb(13, 11, 7, '25deg', '-45deg')}
+        </>
+      ) : (
+        <>
+          <View style={part(12, 25, 10, 2)} />
+          <View style={part(20, 22, 2, 5)} />
+          <View style={part(14, 20, 5, 2)} />
+        </>
+      )}
+    </View>
+  );
+}
+
+/** Dashed footpath with a flag at the end, used between sections. */
+function TrailBreak() {
+  const colors = useThemeStore((state) => state.colors);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 20, marginTop: 24 }}>
+      {Array.from({ length: 14 }, (_, i) => (
+        <View
+          key={i}
+          style={{ flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.accent, opacity: 0.2 + i * 0.05, transform: [{ translateY: i % 4 < 2 ? -3 : 3 }] }}
+        />
+      ))}
+      <Ionicons name="flag" size={16} color={colors.accent} />
+    </View>
+  );
+}
+
 function StatChip({ icon, label, value }: StatChipProps) {
   const colors = useThemeStore((state) => state.colors);
   const styles = React.useMemo(() => createStyles(colors), [colors]);
@@ -883,6 +1042,36 @@ function StatChip({ icon, label, value }: StatChipProps) {
 // ── Styles ────────────────────────────────────────────────────────────────
 function createStyles(colors: AppThemeColors) {
   return StyleSheet.create({
+    introHead: { paddingHorizontal: 20, paddingBottom: 0, paddingRight: 110 },
+    introEyebrow: { color: colors.accent, fontSize: 13, fontStyle: 'italic' },
+    introTitle: { color: colors.text, fontSize: 28, lineHeight: 33, fontWeight: '900' },
+    stickyHead: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, backgroundColor: colors.surface, borderBottomWidth: 0, borderColor: 'transparent' },
+    stickyText: { paddingHorizontal: 20, paddingRight: 110 },
+    stickyEyebrow: { color: colors.accent, fontSize: 11, fontWeight: '700' },
+    stickyTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 1, paddingRight: 24 },
+    stickyTitle: { color: colors.text, fontSize: 18, fontWeight: '900', flexShrink: 1 },
+    stickyInfoRow: { position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 2, paddingRight: 24 },
+    stickyInfo: { color: colors.textMuted, fontSize: 12 },
+    walkTrack: { marginHorizontal: 20, marginTop: 2, marginBottom: 3, height: 8, borderBottomWidth: 2, borderColor: colors.accentBorder },
+    walkFlag: { position: 'absolute', right: 0, top: -1 },
+    headHelp: { position: 'absolute', right: 20, zIndex: 11 },
+    trHead: { paddingHorizontal: 20, paddingTop: 16 },
+    trBadge: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: colors.accent, transform: [{ rotate: '-2deg' }] },
+    trBadgeText: { color: colors.background, fontSize: 12, fontWeight: '800' },
+    trTitle: { color: colors.text, fontSize: 30, lineHeight: 35, fontWeight: '900', marginTop: 10 },
+    trSign: { flexDirection: 'row', marginTop: 16, paddingVertical: 12, borderRadius: 16, borderWidth: 2, borderColor: colors.accentBorder, backgroundColor: colors.surface },
+    trStory: { color: colors.textSecondary, fontSize: 15, lineHeight: 23, marginTop: 16 },
+    trSection: { paddingHorizontal: 20, marginTop: 20 },
+    trHeading: { color: colors.text, fontSize: 20, fontWeight: '900', marginBottom: 14 },
+    trStep: { flexDirection: 'row', gap: 12 },
+    trRail: { alignItems: 'center' },
+    trMarker: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+    trPath: { flex: 1, minHeight: 14, width: 0, borderLeftWidth: 2, borderColor: colors.accentBorder, marginVertical: 3 },
+    trStepText: { flex: 1, color: colors.textSecondary, fontSize: 14, lineHeight: 20, paddingTop: 5, paddingBottom: 14 },
+    trTip: { marginTop: 6, padding: 16, gap: 8, borderRadius: 18, borderTopLeftRadius: 4, backgroundColor: colors.surfaceAlt },
+    trTipHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    trTipTitle: { color: colors.text, fontSize: 15, fontWeight: '800' },
+    trTipText: { color: colors.textSecondary, fontSize: 13, lineHeight: 20 },
   container: { flex: 1, backgroundColor: colors.background },
 
   errorContainer: {
@@ -903,16 +1092,25 @@ function createStyles(colors: AppThemeColors) {
   },
   errorBtnText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
 
-  mapBackBtn: {
-    position: 'absolute', left: 16, width: 36, height: 36, borderRadius: 18,
-    backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center',
+  viewpointHeader: {
+    height: 58,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  viewpointHeaderTitle: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
   // Sits beside the map button (32px, top 22), vertically centred on it
   tutorialBtn: { position: 'absolute', right: 20, backgroundColor: colors.surface },
   scroll: { flex: 1 },
-  scrollContent: { paddingBottom: 20 },
-  heroMediaContainer: { marginTop: 16 },
-  offlineSlot: { position: 'absolute', right: 52 },
+  heroMediaContainer: { marginTop: 8 },
+  offlineSlot: { position: 'absolute', zIndex: 11, right: 52 },
   emptyMediaState: {
     width: '100%', alignItems: 'center', justifyContent: 'center',
     gap: 8, paddingHorizontal: 10, backgroundColor: colors.surfaceAlt,
@@ -963,20 +1161,43 @@ function createStyles(colors: AppThemeColors) {
   featureIcon: { width: 20, alignItems: 'center', flexShrink: 0 },
   featureText: { fontSize: 13, color: colors.textSecondary, flex: 1, lineHeight: 18 },
   actionsRow: {
-    flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12,
-    borderTopWidth: 1, borderTopColor: colors.borderSubtle, backgroundColor: colors.background,
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.24,
+    shadowRadius: 14,
+    elevation: 10,
   },
-  primaryBtn: {
-    flex: 1.4, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: 7, borderRadius: PC.radiusBtn, backgroundColor: colors.accent,
+  mapFooterBtn: {
+    flex: 1, height: 40, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderSubtle,
+    borderRadius: PC.radiusBtn,
   },
-  primaryBtnText: { color: colors.background, fontSize: 14, fontWeight: '700' },
-  secondaryBtn: {
-    flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: 7, borderRadius: PC.radiusBtn, backgroundColor: colors.surfaceSubtle,
-    borderWidth: 1, borderColor: colors.borderSubtle,
+  scheduleFooterBtn: {
+    flex: 1, height: 40, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: colors.accent, borderRadius: PC.radiusBtn,
   },
-  secondaryBtnText: { color: colors.textSecondary, fontSize: 14, fontWeight: '600' },
+  addPhotoFooterSlot: { height: 40, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  addPhotoFooterBtn: {
+    width: 58, height: 40, alignItems: 'center', justifyContent: 'center',
+    borderRadius: PC.radiusBtn, backgroundColor: colors.accent,
+  },
+  cameraWithPlus: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
+  cameraPlusBadge: {
+    position: 'absolute', right: -2, bottom: -1, width: 13, height: 13,
+    borderRadius: 7, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.background, borderWidth: 1, borderColor: colors.accent,
+  },
   noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginBottom: 6 },
   noteText: { fontSize: 13, color: colors.textSecondary, flex: 1, lineHeight: 19 },
   imageModalBackdrop: {
