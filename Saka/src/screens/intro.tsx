@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { useAuthStore } from '../store/authStore';
 import { type AppThemeColors, useThemeStore } from '../theme/appTheme';
 
-const SUBTITLE = 'Peaks Around Aklan: First Steps';
+const SUBTITLE = 'Central Panay Range: First Steps';
 const QUOTE = '\u201CDon\u2019t look up at the mountain in awe.\nClimb it until the mountain looks up at you.\u201D';
 const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' });
 const LOGO_GOLD = '#E6A42A'; // same as SakaLogo.png
@@ -62,10 +62,11 @@ export default function IntroScreen() {
   const stamp = useRef(new Animated.Value(0)).current;
   const thud = useRef(new Animated.Value(0)).current;
   const solid = useRef(new Animated.Value(0)).current;
-  const diamond = useRef(new Animated.Value(0)).current;
+  const punch = useRef(new Animated.Value(0)).current;
   const lines = useRef(new Animated.Value(0)).current;
   const quote = useRef(new Animated.Value(0)).current;
   const words = useRef(new Animated.Value(0)).current;
+  const shake = useRef(new Animated.Value(0)).current;
   const screen = useRef(new Animated.Value(1)).current;
   const grow = useRef(new Animated.Value(1)).current;
 
@@ -83,7 +84,7 @@ export default function IntroScreen() {
         if (!mounted) return;
         if (reduce) {
           solid.setValue(1);
-          [words, diamond, lines, quote].forEach((v) => v.setValue(1));
+          [words, lines, quote].forEach((v) => v.setValue(1));
           anim = Animated.delay(1500);
         } else {
           anim = Animated.sequence([
@@ -94,9 +95,22 @@ export default function IntroScreen() {
             to(thud, 1, 70),
             to(thud, 0, 160),
             to(solid, 1, 200),
-            // 3. the words
-            Animated.parallel([to(diamond, 1, 450), to(lines, 1, 450), to(words, 1, 450), to(quote, 1, 450)]),
-            Animated.delay(3500),
+            // 3. the divider launches from the bottom edge, speeding up all the way
+            Animated.timing(lines, { toValue: 1, duration: 420, easing: Easing.in(Easing.poly(4)), useNativeDriver: true }),
+            // 4. hard landing: the line bursts wide and the screen jolts
+            Animated.parallel([
+              Animated.sequence([
+                Animated.timing(punch, { toValue: 1, duration: 60, useNativeDriver: true }),
+                Animated.spring(punch, { toValue: 0, stiffness: 600, damping: 11, mass: 0.6, useNativeDriver: true }),
+              ]),
+              Animated.sequence(
+                [-1, 1, -0.7, 0.45, -0.2, 0].map((toValue) =>
+                  Animated.timing(shake, { toValue, duration: 38, useNativeDriver: true })),
+              ),
+            ]),
+            // 5. the words were there all along; only their invisibility wears off
+            Animated.parallel([to(words, 1, 1100), to(quote, 1, 1100)]),
+            Animated.delay(2500),
           ]);
         }
         anim.start(({ finished: done }) => done && setFinished(true));
@@ -128,7 +142,20 @@ export default function IntroScreen() {
 
   return (
     <View style={styles.root}>
-      <Animated.View renderToHardwareTextureAndroid style={[styles.center, { opacity: screen, transform: [{ scale: grow }] }]}>
+      <Animated.View
+        renderToHardwareTextureAndroid
+        style={[
+          styles.center,
+          {
+            opacity: screen,
+            transform: [
+              { translateX: shake.interpolate({ inputRange: [-1, 1], outputRange: [-10, 10] }) },
+              { translateY: shake.interpolate({ inputRange: [-1, 1], outputRange: [6, -6] }) },
+              { scale: grow },
+            ],
+          },
+        ]}
+      >
         <Animated.View
           style={[box, { transform: [{ translateY: thud.interpolate({ inputRange: [0, 1], outputRange: [0, 5] }) }] }]}
           accessibilityRole="image"
@@ -188,25 +215,32 @@ export default function IntroScreen() {
         </Animated.View>
 
         <View style={styles.nameWrap}>
-          <View style={styles.dividerRow}>
-            <Animated.View
-              style={[styles.dividerLine, { opacity: lines, transform: [{ translateX: lines.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }, { scaleX: lines }] }]}
-            />
-            <Animated.View
-              style={[styles.dividerDiamond, { opacity: diamond, transform: [{ rotate: '45deg' }, { scale: diamond }] }]}
-            />
-            <Animated.View
-              style={[styles.dividerLine, { opacity: lines, transform: [{ translateX: lines.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) }, { scaleX: lines }] }]}
-            />
-          </View>
+          <Animated.View
+            style={[
+              styles.dividerRow,
+              {
+                // hidden until launch, then rises from below the screen
+                opacity: lines.interpolate({ inputRange: [0, 0.01], outputRange: [0, 1], extrapolate: 'clamp' }),
+                transform: [
+                  { translateY: lines.interpolate({ inputRange: [0, 1], outputRange: [height * 0.6, 0] }) },
+                  { translateY: punch.interpolate({ inputRange: [-1, 0, 1], outputRange: [-9, 0, 9] }) },
+                  { scaleX: punch.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.5, 1, 3.2] }) },
+                ],
+              },
+            ]}
+          >
+            <View style={styles.dividerLine} />
+            <View style={[styles.dividerDiamond, { transform: [{ rotate: '45deg' }] }]} />
+            <View style={styles.dividerLine} />
+          </Animated.View>
           <Animated.Text
-            style={[styles.appSub, { opacity: words, transform: [{ translateY: words.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}
+            style={[styles.appSub, { opacity: words }]}
           >
             {SUBTITLE}
           </Animated.Text>
         </View>
         <Animated.View
-          style={[styles.quoteWrap, { opacity: quote, transform: [{ translateY: quote.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}
+          style={[styles.quoteWrap, { opacity: quote }]}
         >
           <Text style={styles.quoteText}>{QUOTE}</Text>
         </Animated.View>
