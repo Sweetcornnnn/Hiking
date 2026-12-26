@@ -205,7 +205,7 @@ function createStyles(colors: AppThemeColors) {
     elevation: 12,
   },
   tile: {
-    width: 78,
+    width: 72,
     alignItems: 'center',
     gap: 5,
     paddingVertical: 8,

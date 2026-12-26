@@ -25,7 +25,6 @@ import type { ReactionType } from '../../utils/reactionTypes';
 import MessageActionSheet from '../../components/chat/MessageActionSheet';
 import ChatReportModal from '../../components/chat/ChatReportModal';
 import ReactionsList from '../../components/chat/ReactionsList';
-import ProfileCard from '../../components/chat/ProfileCard';
 import ChatPaneHeader, { ChatHeaderButton } from '../../components/chat/ChatPaneHeader';
 import MessageInput from '../../components/chat/MessageInput';
 import { ChatPanel, ChatDialog, MenuRow, PersonRow, ChatPanelButton } from '../../components/chat/ChatPanels';
@@ -345,7 +344,6 @@ export default function GroupChatScreen({
   const [leaving, setLeaving] = useState(false);
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
 
-  const [profileUserId, setProfileUserId] = useState<string | null>(null);
 
   const [editingMessage, setEditingMessage] = useState<Message | null>(null);
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
@@ -1183,7 +1181,7 @@ export default function GroupChatScreen({
       if (embedded && onClose) {
         onClose();
       } else {
-        router.replace('/chat/Chat' as any);
+        router.back();
       }
     } catch {
       setLeaving(false);
@@ -1353,7 +1351,7 @@ export default function GroupChatScreen({
                 senderAvatarUrl={senderAvatar}
                 avatarUri={senderAvatar} // <-- ADDED TO RENDER IMAGE
                 avatarLabel={senderName}
-                onPressSender={!isMe ? () => setProfileUserId(item.sender_id) : undefined}
+                onPressSender={!isMe ? () => router.push({ pathname: '/chat/UserProfile', params: { userId: item.sender_id } } as any) : undefined}
               />
             </Pressable>
           </SwipeableRow>
@@ -1380,7 +1378,7 @@ export default function GroupChatScreen({
         badge={item.role === 'admin' ? 'Admin' : item.role === 'moderator' ? 'Moderator' : undefined}
         onPress={() => {
           setShowMembers(false);
-          setProfileUserId(item.user_id);
+          router.push({ pathname: '/chat/UserProfile', params: { userId: item.user_id } } as any);
         }}
       />
     );
@@ -1406,7 +1404,7 @@ export default function GroupChatScreen({
       : [];
 
   const Wrapper = embedded ? View : SafeAreaView;
-  const wrapperProps = embedded ? { style: styles.container } : { style: styles.container, edges: ['top'] as any };
+  const wrapperProps = embedded ? { style: styles.container } : { style: styles.container, edges: ['top', 'bottom'] as any };
 
   return (
     <Wrapper {...wrapperProps}>
@@ -1414,7 +1412,7 @@ export default function GroupChatScreen({
         title={group?.name || 'Group chat'}
         subtitle={`${members.length} member${members.length !== 1 ? 's' : ''}`}
         avatar={{ uri: group?.avatar_url, icon: 'people', seed: groupId || '' }}
-        leadingIcon={embedded ? 'close' : 'arrow-back'}
+        leadingIcon={embedded ? 'close' : 'chevron-back'}
         leadingLabel={embedded ? 'Close group chat' : 'Back'}
         onPressLeading={goBack}
         onPressTitle={() => setShowMembers(true)}
@@ -1435,8 +1433,7 @@ export default function GroupChatScreen({
 
       <KeyboardAvoidingView
         style={styles.keyboardContainer}
-        behavior={Platform.OS === 'ios' && !embedded ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' && !embedded ? 90 : 0}
+        behavior="padding"
       >
         {messages.length === 0 ? (
           <View style={styles.emptyContainer}>
@@ -1624,14 +1621,6 @@ export default function GroupChatScreen({
         summaries={reactionsSummaries}
         currentUserId={user?.id}
       />
-      
-      {/* Profile Card */}
-      <ProfileCard
-        userId={profileUserId}
-        visible={!!profileUserId}
-        onClose={() => setProfileUserId(null)}
-      />
-
       <ChatDialog
         visible={notice !== null}
         onClose={() => setNotice(null)}

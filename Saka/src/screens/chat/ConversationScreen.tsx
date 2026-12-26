@@ -25,7 +25,6 @@ import type { ReactionType } from '../../utils/reactionTypes';
 import MessageActionSheet from '../../components/chat/MessageActionSheet';
 import ChatReportModal from '../../components/chat/ChatReportModal';
 import ReactionsList from '../../components/chat/ReactionsList';
-import ProfileCard from '../../components/chat/ProfileCard';
 import ChatPaneHeader from '../../components/chat/ChatPaneHeader';
 import MessageInput from '../../components/chat/MessageInput';
 import { ChatDialog } from '../../components/chat/ChatPanels';
@@ -302,8 +301,6 @@ export default function ConversationScreen({
   const [reportTarget, setReportTarget] = useState<Message | null>(null);
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
   const [pendingUnsend, setPendingUnsend] = useState<Message | null>(null);
-
-  const [showProfile, setShowProfile] = useState(false);
 
   const [reactionsByMessage, setReactionsByMessage] = useState<
     Record<number, ReactionRow[]>
@@ -1117,7 +1114,7 @@ export default function ConversationScreen({
                 avatarUri={otherUser?.avatar_url}
                 avatarLabel={otherDisplayName}
                 avatarColorSeed={userId || ''}
-                onPressSender={!isMe ? () => setShowProfile(true) : undefined}
+                onPressSender={!isMe ? () => router.push({ pathname: '/chat/UserProfile', params: { userId } } as any) : undefined}
               />
             </Pressable>
           </SwipeableRow>
@@ -1163,7 +1160,7 @@ export default function ConversationScreen({
       : [];
 
   const Wrapper = embedded ? View : SafeAreaView;
-  const wrapperProps = embedded ? { style: styles.container } : { style: styles.container, edges: ['top'] as any };
+  const wrapperProps = embedded ? { style: styles.container } : { style: styles.container, edges: ['top', 'bottom'] as any };
 
   return (
     <Wrapper {...wrapperProps}>
@@ -1176,10 +1173,10 @@ export default function ConversationScreen({
           label: otherUser?.full_name || otherUser?.username || '?',
           seed: userId || '',
         }}
-        leadingIcon={embedded ? 'close' : 'arrow-back'}
+        leadingIcon={embedded ? 'close' : 'chevron-back'}
         leadingLabel={embedded ? 'Close conversation' : 'Back'}
         onPressLeading={goBack}
-        onPressTitle={() => setShowProfile(true)}
+        onPressTitle={() => router.push({ pathname: '/chat/UserProfile', params: { userId } } as any)}
       />
 
       {error && (
@@ -1190,8 +1187,7 @@ export default function ConversationScreen({
 
       <KeyboardAvoidingView
         style={styles.keyboardContainer}
-        behavior={Platform.OS === 'ios' && !embedded ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' && !embedded ? 90 : 0}
+        behavior="padding"
       >
         <FlatList
           ref={listRef}
@@ -1310,12 +1306,6 @@ export default function ConversationScreen({
         confirmLabel="Unsend"
         cancelLabel="Cancel"
         onConfirm={unsendMessage}
-      />
-      
-      <ProfileCard
-        userId={userId}
-        visible={showProfile}
-        onClose={() => setShowProfile(false)}
       />
     </Wrapper>
   );

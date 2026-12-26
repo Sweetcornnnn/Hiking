@@ -82,7 +82,7 @@ export default function ChatReportModal({
       <ModalScrim />
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
       <View style={styles.centered} pointerEvents="box-none">
-        <View style={[styles.card, { maxHeight: Math.min(height - 40, 440) }]}>
+        <View style={[styles.card, { maxHeight: height - 40 }]}>
           <View style={styles.leftPanel}>
             <View style={styles.headerIcon}>
               <Ionicons
@@ -208,8 +208,7 @@ function createStyles(colors: AppThemeColors) {
   },
   card: {
     width: '94%',
-    maxWidth: 560,
-    flexDirection: 'row',
+    maxWidth: 380,
     borderRadius: CHAT_RADIUS_CARD,
     backgroundColor: colors.background,
     borderWidth: 1,
@@ -223,18 +222,13 @@ function createStyles(colors: AppThemeColors) {
     overflow: 'hidden',
   },
   leftPanel: {
-    flex: 0.9,
-    minWidth: 0,
-    padding: 12,
+    padding: 14,
     backgroundColor: colors.surface,
-    borderRightWidth: 1,
-    borderRightColor: colors.border,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
   rightPanel: {
-    flex: 1.2,
-    minWidth: 0,
-    padding: 10,
-    justifyContent: 'space-between',
+    padding: 12,
   },
   headerIcon: {
     width: 34,

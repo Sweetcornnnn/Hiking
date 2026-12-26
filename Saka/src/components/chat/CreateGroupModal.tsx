@@ -1,7 +1,6 @@
 // components/chat/CreateGroupModal.tsx
 //
-// Two columns for landscape: the group's name and a live avatar on the left,
-// the people picker on the right, and one footer with the next step and the
+// Stacked for portrait: the group's name, then the people picker, and one footer with the next step and the
 // buttons. Group creation logic is unchanged; `onCreated` is new (optional).
 import React, { useState } from 'react';
 import {
@@ -203,15 +202,6 @@ export default function CreateGroupModal({
     name.trim().length > 0 && members.length > 0 && !creating && !!user;
 
   // ───────── UI ─────────
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join('')
-    .toUpperCase();
-
   const memberCountLabel =
     members.length === 0 ? null : `${members.length} added`;
 
@@ -225,7 +215,7 @@ export default function CreateGroupModal({
         : null;
 
   // Fixed height so the card doesn't jump as people are added.
-  const cardHeight = Math.min(340, windowHeight * 0.86);
+  const cardHeight = Math.min(560, windowHeight * 0.8);
 
   const peopleColumn = (
     <View style={styles.peopleContent}>
@@ -270,14 +260,6 @@ export default function CreateGroupModal({
           <View style={styles.body}>
             {/* Left: the group itself */}
             <View style={styles.leftCol}>
-              <View style={[styles.avatar, initials ? styles.avatarActive : null]}>
-                {initials ? (
-                  <Text style={styles.avatarText}>{initials}</Text>
-                ) : (
-                  <Ionicons name="people" size={26} color={colors.textMuted} />
-                )}
-              </View>
-
               <View style={styles.labelRow}>
                 <Text style={styles.label}>Group name</Text>
                 <Text style={[styles.counter, name.length >= NAME_MAX - 5 && styles.counterWarn]}>
@@ -407,7 +389,7 @@ function createStyles(colors: AppThemeColors) {
   kav: { width: '100%', alignItems: 'center' },
   card: {
     width: '100%',
-    maxWidth: 720,
+    maxWidth: 420,
     backgroundColor: colors.surface,
     borderRadius: 16,
     borderWidth: 1,
@@ -449,33 +431,9 @@ function createStyles(colors: AppThemeColors) {
     borderColor: colors.borderSubtle,
   },
 
-  body: { flex: 1, flexDirection: 'row' },
-  leftCol: {
-    width: '40%',
-    padding: 14,
-    borderRightWidth: 1,
-    borderRightColor: colors.border,
-    backgroundColor: colors.surfaceSubtle,
-  },
+  body: { flex: 1 },
+  leftCol: { padding: 14, paddingBottom: 0 },
   rightCol: { flex: 1, minWidth: 0, paddingTop: 14, paddingHorizontal: 14 },
-
-  avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    alignSelf: 'center',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-    backgroundColor: colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  avatarActive: {
-    backgroundColor: colors.accentSubtle,
-    borderColor: colors.accentBorder,
-  },
-  avatarText: { color: colors.accent, fontSize: 20, fontWeight: '800' },
 
   labelRow: {
     flexDirection: 'row',
@@ -517,6 +475,8 @@ function createStyles(colors: AppThemeColors) {
 
   footer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 12,
@@ -524,7 +484,7 @@ function createStyles(colors: AppThemeColors) {
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
-  footerMsg: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
+  footerMsg: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   footerMsgText: { flexShrink: 1, color: colors.textMuted, fontSize: 12 },
   cancelBtn: {
     height: 38,

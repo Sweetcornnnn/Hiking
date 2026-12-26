@@ -291,7 +291,7 @@ function createStyles(colors: AppThemeColors) {
   avatarSpacer: { width: AVATAR },
 
   // Share of the row, not of the window, so it holds in the split view.
-  stack: { flexShrink: 1, minWidth: 0, maxWidth: '86%' },
+  stack: { flexShrink: 1, minWidth: 0, maxWidth: '80%' },
   stackMe: { alignItems: 'flex-end' },
   stackOther: { alignItems: 'flex-start' },
   stackWithReaction: { marginBottom: 12 },

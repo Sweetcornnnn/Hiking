@@ -16,6 +16,7 @@ import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 import UserSearch from '../../components/chat/UserSearch';
 import ChatLoadingSkeleton from '../../components/chat/ChatLoadingSkeleton';
 import { ChatPanel, ChatDialog, MenuRow } from '../../components/chat/ChatPanels';
+import { ChatHeaderButton } from '../../components/chat/ChatPaneHeader';
 import CreateGroupModal from '../../components/chat/CreateGroupModal';
 import { supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../store/authStore';
@@ -25,6 +26,9 @@ import {
   cacheConversations,
   getCachedConversations,
 } from '../../services/offlineChatCache';
+
+// [left, half-width, height] of each peak in the header ridge.
+const PEAKS = [['-12%', 85, 34], ['22%', 60, 22], ['45%', 95, 40], ['76%', 65, 26]] as const;
 
 type Conversation = {
   id: string;
@@ -51,12 +55,14 @@ export default function PrivateChatScreen({
   embedded = false,
   maxWidth,
   onOpenCreateGroup,
+  onBack,
   onSelectConversation,
   activeConversationId,
 }: {
   embedded?: boolean;
   maxWidth?: number;
   onOpenCreateGroup?: () => void;
+  onBack?: () => void;
   onSelectConversation?: (conv: { type: 'private' | 'group'; id: string }) => void;
   activeConversationId?: string | null;
 }) {
@@ -281,7 +287,7 @@ export default function PrivateChatScreen({
           console.warn('[loadConversations] failed to save chat list:', cacheError);
         }
       } catch {
-        if (!cachedConversations) setError('Failed to load conversations');
+        if (!cachedConversations) setError('Couldn’t load your chats. Pull down to retry.');
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -490,15 +496,15 @@ export default function PrivateChatScreen({
 
         <View style={styles.conversationContent}>
           <View style={styles.conversationHeader}>
-            <Text
-              style={[
-                styles.conversationTitle,
-                (hasUnread || isActive) && styles.conversationTitleUnread,
-              ]}
-              numberOfLines={1}
-            >
-              {item.title}
-            </Text>
+            <View style={styles.nameRow}>
+              <Text
+                style={[styles.conversationTitle, (hasUnread || isActive) && styles.conversationTitleUnread]}
+                numberOfLines={1}
+              >
+                {item.title}
+              </Text>
+              {isGroup ? <Text style={styles.tag}>Group</Text> : null}
+            </View>
             {item.time && (
               <Text
                 style={[
@@ -551,6 +557,23 @@ export default function PrivateChatScreen({
 
   return (
     <View style={styles.container}>
+      {!embedded && (
+        <View style={[styles.headerRow, maxWidth ? { maxWidth, alignSelf: 'center', width: '100%' } : undefined]}>
+          <View pointerEvents="none" style={styles.ridge}>
+            {PEAKS.map(([left, half, height], i) => (
+              <View
+                key={i}
+                style={[styles.peak, { left, borderLeftWidth: half, borderRightWidth: half, borderBottomWidth: height }]}
+              />
+            ))}
+          </View>
+          {onBack ? <ChatHeaderButton icon="chevron-back" label="Back" onPress={onBack} /> : null}
+          <View style={styles.heroText}>
+            <Text style={styles.title}>Trailmates</Text>
+            <Text style={styles.subtitle}>Your private and group chats</Text>
+          </View>
+        </View>
+      )}
       <FlatList
         data={visibleConversations}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
@@ -563,25 +586,19 @@ export default function PrivateChatScreen({
               maxWidth ? { maxWidth, alignSelf: 'center', width: '100%' } : undefined,
             ]}
           >
-            {!embedded && (
-              <View style={styles.headerRow}>
-                <View style={styles.headerLeft}>
-                  <Text style={styles.title}>Messages</Text>
-                  <Text style={styles.hint}>Find or start a conversation</Text>
-                </View>
-                <TouchableOpacity
-                  style={styles.createButton}
-                  onPress={openCreateGroup}
-                  activeOpacity={0.85}
-                >
-                  <Ionicons name="add" size={13} color={colors.background} />
-                  <Text style={styles.createButtonText}>New Group</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
             <View style={styles.searchWrapper}>
-              <UserSearch onSelect={handleUserSelect} buttonLabel="Message" />
+              <View style={styles.searchField}>
+                <UserSearch onSelect={handleUserSelect} buttonLabel="Message" />
+              </View>
+              <TouchableOpacity
+                style={styles.newBtn}
+                onPress={openCreateGroup}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="New group"
+              >
+                <Ionicons name="add" size={24} color={colors.background} />
+              </TouchableOpacity>
             </View>
 
             <View style={styles.filterRow}>
@@ -624,11 +641,11 @@ export default function PrivateChatScreen({
                 ? "You're all caught up"
                 : filter === 'groups'
                 ? 'No groups yet'
-                : 'No conversations yet'}
+                : 'No trailmates yet'}
             </Text>
             <Text style={styles.emptySubtext}>
               {filter === 'all'
-                ? 'Search for a hiker to message, or create a group'
+                ? 'Search for a hiker to say hi, or start a group'
                 : 'Switch to All to see every chat'}
             </Text>
           </View>
@@ -713,66 +730,68 @@ function createStyles(colors: AppThemeColors) {
   loadingText: { marginTop: 6, fontSize: 11, color: colors.textMuted },
 
   headerContainer: {
-    paddingTop: Platform.OS === 'ios' ? 4 : 6,
+    paddingTop: 0,
     paddingBottom: 4,
   },
   headerRow: {
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 10,
+    height: 56,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  headerLeft: { flex: 1, minWidth: 0 },
-  title: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: colors.text,
-    letterSpacing: -0.3,
-    marginBottom: 2,
-  },
-  hint: { fontSize: 10, color: colors.textMuted, opacity: 0.75 },
-  createButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: CHAT_RADIUS_BTN,
-    backgroundColor: colors.accent,
-  },
-  createButtonText: { fontWeight: '700', fontSize: 11, color: colors.background },
-
-  searchWrapper: { paddingHorizontal: 12, marginBottom: 8 },
-
-  filterRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 12, paddingBottom: 8 },
-  filterChip: {
-    height: 28,
+    gap: 8,
     paddingHorizontal: 12,
-    borderRadius: 14,
+    zIndex: 10,
+    elevation: 4,
+    backgroundColor: colors.surfaceAlt,
+    overflow: 'hidden',
+  },
+  ridge: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 26 },
+  peak: {
+    position: 'absolute',
+    bottom: 0,
+    width: 0,
+    height: 0,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderBottomColor: colors.surface,
+  },
+  heroText: { flex: 1 },
+  title: { color: colors.text, fontSize: 20, fontWeight: '800', letterSpacing: -0.4 },
+  subtitle: { color: colors.textSecondary, fontSize: 10, marginTop: 0 },
+
+  searchWrapper: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 14, marginBottom: 10 },
+  searchField: { flex: 1 },
+  newBtn: {
+    width: 40,
+    height: 40,
+    marginTop: 2,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: colors.accent,
+  },
+
+  filterRow: {
+    flexDirection: 'row',
+    gap: 4,
+    marginHorizontal: 14,
+    marginBottom: 8,
+    padding: 4,
+    borderRadius: 14,
     backgroundColor: colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
-  filterChipActive: {
-    backgroundColor: colors.accentSubtle,
-    borderColor: colors.accentBorder,
-  },
-  filterText: { fontSize: 11.5, fontWeight: '600', color: colors.textMuted },
-  filterTextActive: { color: colors.accent, fontWeight: '700' },
+  filterChip: { flex: 1, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  filterChipActive: { backgroundColor: colors.accent },
+  filterText: { fontSize: 12.5, fontWeight: '600', color: colors.textMuted },
+  filterTextActive: { color: colors.background, fontWeight: '800' },
 
   listContent: { paddingTop: 2, paddingBottom: 24 },
-  separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: 69 },
+  separator: { height: 1, backgroundColor: colors.border },
 
   // Flat rows: no card chrome. The active chat gets a gold marker on its edge.
   conversationItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 9,
+    paddingVertical: 14,
     paddingLeft: 11,
     paddingRight: 14,
     borderLeftWidth: 3,
@@ -782,11 +801,11 @@ function createStyles(colors: AppThemeColors) {
     backgroundColor: colors.accentSubtle,
     borderLeftColor: colors.accent,
   },
-  avatarWrap: { position: 'relative', marginRight: 11 },
+  avatarWrap: { position: 'relative', marginRight: 14 },
   avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 54,
+    height: 54,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -829,9 +848,20 @@ function createStyles(colors: AppThemeColors) {
     alignItems: 'center',
     gap: 8,
   },
+  nameRow: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  tag: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 7,
+    overflow: 'hidden',
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.accent,
+    backgroundColor: colors.accentSubtle,
+  },
   conversationTitle: {
-    flex: 1,
-    fontSize: 13.5,
+    flexShrink: 1,
+    fontSize: 16,
     fontWeight: '600',
     color: colors.text,
   },
@@ -853,7 +883,7 @@ function createStyles(colors: AppThemeColors) {
   },
   conversationPreview: {
     flex: 1,
-    fontSize: 12,
+    fontSize: 13,
     color: colors.textMuted,
     opacity: 0.8,
   },
