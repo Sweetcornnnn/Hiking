@@ -36,6 +36,10 @@ interface ZoomableViewProps {
   minScale?: number;
   maxScale?: number;
   doubleTapScale?: number;
+  doubleTapMaxDuration?: number;
+  initialScale?: number;
+  accentColor?: string;
+  onZoomChange?: (zoomed: boolean) => void;
 }
 
 const SETTLE_MS = 200;
@@ -47,16 +51,20 @@ export default function ZoomableView({
   minScale = 1,
   maxScale = 4,
   doubleTapScale = 2.5,
+  doubleTapMaxDuration = 250,
+  initialScale = 1,
+  accentColor = '#C9A96E',
+  onZoomChange,
 }: ZoomableViewProps) {
   const width = useSharedValue(0);
   const height = useSharedValue(0);
 
-  const scale = useSharedValue(1);
+  const scale = useSharedValue(initialScale);
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
 
   // Values captured when a gesture starts
-  const startScale = useSharedValue(1);
+  const startScale = useSharedValue(initialScale);
   const startTx = useSharedValue(0);
   const startTy = useSharedValue(0);
   const startFx = useSharedValue(0);
@@ -70,6 +78,9 @@ export default function ZoomableView({
       if (isZoomed !== prev) runOnJS(setZoomed)(isZoomed);
     }
   );
+  React.useEffect(() => {
+    onZoomChange?.(zoomed);
+  }, [onZoomChange, zoomed]);
 
   // Keep the content from being dragged past its own edges.
   const clamp = (t: number, s: number, size: number) => {
@@ -126,7 +137,7 @@ export default function ZoomableView({
   const doubleTap = Gesture.Tap()
     .enabled(enabled)
     .numberOfTaps(2)
-    .maxDuration(250)
+    .maxDuration(doubleTapMaxDuration)
     .onEnd((e, success) => {
       if (!success) return;
       if (scale.value > 1.05) {
@@ -175,7 +186,7 @@ export default function ZoomableView({
             accessibilityLabel="Reset zoom"
             style={({ pressed }) => [styles.resetBtn, pressed && { opacity: 0.7 }]}
           >
-            <Ionicons name="contract-outline" size={16} color="#C9A96E" />
+            <Ionicons name="contract-outline" size={16} color={accentColor} />
           </Pressable>
         </Animated.View>
       ) : null}

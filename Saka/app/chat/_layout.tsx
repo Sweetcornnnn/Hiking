@@ -9,6 +9,7 @@ export default function ChatLayout() {
       <Stack.Screen name="Chat" options={{ headerShown: false }} />
       <Stack.Screen name="Conversation" options={{ headerShown: false }} />
       <Stack.Screen name="GroupChat" options={{ headerShown: false }} />
+      <Stack.Screen name="UserProfile" options={{ headerShown: false }} />
     </Stack>
   );
 }
