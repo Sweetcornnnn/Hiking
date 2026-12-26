@@ -38,7 +38,6 @@ import {
   getWeatherSafetyAdvice,
   type WeatherCondition,
 } from '../../services/weatherService';
-import ProfileCard from '../../components/chat/ProfileCard';
 import {
   useHikePermit,
   buildPermitDetails,
@@ -610,7 +609,6 @@ export default function HikerEventDetail() {
   const [weatherState, setWeatherState] = useState<WeatherState>({ mode: 'hidden' });
 
   // Profile card modal
-  const [profileUserId, setProfileUserId] = useState<string | null>(null);
 
   // Which text sheet (About / Safety / What to bring) is laid over the left panel
   const [sheetKey, setSheetKey] = useState<SheetKey | null>(null);
@@ -1117,7 +1115,11 @@ export default function HikerEventDetail() {
   const attendeeGridEl = (
     <View style={styles.attendeeGrid}>
       {attendees.slice(0, MAX_SHOWN).map((a) => (
-        <AttendeeChip key={a.rsvpId} attendee={a} onPress={setProfileUserId} />
+        <AttendeeChip
+          key={a.rsvpId}
+          attendee={a}
+          onPress={(userId) => router.push({ pathname: '/chat/UserProfile', params: { userId } } as any)}
+        />
       ))}
       {attendees.length > MAX_SHOWN ? (
         <View style={styles.attendee}>
@@ -1191,7 +1193,7 @@ export default function HikerEventDetail() {
             <AttendeeChip
               key={attendee.rsvpId}
               attendee={attendee}
-              onPress={setProfileUserId}
+              onPress={(userId) => router.push({ pathname: '/chat/UserProfile', params: { userId } } as any)}
             />
           ))}
           {pastAttendees.length > MAX_SHOWN ? (
@@ -1476,20 +1478,6 @@ export default function HikerEventDetail() {
           </>
         )}
       </Screen>
-
-      {/* ── Profile card modal ── */}
-      <ProfileCard
-        userId={profileUserId}
-        visible={profileUserId !== null}
-        onClose={() => setProfileUserId(null)}
-        onMessagePress={(id) => {
-          setProfileUserId(null);
-          router.push({
-            pathname: '/chat/Conversation',
-            params: { userId: id },
-          } as any);
-        }}
-      />
 
       {/* Hike permit animation — the "assurance" instead of a dialog. */}
       {permit.element}

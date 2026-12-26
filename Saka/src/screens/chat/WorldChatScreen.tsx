@@ -12,6 +12,7 @@ import {
   Pressable,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../store/authStore';
 import { managerService } from '../../services/managerService';
@@ -19,9 +20,8 @@ import { MessageBubble } from '../../components/chat/MessageBubble';
 import ChatLoadingSkeleton from '../../components/chat/ChatLoadingSkeleton';
 import ChatReportModal from '../../components/chat/ChatReportModal';
 import MessageInput from '../../components/chat/MessageInput';
-import ProfileCard from '../../components/chat/ProfileCard';
 import OnlineUsersList from '../../components/chat/OnlineUsersList';
-import ChatPaneHeader from '../../components/chat/ChatPaneHeader';
+import { ChatHeaderButton } from '../../components/chat/ChatPaneHeader';
 import { ChatDialog } from '../../components/chat/ChatPanels';
 import { CHAT_RADIUS_BTN } from '../../theme/designTokens';
 import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
@@ -38,6 +38,10 @@ import {
 } from '../../services/offlineChatCache';
 
 // Messages from the same person within this window read as one run.
+// [left, half-width, height] of each peak in the header ridge.
+const PEAKS = [['-8%', 70, 26], ['18%', 95, 40], ['52%', 60, 22], ['66%', 90, 34]] as const;
+const STARTERS = ['Who’s hiking this weekend?', 'Any trail updates today?', 'Looking for a hiking buddy!'];
+
 const RUN_GAP_MS = 5 * 60 * 1000;
 const isSameRun = (a?: any, b?: any): boolean =>
   !!a &&
@@ -68,11 +72,14 @@ function toQueuedWorldMessage(
 export default function WorldChatScreen({
   embedded = false,
   onSelectUser,
+  onBack,
 }: {
+  onBack?: () => void;
   embedded?: boolean;
   onSelectUser?: (userId: string) => void;
 }) {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const colors = useThemeStore((state) => state.colors);
   const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [messages, setMessages] = useState<any[]>([]);
@@ -83,8 +90,6 @@ export default function WorldChatScreen({
   const [showOnline, setShowOnline] = useState(false);
   const [onlineNow, setOnlineNow] = useState(0);
 
-  const [profileUserId, setProfileUserId] = useState<string | null>(null);
-  const [showProfile, setShowProfile] = useState(false);
   const [reportTarget, setReportTarget] = useState<any | null>(null);
   const [removeTarget, setRemoveTarget] = useState<number | null>(null);
 
@@ -110,7 +115,7 @@ export default function WorldChatScreen({
       })
       .catch((loadError: unknown) => {
         console.warn('[WorldChat] Failed to load manager mountain assignments:', loadError);
-        if (active) setError('Mountain moderation access could not be verified.');
+        if (active) setError('Couldn’t check your moderator access.');
       });
     return () => { active = false; };
   }, [isManager, user]);
@@ -123,7 +128,7 @@ export default function WorldChatScreen({
     if (messageId === null) return;
     void managerService.removeMountainChatMessage(messageId)
       .then(() => setMessages((current) => current.filter((message) => message.id !== messageId)))
-      .catch((removeError: unknown) => setError(removeError instanceof Error ? removeError.message : 'Unable to remove message.'));
+      .catch((removeError: unknown) => setError(removeError instanceof Error ? removeError.message : 'Couldn’t remove the message. Try again.'));
   };
 
   const reportMessage = (item: any) => {
@@ -175,29 +180,10 @@ export default function WorldChatScreen({
   const openProfile = useCallback(
     (uid: string) => {
       if (uid === user?.id) return;
-      setProfileUserId(uid);
-      setShowProfile(true);
+      router.push({ pathname: '/chat/UserProfile', params: { userId: uid } } as any);
     },
-    [user?.id]
+    [router, user?.id]
   );
-
-  const closeProfile = () => {
-    setShowProfile(false);
-    setProfileUserId(null);
-  };
-
-  const handleProfileMessage = (uid: string) => {
-    setShowProfile(false);
-    setProfileUserId(null);
-    if (onSelectUser) {
-      onSelectUser(uid);
-    } else {
-      router.push({
-        pathname: '/chat/Conversation',
-        params: { userId: uid },
-      } as any);
-    }
-  };
 
   const loadMessages = useCallback(async (refresh = false) => {
     let cachedMessages: any[] | null = null;
@@ -284,10 +270,10 @@ export default function WorldChatScreen({
           ].sort((a, b) => a.created_at.localeCompare(b.created_at)));
           setError(null);
         } else {
-          setError('Failed to load messages');
+          setError('Couldn’t load messages. Check your connection.');
         }
       } else {
-        setError('Failed to load messages');
+        setError('Couldn’t load messages. Check your connection.');
       }
     } finally {
       setLoading(false);
@@ -412,7 +398,7 @@ export default function WorldChatScreen({
         )));
       } catch {
         setMessages((prev) => prev.filter((message) => message.id !== tempId));
-        setError('Message could not be sent or saved on this device.');
+        setError('Your message wasn’t sent or saved. Try again.');
       }
     }
   };
@@ -476,31 +462,55 @@ export default function WorldChatScreen({
   );
 
   const sectionBar = (
-    <ChatPaneHeader
-      title="World chat"
-      subtitle="Everyone on SAKA"
-      avatar={{ icon: 'earth-outline' }}
-      right={onlineChip}
-    />
+    <View style={styles.hero}>
+      <View pointerEvents="none" style={styles.ridge}>
+        {PEAKS.map(([left, half, height], i) => (
+          <View
+            key={i}
+            style={[styles.peak, { left, borderLeftWidth: half, borderRightWidth: half, borderBottomWidth: height }]}
+          />
+        ))}
+      </View>
+      {onBack ? <ChatHeaderButton icon="chevron-back" label="Back" onPress={onBack} /> : null}
+      <View style={styles.heroText}>
+        <Text style={styles.heroTitle}>Basecamp</Text>
+        <Text style={styles.heroSubtitle}>Where every SAKA hiker meets</Text>
+      </View>
+      {onlineChip}
+    </View>
   );
 
-  // Shown inside the pane, so the header, composer and online list stay
-  // available when the room is empty and the first message can be sent.
   const emptyView = (
     <View style={styles.center}>
-      <View style={styles.emptyIcon}>
-        <Ionicons name="chatbubbles-outline" size={28} color={colors.textMuted} />
-      </View>
-      <Text style={styles.emptyText}>No messages yet</Text>
-      <Text style={styles.emptySubtext}>Be the first to say hello.</Text>
+      <Ionicons name="bonfire-outline" size={40} color={colors.accent} />
+      <Text style={styles.emptyText}>The campfire’s quiet</Text>
+      <Text style={styles.emptySubtext}>
+        {user ? 'Tap a line to start the conversation.' : 'Sign in to start the conversation.'}
+      </Text>
+      {user ? (
+        <View style={styles.starters}>
+          {STARTERS.map((line) => (
+            <TouchableOpacity
+              key={line}
+              style={styles.starter}
+              onPress={() => handleSend(line)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`Send: ${line}`}
+            >
+              <Text style={styles.starterText}>{line}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 
   const chatContent = (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' && !embedded ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' && !embedded ? 90 : 0}
+      behavior="padding"
+      keyboardVerticalOffset={insets.top}
     >
       {sectionBar}
 
@@ -598,7 +608,11 @@ export default function WorldChatScreen({
         />
       )}
 
-      <MessageInput onSend={handleSend} allowSend={!!user} />
+      <MessageInput
+        onSend={handleSend}
+        allowSend={!!user}
+        placeholder={user ? 'Say something to Basecamp…' : 'Sign in to chat'}
+      />
 
       <View
         style={[styles.onlineOverlay, !showOnline && { display: 'none' }]}
@@ -625,8 +639,8 @@ export default function WorldChatScreen({
         onClose={() => setRemoveTarget(null)}
         tone="danger"
         icon="trash-outline"
-        title="Remove mountain message?"
-        message="This message will be removed and administrators will be notified."
+        title="Remove this message?"
+        message="It will be removed from the mountain chat, and admins will be notified."
         confirmLabel="Remove"
         cancelLabel="Cancel"
         onConfirm={confirmRemoveMessage}
@@ -639,12 +653,6 @@ export default function WorldChatScreen({
         onSubmit={submitMessageReport}
       />
 
-      <ProfileCard
-        userId={profileUserId}
-        visible={showProfile}
-        onClose={closeProfile}
-        onMessagePress={handleProfileMessage}
-      />
     </KeyboardAvoidingView>
   );
 
@@ -672,6 +680,39 @@ function createStyles(colors: AppThemeColors) {
   },
   emptyText: { fontSize: 13, fontWeight: '600', color: colors.text },
   emptySubtext: { fontSize: 11, color: colors.textMuted, opacity: 0.7 },
+
+  hero: {
+    height: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    backgroundColor: colors.surfaceAlt,
+    overflow: 'hidden',
+  },
+  ridge: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 26 },
+  peak: {
+    position: 'absolute',
+    bottom: 0,
+    width: 0,
+    height: 0,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderBottomColor: colors.surface,
+  },
+  heroText: { flex: 1 },
+  heroTitle: { color: colors.text, fontSize: 20, fontWeight: '800', letterSpacing: -0.4 },
+  heroSubtitle: { color: colors.textSecondary, fontSize: 10, marginTop: 0 },
+  starters: { marginTop: 14, gap: 8, alignItems: 'center' },
+  starter: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    backgroundColor: colors.accentSubtle,
+    borderWidth: 1,
+    borderColor: colors.accentBorder,
+  },
+  starterText: { color: colors.text, fontSize: 13, fontWeight: '600' },
 
   onlineChip: {
     flexDirection: 'row',

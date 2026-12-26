@@ -20,20 +20,7 @@ import {
   type SakagramPost,
 } from '../../services/sakagramService';
 import SakagramPostCard from './SakagramPostCard';
-import {
-  ACCENT_GOLD,
-  BG_AVATAR,
-  BG_SUBTLE,
-  BORDER_DEFAULT,
-  BORDER_GOLD,
-  BORDER_SUBTLE,
-  RADIUS_BTN,
-  RADIUS_CARD,
-  TEXT_DANGER,
-  TEXT_FAINT,
-  TEXT_MUTED,
-  TEXT_PRIMARY,
-} from '../../theme/designTokens';
+import { type AppThemeColors, useThemeStore } from '../../theme/appTheme';
 
 const POSTS_PER_PAGE = 3;
 
@@ -44,6 +31,8 @@ interface Props {
   mountainId?: string;
   focused?: boolean;
   fullWidth?: boolean;
+  /** Set when the screen's footer provides the add-photo action. */
+  hideAddButton?: boolean;
   onPressAuthor?: (userId: string) => void;
 }
 
@@ -54,10 +43,12 @@ export default function SakagramSection({
   mountainId,
   focused = false,
   fullWidth = false,
+  hideAddButton = false,
   onPressAuthor,
 }: Props) {
   const router = useRouter();
-  const s = useMemo(() => makeStyles(focused), [focused]);
+  const colors = useThemeStore((state) => state.colors);
+  const s = useMemo(() => makeStyles(focused, colors), [focused, colors]);
   const currentUserId = useAuthStore((state) => state.user?.id ?? null);
   const isManager = useAuthStore((state) => state.profile?.role === 'manager');
   const [posts, setPosts] = useState<SakagramPost[]>([]);
@@ -237,26 +228,23 @@ export default function SakagramSection({
   return (
     <View style={s.section}>
       <View style={s.header}>
-        <View style={s.headingGroup}>
-          <View style={s.titleRow}>
-            <View style={s.logoMark}>
-              <Ionicons name="camera" size={focused ? 15 : 12} color={ACCENT_GOLD} />
-            </View>
-            <Text style={s.title}>Sakagram</Text>
+        <View style={s.trailRow}>
+          <View style={s.trailLine} />
+          <View style={s.logoMark}>
+            <Ionicons name="footsteps" size={focused ? 26 : 22} color={colors.background} />
           </View>
-          <Text style={s.subtitle} numberOfLines={1}>
-            {mountainId ? `Photos from ${mountainName || 'this mountain'}` : viewpointName ? `Photos from ${viewpointName}` : 'Photos shared from this stop'}
+          <View style={s.trailLine} />
+        </View>
+        <View style={s.headerCopy}>
+          <Text style={s.brand}>SAKAGRAM</Text>
+          <Text style={s.title}>Hikers were here</Text>
+          <View style={s.headerRule}>
+            <View style={s.headerRuleAccent} />
+          </View>
+          <Text style={s.subtitle}>
+            Stories and views from {mountainId ? mountainName || 'this mountain' : viewpointName || 'this stop'}
           </Text>
         </View>
-        <TouchableOpacity
-          onPress={handleAddPhoto}
-          style={s.addButton}
-          accessibilityRole="button"
-          accessibilityLabel="Add a Journal photo to Sakagram"
-        >
-          <Ionicons name="add" size={focused ? 17 : 14} color="#0E1520" />
-          <Text style={s.addButtonText}>Add photo</Text>
-        </TouchableOpacity>
       </View>
 
       {likeError && <Text style={s.inlineError}>{likeError}</Text>}
@@ -272,32 +260,32 @@ export default function SakagramSection({
                 <View style={s.skeletonAvatar} />
                 <View style={s.skeletonText} />
               </View>
-              <View style={[s.skeletonPhoto, fullWidth && s.fullBleedImage]} />
+              <View style={s.skeletonPhoto} />
               <View style={s.skeletonTextWide} />
             </View>
           ))}
         </View>
       ) : loadError && posts.length === 0 ? (
         <View style={s.messageState}>
-          <Ionicons name="cloud-offline-outline" size={22} color={TEXT_MUTED} />
+          <Ionicons name="cloud-offline-outline" size={22} color={colors.textMuted} />
           <Text style={s.messageText}>{loadError}</Text>
           <TouchableOpacity
             onPress={() => setReloadKey((value) => value + 1)}
             style={s.retryButton}
             accessibilityRole="button"
           >
-            <Ionicons name="refresh-outline" size={13} color={ACCENT_GOLD} />
+            <Ionicons name="refresh-outline" size={13} color={colors.accent} />
             <Text style={s.retryText}>Retry</Text>
           </TouchableOpacity>
         </View>
       ) : posts.length === 0 ? (
         <View style={s.messageState}>
           <View style={s.emptyIcon}>
-            <Ionicons name="camera-outline" size={18} color={ACCENT_GOLD} />
+            <Ionicons name="footsteps" size={18} color={colors.accent} />
           </View>
-          <Text style={s.emptyTitle}>No Sakagram posts yet</Text>
+          <Text style={s.emptyTitle}>No footprints here yet</Text>
           <Text style={s.messageText}>
-            Be the first to share a photo from this viewpoint.
+            Be the first hiker to share a view from this stop.
           </Text>
         </View>
       ) : (
@@ -324,8 +312,8 @@ export default function SakagramSection({
               accessibilityRole="button"
               accessibilityLabel="Load more Sakagram posts"
             >
-              <Text style={s.loadMoreText}>Load more posts</Text>
-              <Ionicons name="chevron-down" size={14} color={ACCENT_GOLD} />
+              <Text style={s.loadMoreText}>Keep exploring</Text>
+              <Ionicons name="chevron-down" size={14} color={colors.accent} />
             </TouchableOpacity>
           )}
         </View>
@@ -335,34 +323,48 @@ export default function SakagramSection({
   );
 }
 
-function makeStyles(focused: boolean) {
+function makeStyles(focused: boolean, colors: AppThemeColors) {
   const f = (n: number) => Math.round(n * (focused ? 1.3 : 1));
 
   return StyleSheet.create({
-    fullBleedImage: { marginHorizontal: -8, borderRadius: 0 },
-    section: { marginHorizontal: 8, marginTop: 14, marginBottom: 4 },
-    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: f(14), paddingBottom: f(12), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER_SUBTLE },
-    headingGroup: { flex: 1, minWidth: 0 },
-    titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    logoMark: { width: f(24), height: f(24), alignItems: 'center', justifyContent: 'center', borderRadius: f(8), borderWidth: 1.5, borderColor: ACCENT_GOLD },
-    title: { color: TEXT_PRIMARY, fontSize: f(15), fontWeight: '800', fontStyle: 'italic', letterSpacing: 0.3 },
-    subtitle: { color: TEXT_FAINT, fontSize: f(9), marginTop: 3 },
-    addButton: { minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: f(11), borderRadius: 999, backgroundColor: ACCENT_GOLD },
-    addButtonText: { color: '#0E1520', fontSize: f(10), fontWeight: '800' },
-    inlineError: { color: TEXT_DANGER, fontSize: f(10), lineHeight: f(15), marginBottom: 8 },
+    section: { marginHorizontal: 2, marginTop: 14, marginBottom: 4 },
+    header: { alignItems: 'center', marginTop: f(10), marginBottom: f(20) },
+    trailRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: 12 },
+    trailLine: { flex: 1, height: 2, borderRadius: 1, backgroundColor: colors.accentBorder },
+    logoMark: { width: f(48), height: f(48), alignItems: 'center', justifyContent: 'center', borderRadius: f(24), backgroundColor: colors.accent, transform: [{ rotate: '-10deg' }] },
+    headerCopy: { width: '100%', alignItems: 'center', paddingHorizontal: 18, marginTop: 12 },
+    brand: { color: colors.accent, fontSize: f(11), fontWeight: '900', letterSpacing: 2.4, marginBottom: 3 },
+    title: { color: colors.text, fontSize: f(27), lineHeight: f(31), fontWeight: '900', textAlign: 'center', letterSpacing: -0.4 },
+    headerRule: { width: 86, height: 2, backgroundColor: colors.accentBorder, marginTop: 8, marginBottom: 7, overflow: 'hidden' },
+    headerRuleAccent: { width: 28, height: 2, backgroundColor: colors.accent },
+    subtitle: { maxWidth: 280, color: colors.textMuted, fontSize: f(12), lineHeight: f(17), textAlign: 'center' },
+    addButton: { minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 10, paddingHorizontal: f(11), borderRadius: 999, backgroundColor: colors.accent },
+    addButtonText: { color: colors.background, fontSize: f(10), fontWeight: '800' },
+    inlineError: { color: colors.danger, fontSize: f(10), lineHeight: f(15), marginBottom: 8 },
     skeleton: { marginBottom: f(22) },
     skeletonAuthor: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-    skeletonAvatar: { width: f(32), height: f(32), borderRadius: f(16), backgroundColor: BG_AVATAR },
-    skeletonText: { width: '42%', height: 9, borderRadius: 5, backgroundColor: BG_AVATAR },
-    skeletonPhoto: { width: '100%', aspectRatio: 1, maxHeight: 260, borderRadius: RADIUS_BTN, backgroundColor: BG_AVATAR },
-    skeletonTextWide: { width: '72%', height: 9, borderRadius: 5, marginTop: 9, backgroundColor: BG_AVATAR },
-    messageState: { alignItems: 'center', justifyContent: 'center', paddingVertical: f(22), paddingHorizontal: 14, borderRadius: RADIUS_CARD, borderWidth: 1, borderColor: BORDER_DEFAULT, gap: 6 },
-    emptyIcon: { width: f(40), height: f(40), alignItems: 'center', justifyContent: 'center', borderRadius: f(20), backgroundColor: BG_SUBTLE, borderWidth: 1.5, borderColor: BORDER_GOLD },
-    emptyTitle: { color: TEXT_PRIMARY, fontSize: f(11), fontWeight: '700' },
-    messageText: { color: TEXT_MUTED, fontSize: f(10), lineHeight: f(15), textAlign: 'center' },
+    skeletonAvatar: { width: f(32), height: f(32), borderRadius: f(16), backgroundColor: colors.surfaceAlt },
+    skeletonText: { width: '42%', height: 9, borderRadius: 5, backgroundColor: colors.surfaceAlt },
+    skeletonPhoto: { width: '100%', aspectRatio: 1, maxHeight: 260, borderRadius: 8, backgroundColor: colors.surfaceAlt },
+    skeletonTextWide: { width: '72%', height: 9, borderRadius: 5, marginTop: 9, backgroundColor: colors.surfaceAlt },
+    messageState: { alignItems: 'center', justifyContent: 'center', paddingVertical: f(22), paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, gap: 6 },
+    emptyIcon: { width: f(40), height: f(40), alignItems: 'center', justifyContent: 'center', borderRadius: f(20), backgroundColor: colors.surfaceSubtle, borderWidth: 1.5, borderColor: colors.accentBorder },
+    emptyTitle: { color: colors.text, fontSize: f(11), fontWeight: '700' },
+    messageText: { color: colors.textMuted, fontSize: f(10), lineHeight: f(15), textAlign: 'center' },
     retryButton: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 5, marginTop: 2 },
-    retryText: { color: ACCENT_GOLD, fontSize: f(10), fontWeight: '700' },
-    loadMoreButton: { minHeight: f(36), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: f(16), borderRadius: RADIUS_BTN, borderWidth: 1, borderColor: BORDER_DEFAULT },
-    loadMoreText: { color: ACCENT_GOLD, fontSize: f(10), fontWeight: '700' },
+    retryText: { color: colors.accent, fontSize: f(10), fontWeight: '700' },
+    loadMoreButton: {
+      minHeight: f(36),
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      marginHorizontal: -2,
+      marginBottom: f(16),
+      borderTopWidth: 1,
+      borderBottomWidth: 1,
+      borderColor: colors.border,
+    },
+    loadMoreText: { color: colors.accent, fontSize: f(10), fontWeight: '700' },
   });
 }

@@ -230,12 +230,17 @@ export default function JournalScreen() {
     }
   };
 
-  const mountainChips = mountainsLoading ? (
+  const mountainChips = (fullBleed = false) => mountainsLoading ? (
     <Text style={styles.helper}>Loading mountains...</Text>
   ) : mountainsError ? (
     <Text style={styles.error}>{mountainsError}</Text>
   ) : (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.mountainOptions}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={fullBleed ? styles.fullBleedMountainCarousel : undefined}
+      contentContainerStyle={fullBleed ? styles.mountainOptionsFullBleed : styles.mountainOptions}
+    >
       {mountains.map((mountain) => (
         <TouchableOpacity
           key={mountain.id}
@@ -376,7 +381,7 @@ export default function JournalScreen() {
             keyboardShouldPersistTaps="handled"
           >
             <Text style={styles.lsLabel}>{preselectedViewpointId ? 'Mountain' : 'Mountain *'}</Text>
-            {mountainChips}
+            {mountainChips()}
             <Text style={styles.lsHelper} numberOfLines={2}>
               {preselectedViewpointId
                 ? 'Mountain is optional. This entry will appear on Sakagram for the selected viewpoint.'
@@ -450,7 +455,7 @@ export default function JournalScreen() {
         <TextInput value={content} onChangeText={setContent} placeholder="What did you notice, feel, or learn on the trail?" placeholderTextColor={colors.textFaint} multiline textAlignVertical="top" style={[styles.input, styles.textArea]} />
 
         <Text style={styles.label}>{preselectedViewpointId ? 'Mountain' : 'Mountain *'}</Text>
-        {mountainChips}
+        {mountainChips(true)}
         <Text style={styles.helper}>
           {preselectedViewpointId
             ? 'Mountain is optional for an entry from this viewpoint.'
@@ -568,8 +573,8 @@ export default function JournalScreen() {
 function createStyles(colors: AppThemeColors) {
   return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  header: { marginHorizontal: 16, paddingHorizontal: 12, paddingTop: 20, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.border, marginBottom: 8 },
-  headerCompact: { paddingTop: 12, paddingBottom: 6, marginBottom: 4 },
+  header: { marginHorizontal: 16, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.border, marginBottom: 8 },
+  headerCompact: { paddingTop: 2, paddingBottom: 6, marginBottom: 4 },
   headerRow: { flexDirection: 'row', alignItems: 'center', minHeight: 40 },
   headerSave: { minWidth: 64, height: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 18, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.borderSubtle },
   headerSaveText: { color: colors.accent, fontSize: 12, fontWeight: '700' },
@@ -590,7 +595,9 @@ function createStyles(colors: AppThemeColors) {
   textArea: { minHeight: 125 },
   rowHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   viewpointBanner: { color: colors.accent, fontSize: 10, lineHeight: 15, marginTop: 6 },
+  fullBleedMountainCarousel: { marginHorizontal: -24 },
   mountainOptions: { gap: 8, paddingRight: 4 },
+  mountainOptionsFullBleed: { gap: 8, paddingHorizontal: 24 },
   mountainOption: { borderWidth: 1, borderColor: colors.borderSubtle, borderRadius: RADIUS_BTN, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: colors.surface },
   mountainOptionSelected: { borderColor: colors.accent, backgroundColor: colors.accentSubtle },
   mountainOptionText: { color: colors.textMuted, fontSize: 11, fontWeight: '600' },
