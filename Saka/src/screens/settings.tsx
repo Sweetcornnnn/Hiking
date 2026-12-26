@@ -1,4 +1,4 @@
-// Settings.tsx — desktop-style layout (sidebar + main panel, same shell as Admin/Manager).
+// Settings.tsx — responsive settings navigation and content panel.
 // Native Alert.alert popups are replaced by in-app toasts and AdminModal dialogs.
 // Behaviour and data layer are unchanged.
 import React, { useCallback, useMemo, useRef, useState } from 'react';
@@ -10,6 +10,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
@@ -117,13 +118,16 @@ function ActionPill({
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isPortraitLayout = width < 700;
   const { user, profile, resetPassword, signOut } = useAuthStore();
   const themeMode = useThemeStore((state) => state.mode);
   const themeColors = useThemeStore((state) => state.colors);
   const setThemeMode = useThemeStore((state) => state.setMode);
   const { trackingStatus, permissions } = useLocationTracking();
-  const ss = useMemo(() => createSettingsStyles(themeColors), [themeColors]);
+  const ss = useMemo(() => createSettingsStyles(themeColors, isPortraitLayout), [themeColors, isPortraitLayout]);
   const [activeSection, setActiveSection] = useState<Section>('safety');
+  const [mobileSectionOpen, setMobileSectionOpen] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<boolean | null>(null);
   const [offlineStatus, setOfflineStatus] = useState(EMPTY_OFFLINE_STATUS);
   const [loadingOfflineStatus, setLoadingOfflineStatus] = useState(false);
@@ -668,6 +672,98 @@ export default function SettingsScreen() {
       )}
 
       <SafeAreaView style={ss.screen} edges={['top']}>
+        {isPortraitLayout ? (
+          mobileSectionOpen ? (
+            <View style={ss.mobileScreen}>
+              <View style={ss.mobileHeader}>
+                <TouchableOpacity
+                  onPress={() => setMobileSectionOpen(false)}
+                  style={ss.backBtn}
+                  hitSlop={8}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back to settings"
+                >
+                  <Ionicons name="chevron-back" size={16} color={themeColors.accent} />
+                </TouchableOpacity>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={ss.panelTitle} numberOfLines={1}>{section.label}</Text>
+                  <Text style={ss.panelSubtitle} numberOfLines={1}>{section.subtitle}</Text>
+                </View>
+                <View style={ss.headerPill}>
+                  <Text style={ss.headerPillText}>Saka {version}</Text>
+                </View>
+              </View>
+              <ScrollView contentContainerStyle={ss.mainScrollPortrait} showsVerticalScrollIndicator={false}>
+                <View style={ss.mainContentPortrait}>{renderSection()}</View>
+              </ScrollView>
+            </View>
+          ) : (
+            <ScrollView
+              style={ss.mobileScreen}
+              contentContainerStyle={ss.mobileMenuContent}
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={ss.mobileHeader}>
+                <TouchableOpacity
+                  onPress={() => router.back()}
+                  style={ss.backBtn}
+                  hitSlop={8}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel="Go back"
+                >
+                  <Ionicons name="chevron-back" size={16} color={themeColors.accent} />
+                </TouchableOpacity>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={ss.panelTitle}>Settings</Text>
+                  <Text style={ss.panelSubtitle} numberOfLines={1}>{displayEmail || 'Signed in'}</Text>
+                </View>
+                <View style={ss.headerPill}>
+                  <Text style={ss.headerPillText}>Saka {version}</Text>
+                </View>
+              </View>
+              <View style={ss.mobileMenuCard}>
+                {SECTIONS.map((item, index) => {
+                  const needsAttention =
+                    (item.id === 'offline' && pendingCount > 0) ||
+                    (item.id === 'notifications' && notificationPermission === false);
+                  return (
+                    <TouchableOpacity
+                      key={item.id}
+                      onPress={() => {
+                        setActiveSection(item.id);
+                        setMobileSectionOpen(true);
+                      }}
+                      style={[ss.mobileMenuItem, index === SECTIONS.length - 1 && ss.rowLast]}
+                      activeOpacity={0.75}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${item.label}. ${item.subtitle}`}
+                    >
+                      <View style={ss.mobileMenuIcon}>
+                        <Ionicons name={item.icon} size={15} color={themeColors.accent} />
+                      </View>
+                      <View style={ss.mobileMenuCopy}>
+                        <Text style={ss.rowLabel}>{item.label}</Text>
+                        <Text style={ss.rowDesc}>{item.subtitle}</Text>
+                      </View>
+                      {needsAttention && <View style={ss.mobileAttentionDot} />}
+                      <Ionicons name="chevron-forward" size={15} color={themeColors.textFaint} />
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <TouchableOpacity
+                onPress={() => { void refreshSettingsStatus(); }}
+                activeOpacity={0.85}
+                style={ss.mobileRefresh}
+              >
+                <Ionicons name="refresh" size={13} color={themeColors.textMuted} />
+                <Text style={ss.footerBtnText}>Refresh status</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          )
+        ) : (
         <View style={ss.shell}>
           {/* ── SIDEBAR ── */}
           <View style={ss.sidebar}>
@@ -743,6 +839,7 @@ export default function SettingsScreen() {
             </ScrollView>
           </View>
         </View>
+        )}
       </SafeAreaView>
 
       <Toast ref={toastRef} widthRatio={0.78} />
@@ -751,11 +848,33 @@ export default function SettingsScreen() {
 }
 
 /* ─────────── Styles (shared look with Admin / Manager) ─────────── */
-function createSettingsStyles(colors: AppThemeColors) {
+function createSettingsStyles(colors: AppThemeColors, isPortraitLayout: boolean) {
   return StyleSheet.create({
   // Shell
   screen: { flex: 1, backgroundColor: colors.background },
   shell: { flex: 1, flexDirection: 'row', marginHorizontal: 16, backgroundColor: colors.background },
+  mobileScreen: { flex: 1, backgroundColor: colors.background },
+  mobileMenuContent: { paddingHorizontal: 16, paddingBottom: 28 },
+  mobileHeader: {
+    minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10,
+    paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: colors.border,
+  },
+  mobileMenuCard: {
+    marginTop: 16,
+  },
+  mobileMenuItem: {
+    minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1, borderBottomColor: colors.borderSubtle,
+  },
+  mobileMenuIcon: { width: 30, alignItems: 'center', justifyContent: 'center' },
+  mobileMenuCopy: { flex: 1, minWidth: 0 },
+  mobileAttentionDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent },
+  mobileRefresh: {
+    minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    marginTop: 12, borderWidth: 1, borderColor: colors.borderSubtle,
+    borderRadius: 9, backgroundColor: colors.surfaceSubtle,
+  },
 
   // Sidebar
   sidebar: { width: SIDEBAR_W, borderRightWidth: 1, borderRightColor: colors.border, backgroundColor: colors.surface },
@@ -807,14 +926,19 @@ function createSettingsStyles(colors: AppThemeColors) {
   },
   headerPillText: { color: colors.textMuted, fontSize: 10, fontWeight: '600' },
   mainScroll: { padding: 20, paddingBottom: 32 },
+  mainScrollPortrait: { padding: 16, paddingBottom: 32 },
   mainContent: { width: '100%', maxWidth: CONTENT_MAX_W, alignSelf: 'flex-start', gap: 10 },
+  mainContentPortrait: { width: '100%', alignSelf: 'stretch', gap: 16 },
 
   // Cards + rows
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: 12, borderWidth: 1, borderColor: colors.borderSubtle, overflow: 'hidden',
+    backgroundColor: isPortraitLayout ? 'transparent' : colors.surface,
+    borderRadius: isPortraitLayout ? 0 : 12,
+    borderWidth: isPortraitLayout ? 0 : 1,
+    borderColor: colors.borderSubtle,
+    overflow: isPortraitLayout ? 'visible' : 'hidden',
   },
-  cardPad: { padding: 14 },
+  cardPad: { paddingVertical: 14, paddingHorizontal: isPortraitLayout ? 0 : 14 },
   cardPadBorder: { borderBottomWidth: 1, borderBottomColor: colors.borderSubtle },
   cardFooter: {
     flexDirection: 'row', justifyContent: 'flex-end', padding: 12,
@@ -823,7 +947,7 @@ function createSettingsStyles(colors: AppThemeColors) {
   inlineRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingHorizontal: 14, paddingVertical: 12,
+    paddingHorizontal: isPortraitLayout ? 0 : 14, paddingVertical: 12,
     borderBottomWidth: 1, borderBottomColor: colors.borderSubtle,
   },
   rowLast: { borderBottomWidth: 0 },
@@ -836,7 +960,7 @@ function createSettingsStyles(colors: AppThemeColors) {
   rowDesc: { color: colors.textMuted, fontSize: 11, marginTop: 2, lineHeight: 15 },
   note: { color: colors.textFaint, fontSize: 10.5, lineHeight: 15, paddingHorizontal: 2 },
   creditEntry: {
-    paddingHorizontal: 14, paddingVertical: 12, gap: 3,
+    paddingHorizontal: isPortraitLayout ? 0 : 14, paddingVertical: 12, gap: 3,
     borderBottomWidth: 1, borderBottomColor: colors.borderSubtle,
   },
   creditOrg: { color: colors.textMuted, fontSize: 10.5 },
@@ -861,7 +985,7 @@ function createSettingsStyles(colors: AppThemeColors) {
 
   queueRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 14, paddingVertical: 10,
+    paddingHorizontal: isPortraitLayout ? 0 : 14, paddingVertical: 10,
     borderBottomWidth: 1, borderBottomColor: colors.borderSubtle,
   },
   queueCount: { color: colors.text, fontSize: 13, fontWeight: '800' },
